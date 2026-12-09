@@ -369,3 +369,94 @@ test("only allowlisted query parameters reach upstream, per endpoint", async () 
   assert.equal(currentRes.statusCode, 200);
   assert.equal(captured, "https://portal.gccwebos.com/api/portal/access-requests/current?portalUserRef=user_1");
 });
+
+function makeBffRequest({ surface, path, method = "GET", body, headers = {}, query = {} }) {
+  const params = new URLSearchParams({ [`__${surface}_path`]: path });
+  for (const [key, value] of Object.entries(query)) params.append(key, String(value));
+  return {
+    method,
+    url: "/api/portal-proxy?" + params.toString(),
+    body,
+    headers: {
+      host: PREVIEW_HOST,
+      origin: PREVIEW_ORIGIN,
+      "sec-fetch-site": "same-origin",
+      authorization: "Bearer test-token",
+      ...headers,
+    },
+  };
+}
+
+test("BFF read proxies with Bearer, cursor query, and no Portal cookie", async () => {
+  let captured;
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured = { url: String(url), options };
+      return upstreamResponse({ body: { ledger: [] } });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/wallet/ledger",
+    query: { limit: 20, afterOccurredAt: "2026-12-09T00:00:00.000Z", afterEntryRef: "entry_1", bogus: "x" },
+    headers: { cookie: "__Host-PortalSession=" + "a".repeat(43) },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(
+    captured.url,
+    "https://portal.gccwebos.com/api/read/v1/me/wallet/ledger?limit=20&afterOccurredAt=2026-12-09T00%3A00%3A00.000Z&afterEntryRef=entry_1",
+  );
+  assert.equal(captured.options.headers.get("authorization"), "Bearer test-token");
+  assert.equal(captured.options.headers.get("cookie"), null);
+});
+
+test("BFF write proxies with Bearer and Idempotency-Key; unlisted write and missing key fail closed", async () => {
+  let captured;
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured = { url: String(url), options };
+      return upstreamResponse({ body: { ok: true } });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/checkout/quote",
+    method: "POST",
+    body: { offerRef: "offer_1" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "idem-key-1234567890",
+    },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(captured.url, "https://portal.gccwebos.com/api/write/v1/me/checkout/quote");
+  assert.equal(captured.options.headers.get("authorization"), "Bearer test-token");
+  assert.equal(captured.options.headers.get("idempotency-key"), "idem-key-1234567890");
+
+  const blocked = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/checkout/refund",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "idem-key-1234567890",
+    },
+  }), blocked);
+  assert.equal(blocked.statusCode, 403);
+
+  const noKey = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/checkout/quote",
+    method: "POST",
+    body: {},
+    headers: { "content-type": "application/json" },
+  }), noKey);
+  assert.equal(noKey.statusCode, 400);
+});

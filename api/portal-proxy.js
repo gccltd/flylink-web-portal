@@ -43,6 +43,40 @@ const ALLOWED_POST_PATHS = new Set([
 // rejects any `?` in the raw URL of browser-session bootstrap and logout
 // with 403, so a forwarded routing artifact would break the whole login
 // flow in either Vercel environment. Endpoints not listed here forward no query parameters.
+// Formal-backend (Cognito) BFF surface: same-origin /api/read/v1/* GETs
+// and /api/write/v1/* POSTs forward to the Portal BFF with the Cognito
+// Bearer token (and Idempotency-Key on writes). No Portal cookie is
+// forwarded on this surface -- no dual recognition with BWH sessions.
+const BFF_READABLE_PATHS = [
+  /^\/api\/read\/v1\/me$/u,
+  /^\/api\/read\/v1\/me\/ads-consent$/u,
+  /^\/api\/read\/v1\/me\/entitlements$/u,
+  /^\/api\/read\/v1\/me\/usage$/u,
+  /^\/api\/read\/v1\/me\/wallet$/u,
+  /^\/api\/read\/v1\/me\/wallet\/ledger$/u,
+  /^\/api\/read\/v1\/me\/commerce\/orders(?:\/[A-Za-z0-9_-]+)?$/u,
+  /^\/api\/read\/v1\/me\/recharge\/orders(?:\/[A-Za-z0-9_-]+)?$/u,
+  /^\/api\/read\/v1\/me\/referral\/(?:profile|performance)$/u,
+  /^\/api\/read\/v1\/catalog\/offers$/u,
+  /^\/api\/read\/v1\/recharge\/offers$/u,
+];
+
+const BFF_WRITE_PATHS = new Set([
+  "/api/write/v1/me/checkout/quote",
+  "/api/write/v1/me/checkout/confirm",
+  "/api/write/v1/me/checkout/cancel",
+  "/api/write/v1/me/recharge/orders",
+  "/api/write/v1/me/referral/link",
+]);
+
+const BFF_READ_QUERY_PARAMS = new Set([
+  "limit",
+  "afterOccurredAt",
+  "afterEntryRef",
+  "afterCreatedAt",
+  "afterOrderRef",
+]);
+
 const ALLOWED_QUERY_PARAMS = new Map([
   ["/api/portal/coins/wallet/ledger", new Set(["page", "limit", "afterOccurredAt", "afterEntryRef"])],
   ["/api/portal/access-requests/current", new Set(["portalUserRef"])],
@@ -106,6 +140,39 @@ function resolvePortalRequestUrl(requestUrl, requestHost) {
   }
 
   return { pathname, query };
+}
+
+function resolveBffRequestUrl(requestUrl, requestHost) {
+  let parsed;
+  try {
+    parsed = new URL(requestUrl || "/", "https://" + requestHost);
+  } catch {
+    return { error: "invalid_request_url" };
+  }
+
+  const readPaths = parsed.searchParams.getAll("__read_path");
+  const writePaths = parsed.searchParams.getAll("__write_path");
+  if (readPaths.length + writePaths.length !== 1) return null;
+  const surface = readPaths.length === 1 ? "read" : "write";
+  const capturedPath = (readPaths[0] ?? writePaths[0]) || "";
+  if (!capturedPath || capturedPath.length > 512 || /[%\\?#\u0000-\u001f]/u.test(capturedPath)) {
+    return { error: "invalid_bff_path" };
+  }
+  const segments = capturedPath.split("/");
+  if (segments.some((segment) => !/^[A-Za-z0-9_-]+$/u.test(segment))) {
+    return { error: "invalid_bff_path" };
+  }
+
+  const pathname = `/api/${surface}/` + segments.join("/");
+  const query = new URLSearchParams();
+  if (surface === "read") {
+    for (const [key, value] of parsed.searchParams) {
+      if (key !== "__read_path" && BFF_READ_QUERY_PARAMS.has(key)) {
+        query.append(key, value);
+      }
+    }
+  }
+  return { surface, pathname, query };
 }
 
 function readPortalCookie(cookieHeader) {
@@ -207,46 +274,89 @@ export function createPortalApiProxyHandler({
       return;
     }
 
-    if (readHeader(req, "x-portal-request") !== "browser-v1") {
-      sendJson(res, 403, { error: "portal_browser_request_required" });
-      return;
-    }
-    if (readHeader(req, "x-portal-session") !== undefined || readHeader(req, "authorization") !== undefined) {
-      sendJson(res, 400, { error: "unsupported_session_transport" });
-      return;
-    }
-
-    const resolved = resolvePortalRequestUrl(req?.url, requestHost);
-    if (resolved.error) {
-      sendJson(res, 400, { error: resolved.error });
-      return;
-    }
-
-    if (method === "GET") {
-      if (!isAllowedRead(resolved.pathname)) {
+    const bff = resolveBffRequestUrl(req?.url, requestHost);
+    let resolved;
+    let cookie = { cookie: undefined };
+    let sessionContext;
+    let bffAuthorization;
+    let bffIdempotencyKey;
+    if (bff) {
+      if (bff.error) {
+        sendJson(res, 400, { error: bff.error });
+        return;
+      }
+      if (bff.surface === "read" && method !== "GET") {
+        sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "GET" });
+        return;
+      }
+      if (bff.surface === "write" && method !== "POST") {
+        sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "POST" });
+        return;
+      }
+      if (bff.surface === "read"
+        && !BFF_READABLE_PATHS.some((pattern) => pattern.test(bff.pathname))) {
         sendJson(res, 404, { error: "preview_endpoint_not_enabled" });
         return;
       }
-    } else if (method === "POST") {
-      if (!ALLOWED_POST_PATHS.has(resolved.pathname)) {
+      if (bff.surface === "write" && !BFF_WRITE_PATHS.has(bff.pathname)) {
         sendJson(res, 403, { error: "portal_write_not_enabled" });
         return;
       }
+      bffAuthorization = readHeader(req, "authorization");
+      if (!bffAuthorization || !/^Bearer [A-Za-z0-9._~+/=-]+$/u.test(bffAuthorization)) {
+        sendJson(res, 401, { error: "bearer_token_required" });
+        return;
+      }
+      if (bff.surface === "write") {
+        bffIdempotencyKey = readHeader(req, "idempotency-key");
+        if (!bffIdempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/u.test(bffIdempotencyKey)) {
+          sendJson(res, 400, { error: "idempotency_key_required" });
+          return;
+        }
+      }
+      resolved = bff;
     } else {
-      sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "GET, POST" });
-      return;
-    }
+      if (readHeader(req, "x-portal-request") !== "browser-v1") {
+        sendJson(res, 403, { error: "portal_browser_request_required" });
+        return;
+      }
+      if (readHeader(req, "x-portal-session") !== undefined || readHeader(req, "authorization") !== undefined) {
+        sendJson(res, 400, { error: "unsupported_session_transport" });
+        return;
+      }
 
-    const cookie = readPortalCookie(readHeader(req, "cookie"));
-    if (cookie.error) {
-      sendJson(res, 400, { error: cookie.error });
-      return;
-    }
+      resolved = resolvePortalRequestUrl(req?.url, requestHost);
+      if (resolved.error) {
+        sendJson(res, 400, { error: resolved.error });
+        return;
+      }
 
-    const sessionContext = readHeader(req, "x-portal-session-context");
-    if (sessionContext !== undefined && !PORTAL_CONTEXT_PATTERN.test(sessionContext)) {
-      sendJson(res, 400, { error: "invalid_portal_session_context" });
-      return;
+      if (method === "GET") {
+        if (!isAllowedRead(resolved.pathname)) {
+          sendJson(res, 404, { error: "preview_endpoint_not_enabled" });
+          return;
+        }
+      } else if (method === "POST") {
+        if (!ALLOWED_POST_PATHS.has(resolved.pathname)) {
+          sendJson(res, 403, { error: "portal_write_not_enabled" });
+          return;
+        }
+      } else {
+        sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "GET, POST" });
+        return;
+      }
+
+      cookie = readPortalCookie(readHeader(req, "cookie"));
+      if (cookie.error) {
+        sendJson(res, 400, { error: cookie.error });
+        return;
+      }
+
+      sessionContext = readHeader(req, "x-portal-session-context");
+      if (sessionContext !== undefined && !PORTAL_CONTEXT_PATTERN.test(sessionContext)) {
+        sendJson(res, 400, { error: "invalid_portal_session_context" });
+        return;
+      }
     }
 
     const upstreamUrl = new URL(resolved.pathname, upstreamOrigin);
@@ -260,6 +370,8 @@ export function createPortalApiProxyHandler({
     });
     if (sessionContext) headers.set("X-Portal-Session-Context", sessionContext);
     if (cookie.cookie) headers.set("Cookie", cookie.cookie);
+    if (bffAuthorization) headers.set("Authorization", bffAuthorization);
+    if (bffIdempotencyKey) headers.set("Idempotency-Key", bffIdempotencyKey);
 
     let body;
     if (method === "POST") {
