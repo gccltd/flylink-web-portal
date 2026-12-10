@@ -312,6 +312,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain("grid-row: 1;");
     expect(concept).toContain("position: fixed;");
     expect(concept).toContain("overscroll-behavior: contain;");
+    expect(concept).toContain("left: calc(13px + var(--web-rail-width));");
     expect(concept).toContain("grid-column: 1;");
     expect(concept).toContain("left: calc(var(--web-rail-width) + 24px)");
     expect(shell.indexOf("{sidebar}")).toBeLessThan(shell.indexOf("<main"));
