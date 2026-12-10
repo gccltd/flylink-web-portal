@@ -191,6 +191,39 @@ export async function portalCognitoConfirmSignUp(
   }, fetchImpl, config);
 }
 
+/** Forgot password: Cognito emails a reset code to the account address. */
+export async function portalCognitoForgotPassword(
+  email: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("ForgotPassword", {
+    ClientId: config.mainClientId, Username: email,
+  }, fetchImpl, config);
+}
+
+/** Confirm a forgot-password reset with the emailed code + new password. */
+export async function portalCognitoConfirmForgotPassword(
+  email: string, code: string, newPassword: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("ConfirmForgotPassword", {
+    ClientId: config.mainClientId, Username: email,
+    ConfirmationCode: code, Password: newPassword,
+  }, fetchImpl, config);
+}
+
+/** Change password for the signed-in user (access-token authorized). */
+export async function portalCognitoChangePassword(
+  accessToken: string, previousPassword: string, proposedPassword: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("ChangePassword", {
+    AccessToken: accessToken,
+    PreviousPassword: previousPassword,
+    ProposedPassword: proposedPassword,
+  }, fetchImpl, config);
+}
+
 export async function portalCognitoResendCode(
   email: string,
   fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,

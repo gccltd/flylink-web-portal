@@ -58,6 +58,7 @@ import { PortalWalletFirstOrdersPanel } from "./orders/portal-wallet-first-order
 import { DataPackRotationProvider } from "./commerce/data-pack-rotation-context";
 import type { PortalServiceOrder } from "./orders/portal-order-center-model";
 import { PortalPersonalCenterPanel } from "./profile/portal-personal-center-panel";
+import { PortalForgotPasswordForm } from "./portal-password-flows";
 import {
   PortalWalletPanel,
   usePortalWalletReadModel
@@ -1543,6 +1544,7 @@ export function UserPortalPage({
   const [accountId, setAccountId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [rememberAccount, setRememberAccount] = useState(false);
   const [robotAnswer, setRobotAnswer] = useState("");
   const [robotTrap, setRobotTrap] = useState("");
@@ -2706,6 +2708,15 @@ export function UserPortalPage({
               <p>{authCopy.loginDescription}</p>
             </div>
 
+            {forgotPasswordOpen && portalClient.requestPasswordReset && portalClient.confirmPasswordReset ? (
+              <PortalForgotPasswordForm
+                locale={locale}
+                initialEmail={accountId}
+                onRequestCode={(email) => portalClient.requestPasswordReset!({ email })}
+                onConfirmReset={(input) => portalClient.confirmPasswordReset!(input)}
+                onBackToLogin={() => setForgotPasswordOpen(false)}
+              />
+            ) : (
             <form className="portal-login-form" onSubmit={submitAuth}>
               {sessionPhase === "unavailable" ? (
                 <p role="alert" className="portal-login-error">
@@ -2789,7 +2800,9 @@ export function UserPortalPage({
                   />
                   <span>{authCopy.rememberMe}</span>
                 </label>
-                <button className="portal-login-link-button" type="button" disabled>
+                <button className="portal-login-link-button" type="button"
+                  disabled={portalClient.cognitoMode !== true || !portalClient.requestPasswordReset || !portalClient.confirmPasswordReset}
+                  onClick={() => setForgotPasswordOpen(true)}>
                   {authCopy.forgotPassword}
                 </button>
               </div>
@@ -2804,6 +2817,7 @@ export function UserPortalPage({
                 <a href={portalRoutePath("register")}>{authCopy.registerAccount}</a>
               </p>
             </form>
+            )}
           </div>
         </section>
       </main>
@@ -3132,7 +3146,10 @@ export function UserPortalPage({
                 passkeyPending,
                 passkeyError,
                 onStartAuthenticatorEnrollment: startAuthenticatorEnrollment,
-                onExportPasskey: exportPasskey
+                onExportPasskey: exportPasskey,
+                onChangePassword: portalClient.cognitoMode === true && portalClient.changePassword
+                  ? (input) => portalClient.changePassword!(input)
+                  : undefined
               }}
             />
           ) : null}

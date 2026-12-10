@@ -586,6 +586,9 @@ export type UserPortalClient = {
     handoffRef: string;
   }): Promise<void>;
   fetchSecurityState?(input: { sessionRef: string }): Promise<PortalUserSecurityState>;
+  requestPasswordReset?(input: { email: string }): Promise<void>;
+  confirmPasswordReset?(input: { email: string; code: string; newPassword: string }): Promise<void>;
+  changePassword?(input: { currentPassword: string; newPassword: string }): Promise<void>;
   fetchPaymentOrders(input: PortalPaymentOrdersInput): Promise<PortalPaymentOrder[]>;
   createPaymentCheckout(input: PortalPaymentCheckoutInput): Promise<PortalPaymentCheckoutResult>;
   startAuthenticatorEnrollment(input: { userRef: string; sessionRef?: string }): Promise<PortalAuthenticatorEnrollment>;
@@ -636,4 +639,7 @@ export type HttpUserPortalClientOptions = {
   cognitoAssociateTotp?: (accessToken: string) => Promise<string>;
   cognitoVerifyTotp?: (accessToken: string, code: string) => Promise<void>;
   cognitoMfaEnabled?: (accessToken: string) => Promise<boolean>;
+  cognitoForgotPassword?: (email: string) => Promise<void>;
+  cognitoConfirmForgotPassword?: (email: string, code: string, newPassword: string) => Promise<void>;
+  cognitoChangePassword?: (accessToken: string, previousPassword: string, proposedPassword: string) => Promise<void>;
 };

@@ -18,7 +18,10 @@ import {
   isPortalCognitoLoginEnabled,
   PortalCognitoChallengeError,
   portalCognitoAssociateTotp,
+  portalCognitoChangePassword,
+  portalCognitoConfirmForgotPassword,
   portalCognitoConfirmSignUp,
+  portalCognitoForgotPassword,
   portalCognitoLogin,
   portalCognitoMfaEnabled,
   portalCognitoResendCode,
@@ -579,6 +582,14 @@ export function createHttpUserPortalClient(
     ?? ((accessToken: string, code: string) => portalCognitoVerifyTotp(accessToken, code, options.fetchFn ?? fetch));
   const cognitoMfaEnabled = options.cognitoMfaEnabled
     ?? ((accessToken: string) => portalCognitoMfaEnabled(accessToken, options.fetchFn ?? fetch));
+  const cognitoForgotPassword = options.cognitoForgotPassword
+    ?? ((email: string) => portalCognitoForgotPassword(email, options.fetchFn ?? fetch));
+  const cognitoConfirmForgotPassword = options.cognitoConfirmForgotPassword
+    ?? ((email: string, code: string, newPassword: string) =>
+      portalCognitoConfirmForgotPassword(email, code, newPassword, options.fetchFn ?? fetch));
+  const cognitoChangePassword = options.cognitoChangePassword
+    ?? ((accessToken: string, previousPassword: string, proposedPassword: string) =>
+      portalCognitoChangePassword(accessToken, previousPassword, proposedPassword, options.fetchFn ?? fetch));
   let pendingMfaEmail: string | null = null;
   const cognitoStoredEmail = options.cognitoStoredEmail ?? readStoredPortalCognitoEmail;
   const cognitoClear = options.cognitoClearSession ?? clearPortalCognitoSession;
@@ -732,6 +743,21 @@ export function createHttpUserPortalClient(
     }));
     const session = sessionBody.session ?? {};
     return { ...readCookieSession(session), authMode: mode };
+  }
+
+  function passwordFlowError(error: unknown, fallback: string): Error {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("LimitExceededException") || message.includes("TooManyRequestsException")) {
+      return portalError("操作过于频繁，请稍后再试。");
+    }
+    if (message.includes("CodeMismatchException")) return portalError("验证码不正确，请核对后重试。");
+    if (message.includes("ExpiredCodeException")) return portalError("验证码已过期，请重新发送。");
+    if (message.includes("InvalidPasswordException")) {
+      return portalError("新密码不符合要求：至少 8 位，包含大写字母、数字和符号。");
+    }
+    if (message.includes("NotAuthorizedException")) return portalError("当前密码不正确。");
+    if (message.includes("UserNotConfirmedException")) return portalError("邮箱尚未验证，请先完成注册验证。");
+    return portalError(fallback);
   }
 
   return {
@@ -1203,6 +1229,47 @@ export function createHttpUserPortalClient(
         headers: portalSessionHeaders(sessionRef)
       });
       return mapSecurityState(body.security);
+    },
+
+    async requestPasswordReset(input) {
+      if (!cognitoEnabled) throw portalError("忘记密码在当前登录方式下暂不可用。");
+      const email = requiredEmail(input.email);
+      try {
+        await cognitoForgotPassword(email);
+      } catch (error) {
+        // Do not reveal whether the account exists.
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.includes("UserNotFoundException")) return;
+        throw passwordFlowError(error, "验证码发送失败，请稍后重试。");
+      }
+    },
+
+    async confirmPasswordReset(input) {
+      if (!cognitoEnabled) throw portalError("忘记密码在当前登录方式下暂不可用。");
+      const email = requiredEmail(input.email);
+      const code = requiredText(input.code, "请输入邮箱验证码。");
+      const newPassword = requiredText(input.newPassword, "请输入新密码。");
+      try {
+        await cognitoConfirmForgotPassword(email, code, newPassword);
+      } catch (error) {
+        throw passwordFlowError(error, "密码重置失败，请稍后重试。");
+      }
+      // Any stored refresh token predates the reset; force a fresh login.
+      cognitoToken = null;
+      cognitoEmail = null;
+      cognitoClear();
+    },
+
+    async changePassword(input) {
+      if (!cognitoEnabled) throw portalError("修改密码在当前登录方式下暂不可用。");
+      const currentPassword = requiredText(input.currentPassword, "请输入当前密码。");
+      const newPassword = requiredText(input.newPassword, "请输入新密码。");
+      try {
+        await cognitoChangePassword(await cognitoAccessToken(), currentPassword, newPassword);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("登录状态已失效")) throw error;
+        throw passwordFlowError(error, "修改密码失败，请稍后重试。");
+      }
     },
 
     async fetchPaymentOrders(input) {
