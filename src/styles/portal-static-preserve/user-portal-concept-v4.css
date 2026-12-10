@@ -1349,3 +1349,35 @@
     transform: none;
   }
 }
+
+/*
+ * Fixed Web rail (2026-12-10): the left navigation must not move with
+ * page scroll (AppsFlyer-style app shell). Sticky depended on the grid
+ * track and ancestor overflow, so pin the rail to the viewport instead;
+ * the grid column keeps reserving its space for the main content. The
+ * menu list scrolls independently when its items overflow the rail.
+ */
+@media (min-width: 721px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar {
+    position: fixed;
+    top: 13px;
+    left: 13px;
+    width: var(--web-rail-width);
+    height: calc(100vh - 26px);
+    z-index: 60;
+  }
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+  }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar {
+    top: 9px;
+    left: 9px;
+    height: calc(100vh - 18px);
+  }
+}

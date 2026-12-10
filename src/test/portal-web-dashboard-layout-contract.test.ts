@@ -310,7 +310,8 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain(".portal-v2-shell.portal-v2-shell--web > .portal-v2-main");
     expect(concept).toContain("grid-column: 2;");
     expect(concept).toContain("grid-row: 1;");
-    expect(concept).toContain("position: sticky;");
+    expect(concept).toContain("position: fixed;");
+    expect(concept).toContain("overscroll-behavior: contain;");
     expect(concept).toContain("grid-column: 1;");
     expect(concept).toContain("left: calc(var(--web-rail-width) + 24px)");
     expect(shell.indexOf("{sidebar}")).toBeLessThan(shell.indexOf("<main"));
@@ -353,7 +354,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(v43).toContain("box-shadow: none;");
     expect(v43).toContain("padding-top: 0;");
     expect(v43).toContain("border-bottom: 1px solid rgba(145, 165, 215, .30);");
-    expect(v43).not.toContain("position: fixed;");
+    expect(v43).toContain("position: fixed;");
     expect(v43).toContain("prefers-reduced-transparency: reduce");
   });
 
