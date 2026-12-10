@@ -1,0 +1,25 @@
+{
+  "name": "飞连 FLINK VPN · 稳定高速的网络加速服务",
+  "short_name": "飞连 FLINK",
+  "description": "飞连 FLINK VPN 为你提供稳定、高速、安全的网络加速服务，多设备一键连接，畅享流畅的全球网络体验。立即注册，开启更自由的上网之旅。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101b3d",
+  "theme_color": "#101b3d",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
