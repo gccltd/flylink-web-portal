@@ -1423,3 +1423,41 @@
     padding-top: 64px;
   }
 }
+
+/*
+ * Scroll clipping (2026-12-10): Yi screenshot showed page content
+ * peeking out above the fixed topbar and below the fixed rail. The
+ * document scrolled as a whole, so content slid through the 13px
+ * viewport insets around the fixed chrome. Make the Web shell a true
+ * app shell: the shell is locked to the viewport and only the main
+ * column scrolls, clipped between the topbar and the bottom inset,
+ * so nothing can show above or below the fixed chrome.
+ */
+@media (min-width: 721px) {
+  .portal-v2-shell.portal-v2-shell--web {
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
+    box-sizing: border-box;
+    height: calc(100dvh - 92px);
+    min-height: 0;
+    margin: 79px 13px 13px 0;
+    padding-top: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
+    height: calc(100dvh - 82px);
+    margin: 73px 9px 9px 0;
+    padding-top: 0;
+  }
+}
