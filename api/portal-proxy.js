@@ -57,7 +57,10 @@ const BFF_READABLE_PATHS = [
   /^\/api\/read\/v1\/me\/commerce\/orders(?:\/[A-Za-z0-9_-]+)?$/u,
   /^\/api\/read\/v1\/me\/recharge\/orders(?:\/[A-Za-z0-9_-]+)?$/u,
   /^\/api\/read\/v1\/me\/referral\/(?:profile|performance)$/u,
-  /^\/api\/read\/v1\/catalog\/offers$/u,
+  /^\/api\/read\/v1\/catalog\/offers(?:\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?$/u,
+  /^\/api\/read\/v1\/me\/plan-switch\/state$/u,
+  /^\/api\/read\/v1\/me\/deferred\/transitions(?:\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?$/u,
+  /^\/api\/read\/v1\/me\/subscription\/requests$/u,
   /^\/api\/read\/v1\/recharge\/offers$/u,
 ];
 
@@ -67,6 +70,10 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/checkout/cancel",
   "/api/write/v1/me/recharge/orders",
   "/api/write/v1/me/referral/link",
+  "/api/write/v1/me/subscription/generate",
+  "/api/write/v1/me/subscription/reveal",
+  "/api/write/v1/me/subscription/reset",
+  "/api/write/v1/me/registration/provision",
 ]);
 
 const BFF_READ_QUERY_PARAMS = new Set([

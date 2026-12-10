@@ -23,12 +23,16 @@ export function AdsConsentPreferencePanel({
   locale = "auto",
   surface = "site",
   sessionRef,
-  adsConsentClient
+  adsConsentClient,
+  readOnly = false
 }: {
   locale?: PanelLocale;
   surface?: PanelSurface;
   sessionRef?: string;
   adsConsentClient?: PortalAdsConsentClient;
+  // No server consent-write surface (Cognito mode): show state only,
+  // never buttons that cannot persist the choice.
+  readOnly?: boolean;
 }) {
   const enabled = isAdsClickBindingEnabled();
   const [consent, setConsent] = useState<AdsUserDataConsent>(
@@ -230,7 +234,13 @@ export function AdsConsentPreferencePanel({
                 : "If allowed, this browser temporarily holds supported Google Ads click identifiers for measurement after sign-in. Account-level consent must still be confirmed in the user center before any purchase attribution. Ad personalization stays off.")}
           </p>
           <p className="ads-consent-panel__status" role="status">{statusText}</p>
+          {readOnly ? (
+            <p className="ads-consent-panel__message">
+              {zh ? "当前登录方式下暂不可更改此授权，广告衡量保持关闭。" : "This choice cannot be changed under the current sign-in method yet; ad measurement stays off."}
+            </p>
+          ) : null}
           {message ? <p className="ads-consent-panel__message" role="alert">{message}</p> : null}
+          {readOnly ? null : (
           <div className="ads-consent-panel__actions">
             <button
               className="ads-consent-panel__allow"
@@ -257,6 +267,7 @@ export function AdsConsentPreferencePanel({
               {zh ? "暂不选择" : "Not now"}
             </button>
           </div>
+          )}
         </div>
       ) : (
         <div className="ads-consent-panel__collapsed">

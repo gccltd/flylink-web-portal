@@ -14,7 +14,9 @@ export type PortalWalletSummary = {
   };
   spendableUnits: number;
   heldUnits: number;
-  pendingUnits: number;
+  // null = server projection does not expose pending units yet;
+  // UI shows "—", never a synthesized 0.
+  pendingUnits: number | null;
 };
 
 export type PortalWalletLedgerCategory =

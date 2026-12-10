@@ -20,6 +20,16 @@ function portalRechargeBuildConfig(): Plugin {
   return {
     name: "portal-recharge-build-config",
     config() {
+      // Production builds fail closed: a production artifact must run
+      // the Cognito/BFF surface, never silently fall back to the legacy
+      // cookie mode because the flag was missing in project env.
+      const productionBuild = process.env.VERCEL_ENV === "production"
+        || process.env.PORTAL_BUILD_PROFILE === "production";
+      if (productionBuild
+          && process.env.VITE_PORTAL_COGNITO_LOGIN_ENABLED !== "true") {
+        throw new Error(
+          "production build requires VITE_PORTAL_COGNITO_LOGIN_ENABLED=true");
+      }
       const configured = parsePortalRechargeTrustedActionOriginsJson(
         process.env.VITE_PORTAL_RECHARGE_TRUSTED_ACTION_ORIGINS_JSON,
       );
@@ -74,6 +84,21 @@ function portalRechargeBuildConfig(): Plugin {
         type: "asset",
         fileName: "portal-recharge-config.json",
         source: `${JSON.stringify(identity, null, 2)}\n`,
+      });
+      // Non-secret build-mode attestation: which identity mode and
+      // commit this artifact was built from, checkable after deploy.
+      this.emitFile({
+        type: "asset",
+        fileName: "portal-build-attestation.json",
+        source: `${JSON.stringify({
+          schemaVersion: "1",
+          mode: process.env.VITE_PORTAL_COGNITO_LOGIN_ENABLED === "true"
+            ? "cognito" : "legacy-cookie",
+          adsClickBindingEnabled:
+            process.env.VITE_PUBLIC_ADS_CLICK_BINDING_ENABLED === "true",
+          rechargeConfigSha256: identity.sha256,
+          commit: process.env.VERCEL_GIT_COMMIT_SHA ?? "unknown",
+        }, null, 2)}\n`,
       });
     },
   };

@@ -200,6 +200,9 @@ export type PortalRegistrationInput = {
 
 export type PortalRegistrationEmailVerificationInput = {
   email: string;
+  // Cognito signUp creates the unconfirmed user when the code is sent,
+  // so the password is needed at this step in Cognito mode.
+  password?: string;
 };
 
 export type PortalRegistrationEmailVerificationProof = {
@@ -551,6 +554,10 @@ export type PortalPasskeyExport = {
 };
 
 export type UserPortalClient = {
+  // True when this client runs the Cognito/BFF surface; UI uses it to
+  // show explicit downgrades (consent write, support form) instead of
+  // fake entries that fail on submit.
+  cognitoMode?: boolean;
   restoreSession?(): Promise<PortalSession | null>;
   logout?(input: { sessionRef: string }): Promise<void>;
   commerce?: PortalCoinCommerceClient;
@@ -622,4 +629,11 @@ export type HttpUserPortalClientOptions = {
   cognitoWriteFetch?: (path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) => Promise<Response>;
   cognitoStoredEmail?: () => string | null;
   cognitoClearSession?: () => void;
+  cognitoSignUp?: (email: string, password: string) => Promise<void>;
+  cognitoConfirmSignUp?: (email: string, code: string) => Promise<void>;
+  cognitoResendCode?: (email: string) => Promise<void>;
+  cognitoCompleteTotp?: (code: string) => Promise<{ accessToken: string; expiresAtMs: number }>;
+  cognitoAssociateTotp?: (accessToken: string) => Promise<string>;
+  cognitoVerifyTotp?: (accessToken: string, code: string) => Promise<void>;
+  cognitoMfaEnabled?: (accessToken: string) => Promise<boolean>;
 };

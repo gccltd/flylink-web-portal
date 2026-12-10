@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-10-w001",
+  "authority": "FlyLink-com/proxy-gateway-minimal contracts/portal-contract-registry.json",
+  "note": "Web Portal consumption copy. Client mappings must be a subset of the proxy allowlist, which must be a subset of the server routes. Admin/internal routes are never user-visible.",
+  "reads": [
+    "/api/read/v1/me",
+    "/api/read/v1/me/ads-consent",
+    "/api/read/v1/me/entitlements",
+    "/api/read/v1/me/usage",
+    "/api/read/v1/me/wallet",
+    "/api/read/v1/me/wallet/ledger",
+    "/api/read/v1/me/commerce/orders",
+    "/api/read/v1/me/commerce/orders/{ref}",
+    "/api/read/v1/me/recharge/orders",
+    "/api/read/v1/me/recharge/orders/{ref}",
+    "/api/read/v1/me/referral/profile",
+    "/api/read/v1/me/referral/performance",
+    "/api/read/v1/catalog/offers",
+    "/api/read/v1/catalog/offers/{ref}",
+    "/api/read/v1/me/plan-switch/state",
+    "/api/read/v1/me/deferred/transitions",
+    "/api/read/v1/me/deferred/transitions/{ref}",
+    "/api/read/v1/me/subscription/requests",
+    "/api/read/v1/recharge/offers"
+  ],
+  "writes": [
+    "/api/write/v1/me/checkout/quote",
+    "/api/write/v1/me/checkout/confirm",
+    "/api/write/v1/me/checkout/cancel",
+    "/api/write/v1/me/recharge/orders",
+    "/api/write/v1/me/referral/link",
+    "/api/write/v1/me/subscription/generate",
+    "/api/write/v1/me/subscription/reveal",
+    "/api/write/v1/me/subscription/reset",
+    "/api/write/v1/me/registration/provision"
+  ],
+  "degraded": [
+    { "surface": "ads-consent write", "state": "read-only in Cognito mode; no BFF write route; attribution stays off" },
+    { "surface": "support ticket submit", "state": "no BFF route; UI shows support@gccwebos.com instead of a form" },
+    { "surface": "subscription disable/refresh", "state": "no BFF route; reset is the rotation path; no disable entry" },
+    { "surface": "passkey export/enable", "state": "no server surface; entry removed" },
+    { "surface": "email-code login", "state": "not enabled; no entry" },
+    { "surface": "commerce model", "state": "no Worker projection yet; legacy panel degradation registered, orders remain readable" },
+    { "surface": "checkout refund (self-service)", "state": "BFF route exists server-side; Web entry not wired in this batch, refund via support/Admin" }
+  ]
+}
