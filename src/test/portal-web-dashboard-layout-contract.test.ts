@@ -220,7 +220,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(offer).toContain('portal-marketplace-card__dashboard-layout');
     expect(offer).toContain('portal-marketplace-card__identity');
     expect(offer).toContain('portal-marketplace-card__copy');
-    expect(offer).toContain('!dashboardAccent ? <p>{offer.summary[locale]}</p>');
+    expect(offer).toContain('!dashboardAccent ? <p title={offer.summary[locale]}>{offer.summary[locale]}</p>');
     expect(webLayout).toContain('grid-template-areas: "identity price" "identity action" "context context"');
     expect(webLayout).toContain('grid-template-areas: "identity" "price" "action" "context"');
     expect(webLayout).toContain('grid-template-columns: 32px minmax(0, 1fr)');
@@ -334,7 +334,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain("flex-direction: column;");
     expect(concept).toContain("grid-area: auto;");
     expect(concept).toContain('grid-template-areas: "identity" "price" "action" "reason" "context";');
-    expect(offer).toContain('const unavailableReasonText = planAction?.action === "unavailable"');
+    expect(offer).toContain("const unavailableReasonText = buyMore");
     expect(offer).toContain('className="portal-marketplace-card__reason"');
     expect(offer).toContain("dashboardAccent && unavailableReasonText");
     expect(offer).toContain("!dashboardAccent && unavailableReasonText");

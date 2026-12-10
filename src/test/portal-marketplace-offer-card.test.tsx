@@ -259,4 +259,21 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(container.querySelector("li.portal-marketplace-card--current"))
       .toBeNull();
   });
+
+  test("buying another card while one is active stays enabled and queues", () => {
+    const onPrimary = vi.fn();
+    render(<ul>
+      <MarketplaceOfferCard
+        busy={false} locale="zh" mode="purchase" offer={offerFor("plan", 20)}
+        onPrimary={onPrimary}
+        planAction={{ action: "unavailable", chargeUnits: null, currentTitle: "200 GB 年度套餐", currentValidUntil: "2027-09-05T00:00:00.000Z", effectiveAt: null, reasonCode: null }}
+      />
+    </ul>);
+    const button = screen.getByRole("button", { name: /继续购买/ });
+    expect(button).toBeEnabled();
+    expect(screen.getByText("可叠加购买")).toBeInTheDocument();
+    expect(screen.getByText(/排队生效/)).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onPrimary).toHaveBeenCalledTimes(1);
+  });
 });
