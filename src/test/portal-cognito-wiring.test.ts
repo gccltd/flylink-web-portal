@@ -118,6 +118,7 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
       cognitoLoginEnabled: true,
       cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
       cognitoReadFetch,
+      cognitoMfaEnabled: async () => false,
     });
     return { client, fetchFn, cognitoReadFetch };
   }
@@ -139,6 +140,7 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
         maxDevices: 3, trafficLimitBytes: 100 * 1024 ** 3,
         createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
       }] },
+      "/api/read/v1/me/subscription/requests": { items: [] },
       "/api/read/v1/me/usage": { usage: [{
         entitlementId: "ent-1", uploadBytes: 1024, downloadBytes: 2048,
         totalBytes: 3072, lastObservedAt: "2026-12-09T12:54:32.000Z",
@@ -233,11 +235,12 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     await expect(client.createPaymentCheckout({
       userRef: session.userRef, sessionRef: ref, planId: "monthly_basic",
     } as never)).rejects.toThrow(/暂不可用/);
-    await expect(client.fetchSecurityState!({ sessionRef: ref })).rejects.toThrow(/暂不可用/);
+    await expect(client.fetchSecurityState!({ sessionRef: ref }))
+      .resolves.toMatchObject({ authenticatorBound: false });
     await expect(client.fetchCurrentResource!({ sessionRef: ref })).rejects.toThrow(/暂不可用/);
     await expect(client.adsConsent!.setConsent({ sessionRef: ref, adUserData: true }))
-      .rejects.toThrow(/暂不可用/);
-    await expect(client.registerTrialAccount!({} as never)).rejects.toThrow(/注册暂未开放/);
+      .rejects.toThrow(/暂不可更改/);
+    await expect(client.submitSupportRequest({} as never)).rejects.toThrow(/support@gccwebos.com/);
     // Referral link is a mapped money write: it reaches the BFF write
     // proxy (mocked fetch rejects), never a BWH referral path.
     await expect(client.referral.createLink({ sessionRef: ref })).rejects.toThrow();
@@ -252,5 +255,121 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     const challenge = await client.issueHumanChallenge();
     expect(challenge.challengeId).toMatch(/^local-math-v1:/);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("portal cognito first batch (W-001)", () => {
+  const legalAgreement = {
+    termsAccepted: true, privacyAccepted: true,
+    termsVersion: "v1", privacyVersion: "v1",
+  } as never;
+
+  it("registration: signUp -> confirm -> login -> provision -> session", async () => {
+    const calls: string[] = [];
+    const client = createHttpUserPortalClient({
+      cognitoLoginEnabled: true,
+      cognitoSignUp: async () => { calls.push("signUp"); },
+      cognitoConfirmSignUp: async () => { calls.push("confirm"); },
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoWriteFetch: async (path, _token, key) => {
+        calls.push(`${path}:${key.startsWith("registration-provision-")}`);
+        return new Response("{}", { status: 200 });
+      },
+      cognitoReadFetch: async () => meResponse(),
+      cognitoMfaEnabled: async () => false,
+    });
+    const challenge = await client.requestRegistrationEmailVerification({
+      email: "new@example.com", password: "pw",
+    });
+    expect(challenge.status).toBe("requested");
+    const result = await client.registerTrialAccount({
+      email: "new@example.com", password: "pw", legalAgreement,
+      emailVerification: { verificationRef: "new@example.com", code: "123456" },
+    });
+    expect(result.status).toBe("registered");
+    expect(calls).toEqual([
+      "signUp", "confirm",
+      "/api/write/v1/me/registration/provision:true",
+    ]);
+  });
+
+  it("registration resume: already-confirmed confirm falls through to provision", async () => {
+    const client = createHttpUserPortalClient({
+      cognitoLoginEnabled: true,
+      cognitoConfirmSignUp: async () => {
+        throw new Error("cognito_ConfirmSignUp_failed:NotAuthorizedException");
+      },
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoWriteFetch: async () => new Response("{}", { status: 200 }),
+      cognitoReadFetch: async () => meResponse(),
+    });
+    const result = await client.registerTrialAccount({
+      email: "new@example.com", password: "pw", legalAgreement,
+      emailVerification: { verificationRef: "new@example.com", code: "123456" },
+    });
+    expect(result.status).toBe("registered");
+  });
+
+  it("subscription generate/reveal/reset map to BFF writes", async () => {
+    const writes: string[] = [];
+    const request = {
+      id: "req-1", portalUserRef: "acct-synth-1", status: "delivered", plan: "monthly_basic",
+      clientTarget: "clash", subscriptionUrl: "https://sub.example.invalid/x",
+      createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
+    };
+    const client = createHttpUserPortalClient({
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch: async () => meResponse(),
+      cognitoWriteFetch: async (path) => {
+        writes.push(path);
+        return new Response(JSON.stringify({ request }), { status: 200 });
+      },
+    });
+    await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    await client.applyForSubscription({
+      userRef: "acct-synth-1", sessionRef: "cognito_read_only",
+      planId: "monthly_basic", clientTarget: "clash",
+    } as never);
+    await client.revealSubscription({
+      userRef: "acct-synth-1", sessionRef: "cognito_read_only", requestRef: "req-1",
+    } as never);
+    await client.resetSubscriptionLink({
+      userRef: "acct-synth-1", sessionRef: "cognito_read_only",
+      requestRef: "req-1", idempotencyKey: "reset-key-1234567890",
+    } as never);
+    expect(writes).toEqual([
+      "/api/write/v1/me/subscription/generate",
+      "/api/write/v1/me/subscription/reveal",
+      "/api/write/v1/me/subscription/reset",
+    ]);
+  });
+
+  it("TOTP enrollment + security state use Cognito MFA", async () => {
+    const client = createHttpUserPortalClient({
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch: async () => meResponse(),
+      cognitoAssociateTotp: async () => "JBSWY3DPEHPK3PXP",
+      cognitoVerifyTotp: async () => undefined,
+      cognitoMfaEnabled: async () => true,
+    });
+    await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    const enrollment = await client.startAuthenticatorEnrollment({
+      userRef: "acct-synth-1", sessionRef: "cognito_read_only",
+    });
+    expect(enrollment.manualKey).toBe("JBSWY3DPEHPK3PXP");
+    expect(enrollment.otpauthUri).toContain("otpauth://totp/");
+    const binding = await client.confirmAuthenticatorEnrollment({
+      userRef: "acct-synth-1", sessionRef: "cognito_read_only",
+      enrollmentRef: enrollment.enrollmentRef, totpCode: "123456",
+    });
+    expect(binding.method).toBe("totp");
+    await expect(client.fetchSecurityState!({ sessionRef: "cognito_read_only" }))
+      .resolves.toMatchObject({ authenticatorBound: true });
   });
 });

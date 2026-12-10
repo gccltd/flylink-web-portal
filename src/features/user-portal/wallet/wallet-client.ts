@@ -216,7 +216,8 @@ function summaryProjection(input: unknown): PortalWalletSummary {
   const version = nonNegativeSafeInteger(wallet.version);
   const spendableUnits = nonNegativeSafeInteger(wallet.spendableUnits);
   const heldUnits = nonNegativeSafeInteger(wallet.heldUnits);
-  const pendingUnits = nonNegativeSafeInteger(wallet.pendingUnits);
+  const pendingUnits = wallet.pendingUnits === null
+    ? null : nonNegativeSafeInteger(wallet.pendingUnits);
   if (
     spendableUnits !== safeAdd(safeAdd(paidCoins, bonusCoins), rewardCoins)
   ) {
@@ -231,7 +232,7 @@ function summaryProjection(input: unknown): PortalWalletSummary {
       || rewardCoins !== 0
       || spendableUnits !== 0
       || heldUnits !== 0
-      || pendingUnits !== 0
+      || (pendingUnits !== null && pendingUnits !== 0)
     )
   ) {
     return invalidProjection();

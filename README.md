@@ -1,5 +1,14 @@
 # flylink-web-portal
 
+> **Source authority (W-001, 2026-12-10): this repository is the sole
+> source authority for the Web Portal.** The legacy portal under
+> `admin/` in `FlyLink-com/proxy-gateway-minimal` is frozen for new
+> portal features and serves only as a porting source. The marketing
+> site authority is `gccltd/gccwebos-site`, mobile is
+> `gccltd/gccwebos-mobile`, and the core control plane / Admin / BFF
+> authority is `FlyLink-com/proxy-gateway-minimal`. See
+> `docs/source-authority.md`.
+
 FlyLink VPN desktop web user portal — an independent desktop frontend for
 subscription, wallet, orders and account management.
 
@@ -59,14 +68,21 @@ Build-time variables only (see `.env.example`):
   recharge adapter keys to trusted action origins. Defaults to `{}`.
 - `VITE_PUBLIC_ADS_CLICK_BINDING_ENABLED` — optional, only `"true"` enables
   the public ads click-binding handoff. Defaults to `"false"`.
+- `VITE_PORTAL_COGNITO_LOGIN_ENABLED` — only exact `"true"` enables the
+  Cognito/BFF identity surface. Defaults off for local/preview;
+  **production builds fail closed without it** (`VERCEL_ENV=production`
+  or `PORTAL_BUILD_PROFILE=production`). Each build emits
+  `portal-build-attestation.json` (mode + commit, no secrets).
 
 `VITE_PORTAL_RECHARGE_CONFIG_BINDING` is injected at build time by the Vite
 plugin in `vite.portal.config.ts` — do not set it by hand. It is not listed
 in `.env.example` for that reason.
 
-The portal frontend reads no other `VITE_` variables. API calls use relative
-`/api/portal/*` paths against the same origin; there is no backend base URL
-to configure in this repository.
+API calls use same-origin relative paths (`/api/portal/*` legacy,
+`/api/read/v1/*` + `/api/write/v1/*` Cognito/BFF); there is no backend
+base URL to configure in this repository. The BFF contract surface is
+registered in `docs/portal-contract-registry.json` and locked by tests
+against the proxy allowlist.
 
 ## Architecture
 

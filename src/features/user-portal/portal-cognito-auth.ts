@@ -99,6 +99,119 @@ export async function bootstrapFirstLogin(
   // is not in the Worker allowlist; SRP on the main client follows.
 }
 
+let pendingTotpChallenge: { user: CognitoUser; email: string } | null = null;
+
+/** Answer a pending SOFTWARE_TOKEN_MFA challenge from srpLogin. */
+export function completePortalCognitoTotpChallenge(
+  code: string,
+): Promise<PortalCognitoSession> {
+  const pending = pendingTotpChallenge;
+  if (!pending) return Promise.reject(new Error("no_pending_mfa_challenge"));
+  return new Promise((resolve, reject) => {
+    pending.user.sendMFACode(code, {
+      onSuccess(session) {
+        pendingTotpChallenge = null;
+        try {
+          sessionStorage.setItem(REFRESH_STORAGE_KEY, session.getRefreshToken().getToken());
+          sessionStorage.setItem(EMAIL_STORAGE_KEY, pending.email);
+        } catch { /* memory only */ }
+        resolve({
+          accessToken: session.getAccessToken().getJwtToken(),
+          expiresAtMs: session.getAccessToken().getExpiration() * 1000,
+        });
+      },
+      onFailure(error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    }, "SOFTWARE_TOKEN_MFA");
+  });
+}
+
+async function cognitoApi(
+  target: string,
+  body: Record<string, unknown>,
+  fetchImpl: FetchLike,
+  config = PORTAL_COGNITO_CONFIG,
+): Promise<Record<string, unknown>> {
+  const response = await fetchImpl(cognitoEndpoint(config.region), {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-amz-json-1.1",
+      "x-amz-target": `AWSCognitoIdentityProviderService.${target}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(`cognito_${target}_failed:${String(payload.__type ?? response.status)}`);
+  }
+  return payload;
+}
+
+/** Self-service sign-up (ported from core admin portal); Cognito emails the code. */
+export async function portalCognitoSignUp(
+  email: string, password: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("SignUp", {
+    ClientId: config.mainClientId, Username: email, Password: password,
+    UserAttributes: [{ Name: "email", Value: email }],
+  }, fetchImpl, config);
+}
+
+export async function portalCognitoConfirmSignUp(
+  email: string, code: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("ConfirmSignUp", {
+    ClientId: config.mainClientId, Username: email, ConfirmationCode: code,
+  }, fetchImpl, config);
+}
+
+export async function portalCognitoResendCode(
+  email: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  await cognitoApi("ResendConfirmationCode", {
+    ClientId: config.mainClientId, Username: email,
+  }, fetchImpl, config);
+}
+
+/** Cognito MFA (software token) enrollment: returns the TOTP secret once. */
+export async function portalCognitoAssociateTotp(
+  accessToken: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<string> {
+  const payload = await cognitoApi("AssociateSoftwareToken",
+    { AccessToken: accessToken }, fetchImpl, config);
+  const secret = payload.SecretCode;
+  if (typeof secret !== "string" || !secret) throw new Error("cognito_totp_secret_missing");
+  return secret;
+}
+
+export async function portalCognitoVerifyTotp(
+  accessToken: string, code: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<void> {
+  const payload = await cognitoApi("VerifySoftwareToken",
+    { AccessToken: accessToken, UserCode: code }, fetchImpl, config);
+  if (payload.Status !== "SUCCESS") throw new Error("cognito_totp_verify_failed");
+  await cognitoApi("SetUserMFAPreference", {
+    AccessToken: accessToken,
+    SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true },
+  }, fetchImpl, config);
+}
+
+export async function portalCognitoMfaEnabled(
+  accessToken: string,
+  fetchImpl: FetchLike = fetch, config = PORTAL_COGNITO_CONFIG,
+): Promise<boolean> {
+  const payload = await cognitoApi("GetUser",
+    { AccessToken: accessToken }, fetchImpl, config);
+  const settings = payload.UserMFASettingList;
+  return Array.isArray(settings) && settings.includes("SOFTWARE_TOKEN_MFA");
+}
+
 function mainPool(config = PORTAL_COGNITO_CONFIG): CognitoUserPool {
   return new CognitoUserPool({
     UserPoolId: config.userPoolId,
@@ -136,6 +249,10 @@ export function srpLogin(
         reject(error instanceof Error ? error : new Error(String(error)));
       },
       totpRequired() {
+        // Retain the in-flight SRP user so completeSecondFactor can
+        // answer the Cognito software-token MFA challenge (T1: Cognito
+        // MFA is the only TOTP authority; no D1 secret).
+        pendingTotpChallenge = { user, email };
         reject(new PortalCognitoChallengeError("SOFTWARE_TOKEN_MFA"));
       },
       newPasswordRequired() {
@@ -160,9 +277,10 @@ export async function portalCognitoLogin(
 ): Promise<PortalCognitoSession> {
   try {
     await bootstrapFirstLogin(email, password, fetchImpl);
-  } catch (error) {
-    if (error instanceof PortalCognitoChallengeError) throw error;
-    // Fall through to SRP; SRP result is authoritative.
+  } catch {
+    // Fall through to SRP (including a bootstrap MFA challenge: SRP
+    // re-issues it on the main client where it can be answered);
+    // SRP result is authoritative.
   }
   return srpLogin(email, password);
 }
@@ -282,6 +400,10 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/checkout/cancel",
   "/api/write/v1/me/recharge/orders",
   "/api/write/v1/me/referral/link",
+  "/api/write/v1/me/subscription/generate",
+  "/api/write/v1/me/subscription/reveal",
+  "/api/write/v1/me/subscription/reset",
+  "/api/write/v1/me/registration/provision",
 ] as const;
 
 export async function portalWriteFetch(

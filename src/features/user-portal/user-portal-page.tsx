@@ -1504,6 +1504,7 @@ export function UserPortalPage({
     surface?: "site" | "portal";
     sessionRef?: string;
     adsConsentClient?: NonNullable<UserPortalClient["adsConsent"]>;
+    readOnly?: boolean;
   }>;
   onBackToAdmin?: () => void;
 }) {
@@ -2853,6 +2854,7 @@ export function UserPortalPage({
               surface="portal"
               sessionRef={portalSession.sessionRef}
               adsConsentClient={portalClient.adsConsent}
+              readOnly={portalClient.cognitoMode === true}
             />
           ) : null}
           {!paymentFlowActive ? (
@@ -3000,6 +3002,7 @@ export function UserPortalPage({
                 setSupportMessage("");
               }}
               submitSupportRequest={submitSupportRequest}
+              emailOnly={portalClient.cognitoMode === true}
               locale={locale}
             />
           ) : null}
@@ -5484,6 +5487,7 @@ function UseGuide({
 }
 
 function SupportPanel({
+  emailOnly = false,
   category,
   error,
   locale,
@@ -5495,6 +5499,7 @@ function SupportPanel({
   setMessage,
   submitSupportRequest
 }: {
+  emailOnly?: boolean;
   category: PortalSupportCategory;
   error: string;
   locale: PortalAuthLocale;
@@ -5515,11 +5520,19 @@ function SupportPanel({
           <div>
             <span className="portal-card-label">{uiText(locale, "支持", "Support")}</span>
             <h2>{uiText(locale, "提交问题", "Submit a request")}</h2>
-            <p>{uiText(locale, "提交后会生成支持请求编号，我们会使用当前登录邮箱跟进。", "A support reference will be created, and we will follow up through your signed-in email.")}</p>
+            <p>{emailOnly
+              ? uiText(locale, "当前登录方式下请通过邮件联系支持，并附上订单编号与客户端名称（不要发送密码或订阅原始链接）。", "Under the current sign-in method, contact support by email with your order number and client name (never send passwords or raw subscription links).")
+              : uiText(locale, "提交后会生成支持请求编号，我们会使用当前登录邮箱跟进。", "A support reference will be created, and we will follow up through your signed-in email.")}</p>
           </div>
         </div>
 
-        {result ? (
+        {emailOnly ? (
+          <p>
+            <a className="portal-primary-button compact" href="mailto:support@gccwebos.com">
+              support@gccwebos.com
+            </a>
+          </p>
+        ) : result ? (
           <div className="portal-support-success" role="status">
             <CheckCircle2 aria-hidden="true" />
             <div>

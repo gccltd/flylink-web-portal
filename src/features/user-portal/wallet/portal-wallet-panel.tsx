@@ -171,7 +171,7 @@ function WalletSummary({
     {
       id: "pending",
       label: zh ? "待确认奖励" : "Pending rewards",
-      value: summary.pendingUnits
+      value: summary.pendingUnits ?? "—"
     }
   ] as const;
   return (

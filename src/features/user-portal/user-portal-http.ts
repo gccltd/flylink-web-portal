@@ -14,8 +14,16 @@ import type {
 import { createPortalBrowserFetch, readCookieSession, withPortalAuthLock } from "./portal-browser-session";
 import {
   clearPortalCognitoSession,
+  completePortalCognitoTotpChallenge,
   isPortalCognitoLoginEnabled,
+  PortalCognitoChallengeError,
+  portalCognitoAssociateTotp,
+  portalCognitoConfirmSignUp,
   portalCognitoLogin,
+  portalCognitoMfaEnabled,
+  portalCognitoResendCode,
+  portalCognitoSignUp,
+  portalCognitoVerifyTotp,
   portalReadFetch,
   portalWriteFetch,
   readStoredPortalCognitoEmail,
@@ -245,6 +253,7 @@ function mapCognitoReadPath(path: string, params: URLSearchParams): string | nul
     case "/api/portal/coins/recharge/orders": return `/api/read/v1/me/recharge/orders${suffix}`;
     case "/api/portal/referral/profile": return "/api/read/v1/me/referral/profile";
     case "/api/portal/referral/performance": return "/api/read/v1/me/referral/performance";
+    case "/api/portal/commerce/plan-switch/state": return "/api/read/v1/me/plan-switch/state";
     default: break;
   }
   let match: RegExpExecArray | null;
@@ -274,6 +283,7 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
     const balances = { paidCoins: 0, bonusCoins: 0, rewardCoins: 0 };
     let spendableUnits = 0;
     let heldUnits = 0;
+    let pendingUnits: number | null = 0;
     for (const row of Array.isArray(record.balances) ? record.balances : []) {
       const entry = row as Record<string, unknown>;
       const available = Number(entry.availableUnits ?? 0);
@@ -284,6 +294,10 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
       else continue;
       spendableUnits += available;
       heldUnits += held;
+      // Server projection is authoritative; absent pendingUnits stays
+      // explicitly unavailable (null -> UI "—"), never synthesized 0.
+      pendingUnits = pendingUnits === null || typeof entry.pendingUnits !== "number"
+        ? null : pendingUnits + entry.pendingUnits;
     }
     return {
       wallet: wallet
@@ -293,12 +307,11 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
             balances,
             spendableUnits,
             heldUnits,
-            // Worker wallet projection does not expose pending units.
-            pendingUnits: 0,
+            pendingUnits,
           }
         : {
             status: "not_created", version: 0, balances,
-            spendableUnits: 0, heldUnits: 0, pendingUnits: 0,
+            spendableUnits: 0, heldUnits: 0, pendingUnits: null,
           },
     };
   }
@@ -436,6 +449,82 @@ function mapCognitoMoneyWrite(
   return null;
 }
 
+// Worker checkout writes answer 201 (new quote/order) or 200
+// (idempotent replay) with {error:{code,message}} failures; the
+// commerce client contract expects preview 200, confirm 201 and
+// {error:{code,retryable}}. Normalize at this gate so a created
+// quote/order is an explicit success and a domain rejection is an
+// explicit failure, never the generic "result unconfirmed".
+const CHECKOUT_ERROR_CODE_MAP: Record<string, string> = {
+  business_write_unavailable: "commerce_unavailable",
+  business_write_not_enabled: "commerce_unavailable",
+  business_write_gate_mismatch: "commerce_unavailable",
+  checkout_isolation_required: "commerce_unavailable",
+  write_proxy_not_configured: "commerce_unavailable",
+  write_proxy_upstream_failed: "commerce_unavailable",
+  business_unavailable: "commerce_unavailable",
+  invalid_idempotency_key: "idempotency_key_required",
+  order_not_found: "commerce_not_found",
+  checkout_reconciliation_required: "reconciliation_required",
+  checkout_not_confirmed: "reconciliation_required",
+  wallet_unavailable: "wallet_not_active",
+  invalid_body: "commerce_request_invalid",
+  invalid_ref: "commerce_request_invalid",
+  unauthorized: "commerce_session_invalid",
+  checkout_identity_required: "commerce_session_invalid",
+  checkout_identity_changed: "commerce_session_invalid",
+  checkout_actor_denied: "commerce_session_invalid",
+};
+const CHECKOUT_KNOWN_ERROR_CODES = new Set([
+  "cancel_window_closed", "capture_in_progress", "commerce_not_found",
+  "commerce_rate_limited", "commerce_request_invalid",
+  "commerce_session_invalid", "commerce_unavailable",
+  "idempotency_key_required", "idempotency_key_reused",
+  "insufficient_coins", "offer_unavailable",
+  "plan_switch_already_scheduled", "plan_switch_application_pending",
+  "plan_switch_authority_mode_unsupported",
+  "plan_switch_authority_row_present",
+  "plan_switch_commerce_model_unsupported",
+  "plan_switch_credit_exceeds_price", "plan_switch_precheck_unavailable",
+  "plan_switch_state_changed", "plan_switch_upgrade_window_closed",
+  "plan_switch_cycle_misaligned", "quote_expired", "quote_stale",
+  "reconciliation_required", "deferred_transition_conflict",
+  "wallet_first_deferred_required", "wallet_not_active",
+]);
+const CHECKOUT_RETRYABLE_CODES = new Set([
+  "capture_in_progress", "commerce_rate_limited", "commerce_unavailable",
+]);
+
+async function normalizeCheckoutWriteResponse(
+  writePath: string,
+  response: Response,
+): Promise<Response> {
+  const text = await response.text().catch(() => "");
+  const jsonHeaders = { "content-type": "application/json" };
+  if (response.ok) {
+    const status = writePath.endsWith("/checkout/quote") ? 200
+      : writePath.endsWith("/checkout/confirm") ? 201
+      : response.status;
+    return new Response(text, { status, headers: jsonHeaders });
+  }
+  let rawCode: unknown = null;
+  try {
+    const body = JSON.parse(text) as { error?: unknown };
+    rawCode = typeof body.error === "string" ? body.error
+      : (body.error as { code?: unknown } | null)?.code;
+  } catch { /* non-JSON upstream failure maps by status below */ }
+  const mapped = typeof rawCode === "string"
+    ? CHECKOUT_ERROR_CODE_MAP[rawCode]
+      ?? (CHECKOUT_KNOWN_ERROR_CODES.has(rawCode) ? rawCode : null)
+    : null;
+  const code = mapped
+    ?? (response.status >= 500 ? "commerce_unavailable" : "commerce_request_invalid");
+  return new Response(
+    JSON.stringify({ error: { code, retryable: CHECKOUT_RETRYABLE_CODES.has(code) } }),
+    { status: response.status, headers: jsonHeaders },
+  );
+}
+
 export function createHttpUserPortalClient(
   options: HttpUserPortalClientOptions = {}
 ): UserPortalClient & {
@@ -473,6 +562,20 @@ export function createHttpUserPortalClient(
   const cognitoWrite = options.cognitoWriteFetch
     ?? ((path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) =>
       portalWriteFetch(path, accessToken, idempotencyKey, body, options.fetchFn ?? fetch));
+  const cognitoSignUp = options.cognitoSignUp
+    ?? ((email: string, password: string) => portalCognitoSignUp(email, password, options.fetchFn ?? fetch));
+  const cognitoConfirmSignUp = options.cognitoConfirmSignUp
+    ?? ((email: string, code: string) => portalCognitoConfirmSignUp(email, code, options.fetchFn ?? fetch));
+  const cognitoResendCode = options.cognitoResendCode
+    ?? ((email: string) => portalCognitoResendCode(email, options.fetchFn ?? fetch));
+  const cognitoCompleteTotp = options.cognitoCompleteTotp ?? completePortalCognitoTotpChallenge;
+  const cognitoAssociateTotp = options.cognitoAssociateTotp
+    ?? ((accessToken: string) => portalCognitoAssociateTotp(accessToken, options.fetchFn ?? fetch));
+  const cognitoVerifyTotp = options.cognitoVerifyTotp
+    ?? ((accessToken: string, code: string) => portalCognitoVerifyTotp(accessToken, code, options.fetchFn ?? fetch));
+  const cognitoMfaEnabled = options.cognitoMfaEnabled
+    ?? ((accessToken: string) => portalCognitoMfaEnabled(accessToken, options.fetchFn ?? fetch));
+  let pendingMfaEmail: string | null = null;
   const cognitoStoredEmail = options.cognitoStoredEmail ?? readStoredPortalCognitoEmail;
   const cognitoClear = options.cognitoClearSession ?? clearPortalCognitoSession;
 
@@ -507,6 +610,41 @@ export function createHttpUserPortalClient(
       ? body : {}) as Record<string, unknown>;
   }
 
+  async function cognitoSubscriptionWrite(
+    path: string, idempotencyKey: string, body: Record<string, string>,
+  ) {
+    const response = await cognitoWrite(
+      path, await cognitoAccessToken(), idempotencyKey, body);
+    const payload = await response.json().catch(() => ({})) as {
+      request?: Record<string, unknown>; error?: unknown;
+    };
+    if (!response.ok || !payload.request) {
+      throw portalError(payload.error === "subscription_not_active"
+        ? "当前套餐未开通或已到期，无法生成订阅链接。"
+        : "订阅链接操作失败，请稍后重试。");
+    }
+    return mapAccessRequest(payload.request as never);
+  }
+
+  async function cognitoProvisionRegistration(
+    email: string,
+    token: { accessToken: string; expiresAtMs: number },
+  ): Promise<void> {
+    // Deterministic key: retries/resume of the same registration reuse
+    // one idempotency key; the server provision itself is idempotent.
+    const digest = await crypto.subtle.digest(
+      "SHA-256", new TextEncoder().encode(email.trim().toLowerCase()));
+    const hex = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const response = await cognitoWrite(
+      "/api/write/v1/me/registration/provision",
+      token.accessToken,
+      `registration-provision-${hex.slice(0, 48)}`,
+      { email },
+    );
+    if (!response.ok) throw portalError("注册建档失败，请稍后登录重试。");
+  }
+
   // Fetch handed to the commerce/wallet/referral/recharge sub-clients in
   // flag-on mode. Mapped GETs go to the BFF read proxy; the four user
   // money writes go to the BFF write proxy (Worker production gate);
@@ -524,9 +662,12 @@ export function createHttpUserPortalClient(
     if (method === "POST") {
       const mappedWrite = mapCognitoMoneyWrite(url.pathname, init);
       if (!mappedWrite) return unavailable();
-      return cognitoWrite(
+      const writeResponse = await cognitoWrite(
         mappedWrite.path, await cognitoAccessToken(),
         mappedWrite.idempotencyKey, mappedWrite.body);
+      return mappedWrite.path.startsWith("/api/write/v1/me/checkout/")
+        ? normalizeCheckoutWriteResponse(mappedWrite.path, writeResponse)
+        : writeResponse;
     }
     if (method !== "GET") return unavailable();
     // Commerce model is config-derived and deliberately not on the Worker
@@ -536,11 +677,6 @@ export function createHttpUserPortalClient(
       return new Response(JSON.stringify({ commerceModel: "legacy" }), {
         status: 200, headers: { "content-type": "application/json" },
       });
-    }
-    // Plan-switch state has no Worker equivalent shape; the client's own
-    // contract reads 404 as "no pending switch state".
-    if (url.pathname === "/api/portal/commerce/plan-switch/state") {
-      return new Response("", { status: 404 });
     }
     const mapped = mapCognitoReadPath(url.pathname, url.searchParams);
     if (!mapped) return unavailable();
@@ -595,6 +731,7 @@ export function createHttpUserPortalClient(
   }
 
   return {
+    cognitoMode: cognitoEnabled,
     async restoreSession() {
       if (cognitoEnabled) {
         const email = cognitoStoredEmail();
@@ -651,7 +788,9 @@ export function createHttpUserPortalClient(
         return mapPortalAdsConsent(body.consent);
       },
       async setConsent(input) {
-        if (cognitoEnabled) cognitoUnavailable();
+        // No BFF consent write surface yet: explicit downgrade, UI is
+        // read-only in Cognito mode (no fake write entry).
+        if (cognitoEnabled) throw portalError("广告衡量授权暂不可更改。");
         const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/ads-consent"), {
           method: "POST",
           headers: portalSessionHeaders(input.sessionRef),
@@ -692,7 +831,38 @@ export function createHttpUserPortalClient(
     },
 
     async requestRegistrationEmailVerification(input) {
-      if (cognitoEnabled) throw portalError("注册暂未开放。");
+      if (cognitoEnabled) {
+        const email = requiredEmail(input.email);
+        const password = requiredText(input.password, "请输入密码。");
+        try {
+          await cognitoSignUp(email, password);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message.includes("UsernameExistsException")) {
+            // Anti-enumeration: same outward result; resend best-effort
+            // (already-confirmed accounts simply get no code).
+            await cognitoResendCode(email).catch(() => undefined);
+          } else if (message.includes("InvalidPasswordException")) {
+            throw portalError("密码不符合要求，请按规则重新设置。");
+          } else if (message.includes("InvalidParameterException")) {
+            throw portalError("邮箱或密码格式无效。");
+          } else {
+            throw portalError("验证码发送失败，请稍后重试。");
+          }
+        }
+        return {
+          status: "requested" as const,
+          verificationRef: email,
+          expiresInSeconds: 86400,
+          safety: {
+            noAdminApi: true as const,
+            noAccountCreated: true as const,
+            noPublicAuthActivated: true as const,
+            noRawCodeReturned: true as const,
+            noRawEmailReturned: true as const
+          }
+        };
+      }
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/registration/email-verification"), {
         method: "POST",
         body: JSON.stringify({
@@ -703,7 +873,49 @@ export function createHttpUserPortalClient(
     },
 
     async registerTrialAccount(input) {
-      if (cognitoEnabled) throw portalError("注册暂未开放。");
+      if (cognitoEnabled) {
+        const email = requiredEmail(input.email);
+        const password = requiredText(input.password, "请输入密码。");
+        legalAgreementProof(input.legalAgreement);
+        const proof = registrationEmailVerificationProof(input.emailVerification);
+        try {
+          await cognitoConfirmSignUp(email, proof.code.trim());
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          if (message.includes("CodeMismatchException")) {
+            throw portalError("验证码不正确，请重新输入。");
+          }
+          if (message.includes("ExpiredCodeException")) {
+            throw portalError("验证码已过期，请重新发送。");
+          }
+          if (!message.includes("NotAuthorizedException")) {
+            throw portalError("邮箱验证失败，请稍后重试。");
+          }
+          // Already confirmed (interrupted earlier attempt): resume at
+          // login + provision instead of stranding the account.
+        }
+        const token = await withPortalAuthLock(() => cognitoLogin(email, password));
+        await cognitoProvisionRegistration(email, token);
+        const session = await cognitoSessionFromToken(email, token);
+        return {
+          status: "registered" as const,
+          userRef: session.userRef,
+          session,
+          commercialModel: "legacy" as const,
+          trial: {
+            durationDays: 0,
+            validUntil: now().toISOString(),
+            accessRequestStatus: "not_required"
+          },
+          safety: {
+            noAdminApi: true as const,
+            noPaymentActivation: true as const,
+            noPublicAdmin: true as const,
+            noRawCustomerDataReturned: true as const,
+            rawPasswordReturned: false as const
+          }
+        };
+      }
       const emailVerification = registrationEmailVerificationProof(input.emailVerification);
       const legalAgreement = legalAgreementProof(input.legalAgreement);
       const body = await withPortalAuthLock(() => jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/registration"), {
@@ -739,8 +951,40 @@ export function createHttpUserPortalClient(
         const accountId = requiredText(input.accountId, "请输入电子邮箱。");
         if (cognitoEnabled) {
           const password = requiredText(input.password, "请输入密码。");
-          const token = await withPortalAuthLock(() => cognitoLogin(accountId, password));
-          return cognitoSessionFromToken(accountId, token);
+          let token: { accessToken: string; expiresAtMs: number };
+          try {
+            token = await withPortalAuthLock(() => cognitoLogin(accountId, password));
+          } catch (error) {
+            if (error instanceof PortalCognitoChallengeError
+                && error.challengeName === "SOFTWARE_TOKEN_MFA") {
+              pendingMfaEmail = accountId;
+              return {
+                status: "second_factor_required" as const,
+                challengeRef: "cognito-software-token-mfa",
+                userRef: accountId,
+                displayName: accountId,
+                authMode: "password" as const,
+                availableFactors: ["authenticator" as const],
+                expiresInSeconds: 300,
+                issuedAt: now().toISOString(),
+                safety: {
+                  noAdminApi: true as const,
+                  noPublicAuthActivated: true as const,
+                  noSessionCreated: true as const
+                }
+              };
+            }
+            throw error;
+          }
+          try {
+            return await cognitoSessionFromToken(accountId, token);
+          } catch {
+            // Confirmed self-registered user whose provisioning did not
+            // complete: provision once (idempotent) and retry. A second
+            // failure surfaces; no silent half-provisioned session.
+            await cognitoProvisionRegistration(accountId, token);
+            return cognitoSessionFromToken(accountId, token);
+          }
         }
         const body = await withPortalAuthLock(() => jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/password/session"), {
           method: "POST",
@@ -790,7 +1034,16 @@ export function createHttpUserPortalClient(
     },
 
     async completeSecondFactor(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        if (input.factor !== "authenticator" || !pendingMfaEmail) {
+          throw portalError("二次验证会话无效，请重新登录。");
+        }
+        const email = pendingMfaEmail;
+        const token = await cognitoCompleteTotp(
+          requiredText(input.totpCode, "请输入身份验证器验证码。"));
+        pendingMfaEmail = null;
+        return cognitoSessionFromToken(email, token);
+      }
       const body = await withPortalAuthLock(() => jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/password/second-factor"), {
         method: "POST",
         body: JSON.stringify({
@@ -816,10 +1069,15 @@ export function createHttpUserPortalClient(
         // subscription page has no usage source in flag-on mode (the
         // legacy path carried usage on subscription requests, which are
         // empty here), so the meter would sit at zero forever.
-        const [body, usageBody] = await Promise.all([
+        const [body, requestsBody, usageBody, mfaEnabled] = await Promise.all([
           cognitoReadJson("/api/read/v1/me/entitlements"),
+          cognitoReadJson("/api/read/v1/me/subscription/requests"),
           cognitoReadJson("/api/read/v1/me/usage"),
+          cognitoMfaEnabled(await cognitoAccessToken()),
         ]);
+        const subscriptionRequests = (Array.isArray(requestsBody.items)
+          ? requestsBody.items as Record<string, unknown>[] : [])
+          .map((item) => mapAccessRequest(item as never));
         const usageByEntitlement = new Map<string, Record<string, unknown>>();
         for (const row of Array.isArray(usageBody.usage)
           ? usageBody.usage as Record<string, unknown>[] : []) {
@@ -836,8 +1094,9 @@ export function createHttpUserPortalClient(
             ? usageByEntitlement.get(record.id) : undefined;
           return mapAccountEntitlement({
             ...record,
+            // trafficLimitBytes 0 means unlimited, not unusable.
             usable: record.status === "active" && !!validUntil
-              && Date.parse(validUntil) > now().getTime() && trafficLimitBytes > 0,
+              && Date.parse(validUntil) > now().getTime(),
             quota: { trafficGb: trafficLimitBytes / (1024 ** 3) },
             ...(usageRow ? { usage: {
               uploadBytes: usageRow.uploadBytes,
@@ -849,11 +1108,15 @@ export function createHttpUserPortalClient(
         });
         return {
           userRef: input.userRef,
-          subscriptionRequest: null,
-          subscriptionRequests: [],
+          subscriptionRequest:
+            subscriptionRequests[subscriptionRequests.length - 1] ?? null,
+          subscriptionRequests,
           accountEntitlements,
-          historySummary: historySummaryForRequests([]),
-          security: fallbackHttpSecurityState(),
+          historySummary: historySummaryForRequests(subscriptionRequests),
+          security: {
+            ...fallbackHttpSecurityState(),
+            authenticatorBound: mfaEnabled,
+          },
           updatedAt: now().toISOString(),
           safety: { noAdminApi: true, noPaymentActivation: true, noPublicAdmin: true },
         };
@@ -924,7 +1187,12 @@ export function createHttpUserPortalClient(
     },
 
     async fetchSecurityState(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        return {
+          ...fallbackHttpSecurityState(),
+          authenticatorBound: await cognitoMfaEnabled(await cognitoAccessToken()),
+        };
+      }
       const sessionRef = requiredText(input.sessionRef, "用户会话无效。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
         method: "GET",
@@ -976,7 +1244,30 @@ export function createHttpUserPortalClient(
     },
 
     async startAuthenticatorEnrollment(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        const userRef = requiredText(input.userRef, "用户会话无效。");
+        const secret = await cognitoAssociateTotp(await cognitoAccessToken());
+        const accountLabel = cognitoEmail ?? cognitoStoredEmail() ?? userRef;
+        const otpauthUri = `otpauth://totp/${encodeURIComponent(`FLINK VPN:${accountLabel}`)}`
+          + `?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent("FLINK VPN")}`;
+        return {
+          status: "preview" as const,
+          enrollmentRef: "cognito-software-token",
+          userRef,
+          issuer: "FLINK VPN",
+          accountLabel,
+          manualKey: secret,
+          otpauthUri,
+          qrDataUri: await createQrDataUri(otpauthUri),
+          expiresInSeconds: 300,
+          issuedAt: now().toISOString(),
+          safety: {
+            noAdminApi: true as const,
+            noPublicAuthActivated: true as const,
+            noProductionCredentialMutation: true as const
+          }
+        };
+      }
       const userRef = requiredText(input.userRef, "用户会话无效。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/totp/enrollment"), {
         method: "POST",
@@ -1005,7 +1296,24 @@ export function createHttpUserPortalClient(
     },
 
     async confirmAuthenticatorEnrollment(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        const userRef = requiredText(input.userRef, "用户会话无效。");
+        await cognitoVerifyTotp(
+          await cognitoAccessToken(),
+          requiredText(input.totpCode, "请输入 6 位动态码。"));
+        return {
+          status: "bound_preview" as const,
+          userRef,
+          method: "totp" as const,
+          boundAt: now().toISOString(),
+          safety: {
+            noAdminApi: true as const,
+            noPublicAuthActivated: true as const,
+            noProductionCredentialMutation: true as const,
+            noRawSecretReturned: true as const
+          }
+        };
+      }
       const userRef = requiredText(input.userRef, "用户会话无效。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/totp/enrollment/confirm"), {
         method: "POST",
@@ -1041,7 +1349,12 @@ export function createHttpUserPortalClient(
     },
 
     async applyForSubscription(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        return cognitoSubscriptionWrite(
+          "/api/write/v1/me/subscription/generate",
+          `subscription-${crypto.randomUUID()}`,
+          { planId: input.planId, clientTarget: input.clientTarget });
+      }
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/access-requests"), {
         method: "POST",
         headers: portalSessionHeaders(input.sessionRef),
@@ -1057,7 +1370,9 @@ export function createHttpUserPortalClient(
     },
 
     async submitSupportRequest(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      // No BFF support surface: UI shows the email channel instead of
+      // a form that cannot deliver (no fake entry).
+      if (cognitoEnabled) throw portalError("请通过 support@gccwebos.com 联系支持。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/support-requests"), {
         method: "POST",
         headers: portalSessionHeaders(input.sessionRef),
@@ -1073,7 +1388,12 @@ export function createHttpUserPortalClient(
     },
 
     async revealSubscription(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        return cognitoSubscriptionWrite(
+          "/api/write/v1/me/subscription/reveal",
+          `subscription-${crypto.randomUUID()}`,
+          { requestRef: requiredText(input.requestRef, "申请记录无效。") });
+      }
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/access-requests/reveal"), {
         method: "POST",
         headers: portalSessionHeaders(input.sessionRef),
@@ -1086,7 +1406,8 @@ export function createHttpUserPortalClient(
     },
 
     async refreshSubscription(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      // No BFF refresh surface; reset is the supported rotation path.
+      if (cognitoEnabled) throw portalError("请使用重置订阅链接。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/access-requests/refresh"), {
         method: "POST",
         headers: portalSessionHeaders(input.sessionRef),
@@ -1100,7 +1421,12 @@ export function createHttpUserPortalClient(
     },
 
     async resetSubscriptionLink(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      if (cognitoEnabled) {
+        return cognitoSubscriptionWrite(
+          "/api/write/v1/me/subscription/reset",
+          requiredText(input.idempotencyKey, "重置请求无效。"),
+          { requestRef: requiredText(input.requestRef, "申请记录无效。") });
+      }
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/access-requests/reset-link"), {
         method: "POST",
         cache: "no-store",
@@ -1115,7 +1441,8 @@ export function createHttpUserPortalClient(
     },
 
     async disableSubscription(input) {
-      if (cognitoEnabled) cognitoUnavailable();
+      // No BFF disable surface (P-4 downgrade): entry removed in UI.
+      if (cognitoEnabled) throw portalError("停用订阅链接暂不可用，请使用重置。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/access-requests/disable"), {
         method: "POST",
         headers: portalSessionHeaders(input.sessionRef),
