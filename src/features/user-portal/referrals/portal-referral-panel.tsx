@@ -34,7 +34,7 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
   const [failureCode, setFailureCode] = useState("");
   const [retryable, setRetryable] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [feedback, setFeedback] = useState<"" | "created" | "copied" | "copy_failed" | "qr_failed">("");
+  const [feedback, setFeedback] = useState<"" | "created" | "copied" | "copy_failed" | "qr_failed" | "share_failed">("");
   const [qrVisible, setQrVisible] = useState(false);
   const [qrImage, setQrImage] = useState("");
   const epoch = useRef(0);
@@ -154,12 +154,27 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
       if (generation === epoch.current) { mutation.current = false; setCreating(false); }
     }
   }
+  const shareTitle = zh ? "飞连 FLINK VPN · 稳定高速的网络加速服务" : "FLINK VPN · Fast, stable network acceleration";
+  const shareText = zh
+    ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册："
+    : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:";
   async function copyLink() {
     const generation = epoch.current;
     try {
-      const copied = await copyText(link);
+      const copied = await copyText(`${shareText}\n${link}`);
       if (generation === epoch.current) setFeedback(copied ? "copied" : "copy_failed");
     } catch { if (generation === epoch.current) setFeedback("copy_failed"); }
+  }
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  async function shareLink() {
+    const generation = epoch.current;
+    try {
+      await navigator.share({ title: shareTitle, text: shareText, url: link });
+    } catch (error) {
+      // User dismissed the system share sheet: stay silent.
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (generation === epoch.current) setFeedback("share_failed");
+    }
   }
   const number = (value: number) => new Intl.NumberFormat(zh ? "zh-CN" : "en-US").format(value);
   const errorText = failureCode === "invalid_session"
@@ -174,6 +189,7 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
     copied: zh ? "链接已复制" : "Link copied",
     copy_failed: zh ? "复制失败，请选中链接手动复制。" : "Copy failed. Select the link and copy it manually.",
     qr_failed: zh ? "二维码暂时无法显示，可复制链接分享。" : "The QR code is unavailable. You can still copy the link.",
+    share_failed: zh ? "分享失败，可复制链接分享。" : "Sharing failed. You can still copy the link.",
   }[feedback];
   const metrics = performance ? [
     [zh ? "有效注册" : "Attributed registrations", number(performance.registrations)],
@@ -213,6 +229,7 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
         {link ? <div className="portal-referral-share">
           <input aria-labelledby="portal-referral-link-label" readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
           <button type="button" className="portal-referral-primary" onClick={() => void copyLink()}>{zh ? "复制链接" : "Copy link"}</button>
+          {canShare ? <button type="button" onClick={() => void shareLink()}>{zh ? "分享" : "Share"}</button> : null}
           <button type="button" onClick={() => setQrVisible(!qrVisible)} aria-expanded={qrVisible}>{qrVisible ? (zh ? "隐藏二维码" : "Hide QR code") : (zh ? "显示二维码" : "Show QR code")}</button>
         </div> : <button className="portal-referral-primary" type="button" disabled={creating || !profile?.eligible || !distributionAvailable} onClick={() => void createLink()}>{creating ? (zh ? "正在生成…" : "Creating…") : (zh ? "生成推荐链接" : "Create referral link")}</button>}
         {feedbackText ? <p role="status">{feedbackText}</p> : null}

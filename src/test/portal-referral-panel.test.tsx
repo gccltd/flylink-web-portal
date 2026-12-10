@@ -23,7 +23,7 @@ function deferred<T>() {
   const promise = new Promise<T>((done) => { resolve = done; });
   return { promise, resolve };
 }
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); Reflect.deleteProperty(navigator, "share"); });
 
 test("loads actual referral metrics and creates one reusable link only after a click", async () => {
   const api = client();
@@ -37,7 +37,7 @@ test("loads actual referral metrics and creates one reusable link only after a c
   expect(await screen.findByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`${window.location.origin}${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
   expect(await screen.findByText("链接已复制")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`${window.location.origin}${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：\n${window.location.origin}${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "显示二维码" }));
   expect(await screen.findByRole("img", { name: "推荐链接二维码" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -88,7 +88,7 @@ test.each(["zh", "en"] as const)("distribution-only %s renders genuine registrat
   expect(await screen.findByRole("textbox", { name: zh ? "我的推荐链接" : "My referral link" })).toHaveValue(`${window.location.origin}${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "复制链接" : "Copy link" }));
   expect(await screen.findByText(zh ? "链接已复制" : "Link copied")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`${window.location.origin}${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`${zh ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：" : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:"}\n${window.location.origin}${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "显示二维码" : "Show QR code" }));
   expect(await screen.findByRole("img", { name: zh ? "推荐链接二维码" : "Referral link QR code" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -169,4 +169,22 @@ test("a late create response cannot reveal a previous account link after switchi
   await act(async () => pending.resolve({ ...profile, linkPath }));
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByText("推荐链接已生成，可复制分享。")).not.toBeInTheDocument();
+});
+
+test("system share button appears only when navigator.share exists and AbortError stays silent", async () => {
+  const api = client();
+  api.getProfile.mockResolvedValue({ ...profile, linkPath });
+  const view = render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
+  await screen.findByRole("button", { name: "复制链接" });
+  expect(screen.queryByRole("button", { name: "分享" })).not.toBeInTheDocument();
+  const share = vi.fn(async () => { throw new DOMException("dismissed", "AbortError"); });
+  Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  view.rerender(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
+  fireEvent.click(await screen.findByRole("button", { name: "分享" }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith({
+    title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
+    text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
+    url: `${window.location.origin}${linkPath}`,
+  }));
+  expect(screen.queryByText("分享失败，可复制链接分享。")).not.toBeInTheDocument();
 });
