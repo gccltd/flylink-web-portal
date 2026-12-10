@@ -20,11 +20,14 @@ function portalRechargeBuildConfig(): Plugin {
   return {
     name: "portal-recharge-build-config",
     config() {
-      // Production builds fail closed: a production artifact must run
-      // the Cognito/BFF surface, never silently fall back to the legacy
-      // cookie mode because the flag was missing in project env.
-      const productionBuild = process.env.VERCEL_ENV === "production"
-        || process.env.PORTAL_BUILD_PROFILE === "production";
+      // Production-profile builds fail closed: the artifact must run
+      // the Cognito/BFF surface, never silently fall back to legacy
+      // cookie mode because the flag was missing. The profile is
+      // explicit (not VERCEL_ENV) until the production switch is
+      // approved and project env is verified; enabling it is part of
+      // that switch, so pre-switch merges keep deploying preview/code
+      // without breaking the existing production pipeline.
+      const productionBuild = process.env.PORTAL_BUILD_PROFILE === "production";
       if (productionBuild
           && process.env.VITE_PORTAL_COGNITO_LOGIN_ENABLED !== "true") {
         throw new Error(
