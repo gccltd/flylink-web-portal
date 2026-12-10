@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import { PortalChangePasswordForm } from "../portal-password-flows";
 
 export type PortalSecurityPanelProps = {
   locale: "zh" | "en";
@@ -9,6 +10,7 @@ export type PortalSecurityPanelProps = {
   passkeyError?: string;
   onStartAuthenticatorEnrollment: () => Promise<void>;
   onExportPasskey?: () => Promise<void>;
+  onChangePassword?: (input: { currentPassword: string; newPassword: string }) => Promise<void>;
 };
 
 function text(locale: PortalSecurityPanelProps["locale"], zh: string, en: string) {
@@ -19,7 +21,8 @@ export function PortalSecurityPanel({
   locale,
   authenticatorBound,
   authenticatorPending,
-  onStartAuthenticatorEnrollment
+  onStartAuthenticatorEnrollment,
+  onChangePassword
 }: PortalSecurityPanelProps) {
   return (
     <div className="portal-security-panel">
@@ -65,6 +68,15 @@ export function PortalSecurityPanel({
           </button>
         </div>
 
+        {onChangePassword ? (
+          <div className="portal-security-row portal-security-password-row">
+            <div>
+              <strong>{text(locale, "登录密码", "Sign-in password")}</strong>
+              <small>{text(locale, "输入当前密码后设置新密码。", "Enter your current password to set a new one.")}</small>
+              <PortalChangePasswordForm locale={locale} onChangePassword={onChangePassword} />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
