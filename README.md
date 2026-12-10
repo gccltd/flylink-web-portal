@@ -70,9 +70,12 @@ Build-time variables only (see `.env.example`):
   the public ads click-binding handoff. Defaults to `"false"`.
 - `VITE_PORTAL_COGNITO_LOGIN_ENABLED` — only exact `"true"` enables the
   Cognito/BFF identity surface. Defaults off for local/preview;
-  **production-profile builds fail closed without it**
-  (`PORTAL_BUILD_PROFILE=production`, enabled at the production
-  switch after project env verification). Each build emits
+  **production-profile builds fail closed without it**. The Vercel
+  `buildCommand` in `vercel.json` pins
+  `PORTAL_BUILD_PROFILE=production` and
+  `VITE_PORTAL_COGNITO_LOGIN_ENABLED=true`, so deployed artifacts
+  always run the Cognito/BFF surface (legacy `/api/portal/*` login
+  routes are retired and return `not_found`). Each build emits
   `portal-build-attestation.json` (mode + commit, no secrets).
 
 `VITE_PORTAL_RECHARGE_CONFIG_BINDING` is injected at build time by the Vite

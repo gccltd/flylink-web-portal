@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build:portal:web",
+  "buildCommand": "PORTAL_BUILD_PROFILE=production VITE_PORTAL_COGNITO_LOGIN_ENABLED=true npm run build:portal:web",
   "outputDirectory": "dist-portal-web",
   "rewrites": [
     { "source": "/api/portal/:path*", "destination": "/api/portal-proxy?__portal_path=:path*" },
