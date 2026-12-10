@@ -120,7 +120,7 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
   const attributionDays = profile?.attributionDays;
   const distributionAvailable = typeof attributionDays === "number" && Number.isSafeInteger(attributionDays) && attributionDays >= 1 && attributionDays <= 365;
   const link = profile?.eligible && distributionAvailable && profile.linkPath && /^\/r\/[A-Za-z0-9_-]{32}$/.test(profile.linkPath)
-    ? new URL(profile.linkPath, window.location.origin).href : "";
+    ? new URL(profile.linkPath, "https://flinkvpn.com").href : "";
 
   useEffect(() => {
     let cancelled = false;

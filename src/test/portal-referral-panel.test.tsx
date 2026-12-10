@@ -34,10 +34,10 @@ test("loads actual referral metrics and creates one reusable link only after a c
   expect(screen.queryByText("归因消费")).not.toBeInTheDocument();
   expect(api.createLink).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
-  expect(await screen.findByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`${window.location.origin}${linkPath}`);
+  expect(await screen.findByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
   expect(await screen.findByText("链接已复制")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：\n${window.location.origin}${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：\nhttps://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "显示二维码" }));
   expect(await screen.findByRole("img", { name: "推荐链接二维码" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -85,10 +85,10 @@ test.each(["zh", "en"] as const)("distribution-only %s renders genuine registrat
   expect(screen.queryByRole("button", { name: zh ? "查看钱包明细" : "View Wallet activity" })).not.toBeInTheDocument();
   const generate = screen.getByRole("button", { name: zh ? "生成推荐链接" : "Create referral link" });
   expect(generate).toBeEnabled(); fireEvent.click(generate);
-  expect(await screen.findByRole("textbox", { name: zh ? "我的推荐链接" : "My referral link" })).toHaveValue(`${window.location.origin}${linkPath}`);
+  expect(await screen.findByRole("textbox", { name: zh ? "我的推荐链接" : "My referral link" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "复制链接" : "Copy link" }));
   expect(await screen.findByText(zh ? "链接已复制" : "Link copied")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`${zh ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：" : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:"}\n${window.location.origin}${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`${zh ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：" : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:"}\nhttps://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "显示二维码" : "Show QR code" }));
   expect(await screen.findByRole("img", { name: zh ? "推荐链接二维码" : "Referral link QR code" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -142,7 +142,7 @@ test("an older refresh cannot overwrite a successfully generated link", async ()
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
   await screen.findByRole("textbox", { name: "我的推荐链接" });
   await act(async () => oldProfile.resolve(profile));
-  expect(screen.getByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`${window.location.origin}${linkPath}`);
+  expect(screen.getByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   now.mockRestore();
 });
 
@@ -184,7 +184,7 @@ test("system share button appears only when navigator.share exists and AbortErro
   await waitFor(() => expect(share).toHaveBeenCalledWith({
     title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
     text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
-    url: `${window.location.origin}${linkPath}`,
+    url: `https://flinkvpn.com${linkPath}`,
   }));
   expect(screen.queryByText("分享失败，可复制链接分享。")).not.toBeInTheDocument();
 });
