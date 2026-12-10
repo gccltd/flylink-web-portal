@@ -960,6 +960,21 @@ function aggregateTrafficUsage(orderRows: PortalOrderRow[], accountEntitlements:
   if (summary.totalBytes <= 0 && entitlementQuotaBytes > 0) {
     summary.totalBytes = entitlementQuotaBytes;
   }
+  // Flag-on (Cognito) mode has no subscription requests; usage comes from
+  // the Worker rollup aggregate merged onto entitlements. Only fall back
+  // to it when no order carried usage, so the legacy path never doubles.
+  if (summary.measuredOrders === 0) {
+    for (const entitlement of accountEntitlements) {
+      if (!entitlement.usage || !usableTrafficEntitlement(entitlement)) continue;
+      summary.uploadBytes += entitlement.usage.uploadBytes;
+      summary.downloadBytes += entitlement.usage.downloadBytes;
+      summary.usedBytes += entitlement.usage.usedBytes;
+      summary.measuredOrders += 1;
+      if (summary.totalBytes > 0 && summary.usedBytes >= summary.totalBytes) {
+        summary.overLimitOrders = Math.max(summary.overLimitOrders, 1);
+      }
+    }
+  }
   return summary;
 }
 
@@ -981,7 +996,8 @@ function isPortalPlanId(value: string): value is PortalPlanId {
 }
 
 function usableTrafficEntitlement(entitlement: PortalAccountEntitlement) {
-  return entitlement.usable && Number(entitlement.quota?.trafficGb ?? 0) > 0;
+  // Quota 0 is unlimited; it must not exclude the entitlement's usage.
+  return entitlement.usable;
 }
 
 function entitlementTrafficBytes(entitlement: PortalAccountEntitlement) {

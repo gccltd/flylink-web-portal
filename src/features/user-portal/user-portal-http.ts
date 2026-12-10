@@ -389,8 +389,9 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
 
 // Flag-on money-write routing (money batch): exactly four user
 // writes map to the BFF write proxy. Anything else (Admin money
-// writes, refund, subscription delivery, adsClick-bearing confirm,
-// malformed body/key) returns null and fails closed locally.
+// writes, refund, subscription delivery, malformed body/key) returns null and fails closed locally.
+// adsClick attribution has no Worker surface (server-side switch
+// off); it must not block the purchase itself.
 function mapCognitoMoneyWrite(
   path: string,
   init: RequestInit,
@@ -416,7 +417,8 @@ function mapCognitoMoneyWrite(
       body: { offerRef: record.offerRef },
     };
   }
-  if (path === "/api/portal/commerce/orders" && keys === "quoteRef"
+  if (path === "/api/portal/commerce/orders"
+      && (keys === "quoteRef" || keys === "adsClick,quoteRef")
       && refOk(record.quoteRef) && keyOk(headerKey)) {
     return {
       path: "/api/write/v1/me/checkout/confirm",

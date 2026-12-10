@@ -5,7 +5,7 @@
 //      users only, first time); bootstrap tokens are discarded.
 //   2. main client SRP login in the same interaction.
 //   3. access token (5 min) held in memory only; refresh token kept in
-//      sessionStorage for renewal; logout revokes + clears.
+//      localStorage for renewal (persistent login); logout revokes + clears.
 //   4. business reads go same-origin to the BFF read proxy
 //      (/api/read/v1/*) with the access token as Bearer; the browser
 //      never holds the relay ingress key or Access credentials.
@@ -39,12 +39,35 @@ export function isPortalCognitoLoginEnabled(
 const REFRESH_STORAGE_KEY = "portal-cognito-refresh-v1";
 const EMAIL_STORAGE_KEY = "portal-cognito-email-v1";
 
-export function readStoredPortalCognitoEmail(): string | null {
+// Persistent login: refresh token + email live in localStorage so a
+// refresh / browser restart keeps the session (refresh validity 30d);
+// sessionStorage values from older builds are migrated on read.
+// Logout clears both storages.
+function readPersistent(key: string): string | null {
   try {
-    return sessionStorage.getItem(EMAIL_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+    const value = localStorage.getItem(key);
+    if (value) return value;
+  } catch { /* fall through */ }
+  try {
+    const legacy = sessionStorage.getItem(key);
+    if (legacy) {
+      try { localStorage.setItem(key, legacy); sessionStorage.removeItem(key); } catch { /* keep legacy */ }
+      return legacy;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+function writePersistent(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* memory only */ }
+  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+}
+function removePersistent(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+}
+
+export function readStoredPortalCognitoEmail(): string | null {
+  return readPersistent(EMAIL_STORAGE_KEY);
 }
 
 export class PortalCognitoChallengeError extends Error {
@@ -112,8 +135,8 @@ export function completePortalCognitoTotpChallenge(
       onSuccess(session) {
         pendingTotpChallenge = null;
         try {
-          sessionStorage.setItem(REFRESH_STORAGE_KEY, session.getRefreshToken().getToken());
-          sessionStorage.setItem(EMAIL_STORAGE_KEY, pending.email);
+          writePersistent(REFRESH_STORAGE_KEY, session.getRefreshToken().getToken());
+          writePersistent(EMAIL_STORAGE_KEY, pending.email);
         } catch { /* memory only */ }
         resolve({
           accessToken: session.getAccessToken().getJwtToken(),
@@ -235,8 +258,8 @@ export function srpLogin(
       onSuccess(session) {
         const refresh = session.getRefreshToken().getToken();
         try {
-          sessionStorage.setItem(REFRESH_STORAGE_KEY, refresh);
-          sessionStorage.setItem(EMAIL_STORAGE_KEY, email);
+          writePersistent(REFRESH_STORAGE_KEY, refresh);
+          writePersistent(EMAIL_STORAGE_KEY, email);
         } catch {
           // Storage unavailable: session lives in memory only.
         }
@@ -290,7 +313,7 @@ export function refreshPortalSession(
   email: string,
   config = PORTAL_COGNITO_CONFIG,
 ): Promise<PortalCognitoSession> {
-  const stored = sessionStorage.getItem(REFRESH_STORAGE_KEY);
+  const stored = readPersistent(REFRESH_STORAGE_KEY);
   if (!stored) return Promise.reject(new Error("no_refresh_token"));
   const user = new CognitoUser({ Username: email, Pool: mainPool(config) });
   return new Promise((resolve, reject) => {
@@ -311,12 +334,8 @@ export function refreshPortalSession(
 }
 
 export function clearPortalCognitoSession(): void {
-  try {
-    sessionStorage.removeItem(REFRESH_STORAGE_KEY);
-    sessionStorage.removeItem(EMAIL_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  removePersistent(REFRESH_STORAGE_KEY);
+  removePersistent(EMAIL_STORAGE_KEY);
   // amazon-cognito-identity-js persists its own session (incl. refresh
   // token) under CognitoIdentityServiceProvider.* in localStorage;
   // logout must clear those too or the refresh token survives logout.
