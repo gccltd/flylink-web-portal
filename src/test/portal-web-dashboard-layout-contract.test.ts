@@ -427,4 +427,17 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(finePointerRule).toBe(-1);
   });
 
+
+  test("clips main scroll between fixed topbar and bottom inset", () => {
+    const concept = readFileSync(resolve("src/styles/portal-static-preserve/user-portal-concept-v4.css"), "utf8");
+    const clip = concept.slice(concept.indexOf("Scroll clipping (2026-12-10)"));
+    expect(clip).toContain("height: 100dvh;");
+    expect(clip).toContain("overflow: hidden;");
+    expect(clip).toContain("height: calc(100dvh - 92px);");
+    expect(clip).toContain("margin: 79px 13px 13px 0;");
+    expect(clip).toContain("overflow-y: auto;");
+    expect(clip).toContain("height: calc(100dvh - 82px);");
+    expect(clip).toContain("margin: 73px 9px 9px 0;");
+  });
+
 });
