@@ -153,6 +153,12 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
           { coinType: "bonus_coins", availableUnits: 5, heldUnits: 0 },
         ],
       },
+      "/api/read/v1/me/referral/profile": { profile: {
+        eligible: true, linkPath: `/r/${"A".repeat(32)}`,
+        policy: { policyRef: "p1", version: 1, effectiveAt: "2026-01-01T00:00:00.000Z",
+          rateBps: 1000, rounding: "floor", attributionDays: 30, confirmationDays: 7 },
+        attributionDays: 30,
+      } },
       "/api/read/v1/me/referral/performance": { performance: {
         registrations: 2, firstRechargeConversions: 1,
         creditedFirstRechargeCoins: 3, pendingRewardCoins: 0,
@@ -173,6 +179,10 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     expect(consent.decision).toBe("unknown");
     const wallet = await client.wallet.getSummary({ sessionRef: session.sessionRef! });
     expect(wallet).toMatchObject({ status: "active", spendableUnits: 15, heldUnits: 1 });
+    const profile = await client.referral.getProfile({ sessionRef: session.sessionRef! });
+    expect(profile.linkPath).toBe(`/r/${"A".repeat(32)}`);
+    expect(profile.attributionDays).toBe(30);
+    expect(profile.policy?.policyRef).toBe("p1");
     const performance = await client.referral.getPerformance({ sessionRef: session.sessionRef! });
     expect(performance.registrations).toBe(2);
     const model = await client.commerceModel.getCommerceModel({ sessionRef: session.sessionRef! });
