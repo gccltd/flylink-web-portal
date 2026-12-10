@@ -5,6 +5,7 @@ import {
   portalCognitoLogin,
   portalReadFetch,
   PortalCognitoChallengeError,
+  readStoredPortalCognitoEmail,
 } from "../features/user-portal/portal-cognito-auth";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -87,5 +88,15 @@ describe("portal-cognito-auth", () => {
     expect(sessionStorage.getItem("CognitoIdentityServiceProvider.client.user.accessToken")).toBeNull();
     expect(sessionStorage.getItem("portal-cognito-refresh-v1")).toBeNull();
     expect(sessionStorage.getItem("portal-cognito-email-v1")).toBeNull();
+  });
+
+  it("persistent login migrates legacy sessionStorage email to localStorage", () => {
+    localStorage.clear(); sessionStorage.clear();
+    sessionStorage.setItem("portal-cognito-email-v1", "a@example.com");
+    expect(readStoredPortalCognitoEmail()).toBe("a@example.com");
+    expect(localStorage.getItem("portal-cognito-email-v1")).toBe("a@example.com");
+    expect(sessionStorage.getItem("portal-cognito-email-v1")).toBeNull();
+    clearPortalCognitoSession();
+    expect(localStorage.getItem("portal-cognito-email-v1")).toBeNull();
   });
 });

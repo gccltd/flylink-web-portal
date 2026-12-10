@@ -8,8 +8,10 @@ import {
   isPortalRegistrationPath,
   isPortalWebPath,
   portalAssetPath,
+  portalDeviceRedirectTarget,
   portalDisplayPreferenceHref,
-  portalRoutePath
+  portalRoutePath,
+  shouldForceMobileLayout
 } from "../features/user-portal/portal-entry";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
@@ -31,6 +33,22 @@ describe("portal entry boundaries", () => {
     expect(portalRoutePath("login", { pathname: "/web/" })).toBe("/web/");
     expect(portalRoutePath("register", { pathname: "/web/" })).toBe("/web/register/");
     expect(portalRoutePath("register", { pathname: "/portal/" })).toBe("/portal/register/");
+  });
+
+  test("dedicated web host is the desktop entry at the root path", () => {
+    expect(isPortalWebPath("/", "web.gccwebos.com")).toBe(true);
+    expect(isPortalWebPath("/", "mobile.gccwebos.com")).toBe(false);
+    expect(isPortalRegistrationPath("/register")).toBe(true);
+    const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile";
+    const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+    expect(portalDeviceRedirectTarget(phone, { hostname: "web.gccwebos.com", pathname: "/" }))
+      .toBe("https://mobile.gccwebos.com/");
+    expect(portalDeviceRedirectTarget(desktop, { hostname: "mobile.gccwebos.com", pathname: "/" }))
+      .toBe("https://web.gccwebos.com/");
+    expect(portalDeviceRedirectTarget(desktop, { hostname: "web.gccwebos.com", pathname: "/" })).toBeNull();
+    expect(portalDeviceRedirectTarget(phone, { hostname: "mobile.gccwebos.com", pathname: "/" })).toBeNull();
+    expect(shouldForceMobileLayout(phone, { pathname: "/", search: "?_gl=1" })).toBe(true);
+    expect(shouldForceMobileLayout(desktop, { pathname: "/web/" }, { maxTouchPoints: 0, viewportWidth: 1280 })).toBe(false);
   });
 
   test("maps desktop display choices to the mobile entry without dropping state", () => {
