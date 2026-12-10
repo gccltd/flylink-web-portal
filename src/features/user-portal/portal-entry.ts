@@ -7,15 +7,15 @@ export type PortalEntryLocation = {
   hostname?: string;
 };
 
-export const PORTAL_MOBILE_ORIGIN = "https://mobile.gccwebos.com";
-export const PORTAL_WEB_ORIGIN = "https://web.gccwebos.com";
+export const PORTAL_MOBILE_ORIGIN = "https://mobile.flinkvpn.com";
+export const PORTAL_WEB_ORIGIN = "https://web.flinkvpn.com";
 
 export function isPortalMobileHost(hostname = currentLocation()?.hostname) {
-  return hostname === "mobile.gccwebos.com";
+  return hostname === "mobile.gccwebos.com" || hostname === "mobile.flinkvpn.com";
 }
 
 export function isPortalWebHost(hostname = currentLocation()?.hostname) {
-  return hostname === "web.gccwebos.com";
+  return hostname === "web.gccwebos.com" || hostname === "web.flinkvpn.com";
 }
 
 function currentLocation(): PortalEntryLocation | null {

@@ -42,9 +42,9 @@ describe("portal entry boundaries", () => {
     const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile";
     const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
     expect(portalDeviceRedirectTarget(phone, { hostname: "web.gccwebos.com", pathname: "/" }))
-      .toBe("https://mobile.gccwebos.com/");
+      .toBe("https://mobile.flinkvpn.com/");
     expect(portalDeviceRedirectTarget(desktop, { hostname: "mobile.gccwebos.com", pathname: "/" }))
-      .toBe("https://web.gccwebos.com/");
+      .toBe("https://web.flinkvpn.com/");
     expect(portalDeviceRedirectTarget(desktop, { hostname: "web.gccwebos.com", pathname: "/" })).toBeNull();
     expect(portalDeviceRedirectTarget(phone, { hostname: "mobile.gccwebos.com", pathname: "/" })).toBeNull();
     expect(shouldForceMobileLayout(phone, { pathname: "/", search: "?_gl=1" })).toBe(true);
