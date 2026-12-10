@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  BookOpen, Cat, Copy, Download, ExternalLink, Infinity as InfinityIcon,
+  BookOpen, Copy, Download, ExternalLink,
   Info, Link2, MoreHorizontal, QrCode, Rocket, RotateCcw, ScanLine,
-  ShieldCheck, Workflow
+  ShieldCheck
 } from "lucide-react";
 import { ModalFrame } from "../../../shared/public/modal-frame";
 import { copyText } from "../../../shared/public/clipboard";
@@ -23,10 +23,10 @@ type Props = {
 };
 
 const clients = [
-  { id: "shadowrocket", name: "Shadowrocket", icon: Rocket },
-  { id: "clash", name: "Clash", icon: Cat },
-  { id: "v2rayng", name: "v2rayNG", icon: Workflow },
-  { id: "clash-meta", name: "Clash Meta", icon: InfinityIcon }
+  { id: "shadowrocket", name: "Shadowrocket", icon: "/clients/shadowrocket.png" },
+  { id: "clash", name: "Clash", icon: "/clients/clash.png" },
+  { id: "v2rayng", name: "v2rayNG", icon: "/clients/v2rayng.png" },
+  { id: "clash-meta", name: "Clash Meta", icon: "/clients/clash-meta.png" }
 ] as const;
 
 /** No automatic credential POST: only explicit user interaction may reveal or reset. */
@@ -271,11 +271,11 @@ export function DashboardSubscriptionCard({
             </div>
           </div>
           <div className="portal-subscription-client-grid">
-            {clients.map(({ id, name, icon: Icon }) => (
+            {clients.map(({ id, name, icon }) => (
               <button type="button" className="portal-subscription-client" key={id} disabled={busy}
                 aria-label={t("复制订阅并查看 " + name + " 导入教程", "Copy link and open " + name + " guide")}
                 onClick={() => void importClient()}>
-                <Icon aria-hidden="true" /><span>{name}</span>
+                <img src={icon} alt="" aria-hidden="true" width={38} height={38} loading="lazy" /><span>{name}</span>
               </button>
             ))}
             <button className="portal-subscription-client more-clients" type="button" onClick={onOpenGuide}>
