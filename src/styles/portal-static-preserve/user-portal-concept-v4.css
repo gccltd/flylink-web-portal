@@ -1381,3 +1381,45 @@
     height: calc(100vh - 18px);
   }
 }
+
+/*
+ * Fixed Web topbar (2026-12-10): Yi confirmed the top bar also moved
+ * with page scroll. Pin it to the viewport beside the fixed rail;
+ * main content reserves its height so nothing slides underneath.
+ */
+@media (min-width: 721px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar {
+    position: fixed;
+    top: 13px;
+    right: 13px;
+    left: calc(13px + var(--web-rail-width));
+    width: auto;
+    height: 56px;
+    min-height: 56px;
+    margin: 0;
+    z-index: 70;
+    background: rgba(248, 250, 255, .92);
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+  }
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar {
+    background: rgba(10, 21, 50, .92);
+  }
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
+    padding-top: 66px;
+  }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar {
+    top: 9px;
+    right: 9px;
+    left: calc(9px + var(--web-rail-width));
+    height: 54px;
+    min-height: 54px;
+  }
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
+    padding-top: 64px;
+  }
+}
