@@ -70,8 +70,9 @@ Build-time variables only (see `.env.example`):
   the public ads click-binding handoff. Defaults to `"false"`.
 - `VITE_PORTAL_COGNITO_LOGIN_ENABLED` — only exact `"true"` enables the
   Cognito/BFF identity surface. Defaults off for local/preview;
-  **production builds fail closed without it** (`VERCEL_ENV=production`
-  or `PORTAL_BUILD_PROFILE=production`). Each build emits
+  **production-profile builds fail closed without it**
+  (`PORTAL_BUILD_PROFILE=production`, enabled at the production
+  switch after project env verification). Each build emits
   `portal-build-attestation.json` (mode + commit, no secrets).
 
 `VITE_PORTAL_RECHARGE_CONFIG_BINDING` is injected at build time by the Vite
