@@ -82,19 +82,36 @@ export function MarketplaceOfferCard({
 }: MarketplaceOfferCardProps) {
   const zh = locale === "zh";
   const title = zh ? offer.title.zh : offer.title.en;
-  const primaryLabel = planAction
-    ? switchLabel(planAction, locale)
-    : mode === "reserve"
-      ? (zh ? "使用 Coins 预约" : "Reserve with Coins")
-      : (zh ? "使用 Coins 购买" : "Buy with Coins");
+  // Buying another monthly/annual card while one is active is supported:
+  // the new card queues after the current plan. The plan-switch state
+  // reports that as unavailable with no blocking reason code.
+  const buyMore = planAction?.action === "unavailable"
+    && !planAction.reasonCode
+    && Boolean(planAction.currentValidUntil);
+  const primaryLabel = buyMore
+    ? (zh ? "继续购买" : "Buy another")
+    : planAction
+      ? switchLabel(planAction, locale)
+      : mode === "reserve"
+        ? (zh ? "使用 Coins 预约" : "Reserve with Coins")
+        : (zh ? "使用 Coins 购买" : "Buy with Coins");
   const currentText = planAction?.currentTitle && planAction.currentValidUntil
     ? (zh
       ? `当前套餐：${planAction.currentTitle}，有效期至 ${formatPortalDateTime(planAction.currentValidUntil, locale)}`
       : `Current plan: ${planAction.currentTitle}, expires ${formatPortalDateTime(planAction.currentValidUntil, locale)}`)
     : null;
-  const unavailableReasonText = planAction?.action === "unavailable"
-    ? unavailableReason(planAction, locale)
-    : null;
+  const unavailableReasonText = buyMore
+    ? (zh
+      ? "新卡将在当前套餐到期后排队生效，可叠加购买。"
+      : "The new card queues after your current plan ends. Stacking is supported.")
+    : planAction?.action === "unavailable"
+      ? unavailableReason(planAction, locale)
+      : null;
+  const badgeText = planAction?.action === "current_renew"
+    ? (zh ? "当前套餐" : "Current plan")
+    : buyMore
+      ? (zh ? "可叠加购买" : "Stackable")
+      : null;
 
   return (
     <li
@@ -107,6 +124,9 @@ export function MarketplaceOfferCard({
       <article className={dashboardAccent
         ? `portal-marketplace-card__dashboard-layout portal-marketplace-card__concept-${dashboardVariant}`
         : undefined}>
+        {badgeText ? (
+          <span className="portal-marketplace-card__badge">{badgeText}</span>
+        ) : null}
         {dashboardAccent ? (
           <div className="portal-marketplace-card__identity">
             <span className="portal-marketplace-card__decor portal-marketplace-card__illustration" aria-hidden="true">
@@ -120,12 +140,12 @@ export function MarketplaceOfferCard({
                     : <Crown />}
             </span>
             <div className="portal-marketplace-card__copy">
-              <h3>{title}</h3>
-              <p>{offer.summary[locale]}</p>
+              <h3 title={title}>{title}</h3>
+              <p title={offer.summary[locale]}>{offer.summary[locale]}</p>
             </div>
           </div>
         ) : (
-          <h3>{title}</h3>
+          <h3 title={title}>{title}</h3>
         )}
         <dl className="portal-marketplace-card__price">
           <dt>{zh ? "价格" : "Price"}</dt>
@@ -134,16 +154,16 @@ export function MarketplaceOfferCard({
             <span className="portal-marketplace-card__unit">Coins</span>
           </dd>
         </dl>
-        {!dashboardAccent ? <p>{offer.summary[locale]}</p> : null}
+        {!dashboardAccent ? <p title={offer.summary[locale]}>{offer.summary[locale]}</p> : null}
         {currentText ? (
-          <p className={dashboardAccent ? "portal-marketplace-card__context" : undefined}>{currentText}</p>
+          <p className={dashboardAccent ? "portal-marketplace-card__context" : "portal-marketplace-card__context"} title={currentText}>{currentText}</p>
         ) : null}
         <div className="portal-marketplace-card__actions">
           <button
             aria-label={`${primaryLabel}${zh ? "：" : ": "}${title}`}
             className="portal-marketplace-card__purchase"
             type="button"
-            disabled={busy || planAction?.action === "unavailable"}
+            disabled={busy || (planAction?.action === "unavailable" && !buyMore)}
             onClick={onPrimary}
           >
             {dashboardAccent && !planAction
@@ -153,10 +173,10 @@ export function MarketplaceOfferCard({
               : primaryLabel}
             {dashboardAccent ? <ArrowUpRight aria-hidden="true" /> : null}
           </button>
-          {!dashboardAccent && unavailableReasonText ? <p>{unavailableReasonText}</p> : null}
+          {!dashboardAccent && unavailableReasonText ? <p className="portal-marketplace-card__reason" title={unavailableReasonText}>{unavailableReasonText}</p> : null}
         </div>
         {dashboardAccent && unavailableReasonText ? (
-          <p className="portal-marketplace-card__reason">{unavailableReasonText}</p>
+          <p className="portal-marketplace-card__reason" title={unavailableReasonText}>{unavailableReasonText}</p>
         ) : null}
       </article>
     </li>
