@@ -5,6 +5,7 @@ import {
   useId,
   useRef
 } from "react";
+import { createPortal } from "react-dom";
 import { portalCoinTypeListLabel } from "../../portal-commerce-presentation";
 import type { PortalCoinOffer } from "../api-contract";
 
@@ -20,6 +21,10 @@ type CoinsDialogFrameProps = {
   onRequestClose: () => void;
   onRestoreFocus?: () => void;
   panelClassName: string;
+  /** Portal theme layer. Defaults to "light"; callers pass their page theme. */
+  theme?: "light" | "dark";
+  /** Extra class carried onto the portal theme layer (e.g. z-index bumps). */
+  themeClassName?: string;
   title: string;
 };
 
@@ -42,6 +47,8 @@ export function CoinsDialogFrame({
   onRequestClose,
   onRestoreFocus,
   panelClassName,
+  theme = "light",
+  themeClassName,
   title
 }: CoinsDialogFrameProps) {
   const titleId = useId();
@@ -61,12 +68,22 @@ export function CoinsDialogFrame({
   // page behind it stays scrollable without a lock. Lock body scroll while
   // any Coins dialog is mounted and restore the previous value on unmount.
   // Only one Coins dialog is mounted at a time, so no nesting count is
-  // needed.
+  // needed. Hiding the scrollbar would otherwise shift the page sideways,
+  // so the scrollbar width is compensated with padding while locked.
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    const scrollbarWidth = document.documentElement.clientWidth > 0
+      ? window.innerWidth - document.documentElement.clientWidth
+      : 0;
+    body.style.overflow = "hidden";
+    if (scrollbarWidth > 0 && previousOverflow !== "hidden") {
+      body.style.paddingRight = `${scrollbarWidth}px`;
+    }
     return () => {
-      document.body.style.overflow = previousOverflow;
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPaddingRight;
     };
   }, []);
 
@@ -105,33 +122,48 @@ export function CoinsDialogFrame({
     }
   }
 
-  return (
-    <div className="portal-coins-dialog-backdrop" role="presentation">
-      <section
-        aria-busy={busy || undefined}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        className={`portal-coins-dialog ${panelClassName}`}
-        onKeyDown={handleKeyDown}
-        ref={dialogRef}
-        role="dialog"
-      >
-        <header className="portal-coins-dialog__header">
-          <h2 id={titleId} ref={titleRef} tabIndex={-1}>{title}</h2>
-          <button
-            disabled={closeDisabled}
-            type="button"
-            onClick={onRequestClose}
-          >
-            {closeLabel}
-          </button>
-        </header>
-        <div className="portal-coins-dialog__body">{children}</div>
-        {footer ? (
-          <footer className="portal-coins-dialog__actions">{footer}</footer>
-        ) : null}
-      </section>
-    </div>
+  // Global Modal Portal: the backdrop mounts as a direct child of
+  // document.body, so no ancestor transform, filter, or overflow clipping
+  // can pull it off-center or leave the navigation uncovered. The theme
+  // layer travels with the portal, so dialog CSS variables still apply.
+  // Call-site .portal-coins-dialog-theme wrappers are removed now that the
+  // frame owns the theme layer, except the data-pack feedback wrapper,
+  // which also stops key propagation for a nested dialog.
+  return createPortal(
+    <div
+      className={`portal-coins-dialog-theme${themeClassName ? ` ${themeClassName}` : ""}`}
+      data-portal-theme={theme}
+    >
+      <div className="portal-coins-dialog-backdrop" role="presentation">
+        <section
+          aria-busy={busy || undefined}
+          aria-labelledby={titleId}
+          aria-modal="true"
+          className={`portal-coins-dialog ${panelClassName}`}
+          onKeyDown={handleKeyDown}
+          ref={dialogRef}
+          role="dialog"
+        >
+          <header className="portal-coins-dialog__header">
+            <h2 id={titleId} ref={titleRef} tabIndex={-1}>{title}</h2>
+            <button
+              aria-label={closeLabel}
+              className="portal-coins-dialog__close"
+              disabled={closeDisabled}
+              type="button"
+              onClick={onRequestClose}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </header>
+          <div className="portal-coins-dialog__body">{children}</div>
+          {footer ? (
+            <footer className="portal-coins-dialog__actions">{footer}</footer>
+          ) : null}
+        </section>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -141,6 +173,7 @@ export type ProductDetailDialogProps = {
   onPreview: () => void;
   onRequestClose: () => void;
   onRestoreFocus?: () => void;
+  theme?: "light" | "dark";
 };
 
 function deliveryText(offer: PortalCoinOffer, locale: CommerceLocale) {
@@ -159,7 +192,8 @@ export function ProductDetailDialog({
   offer,
   onPreview,
   onRequestClose,
-  onRestoreFocus
+  onRestoreFocus,
+  theme
 }: ProductDetailDialogProps) {
   const localized = locale === "zh" ? offer.title.zh : offer.title.en;
   const summary = locale === "zh" ? offer.summary.zh : offer.summary.en;
@@ -174,6 +208,7 @@ export function ProductDetailDialog({
       onRequestClose={onRequestClose}
       onRestoreFocus={onRestoreFocus}
       panelClassName="portal-coins-product-detail-dialog"
+      theme={theme}
       title={localized}
       footer={(
         <button

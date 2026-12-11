@@ -693,16 +693,16 @@ export function WalletFirstMarketplacePanel({
           {flow.retryable ? <button type="button" onClick={closeFlow}>{zh ? "关闭" : "Close"}</button> : null}
         </div>
       ) : null}
-      <div className="portal-coins-dialog-theme" data-portal-theme={theme}>
-        {(flow.status === "quote" || flow.status === "reserving") ? (
-          <CoinsDialogFrame
-            busy={flow.status === "reserving"}
-            closeDisabled={flow.status === "reserving"}
-            closeLabel={zh ? "关闭" : "Close"}
-            escapeCloseEnabled={flow.status !== "reserving"}
-            onRequestClose={closeFlow}
-            panelClassName="portal-coins-purchase-dialog"
-            title={zh ? "确认 Coins 服务切换" : "Confirm Coins service transition"}
+      {(flow.status === "quote" || flow.status === "reserving") ? (
+        <CoinsDialogFrame
+          busy={flow.status === "reserving"}
+          closeDisabled={flow.status === "reserving"}
+          closeLabel={zh ? "关闭" : "Close"}
+          escapeCloseEnabled={flow.status !== "reserving"}
+          onRequestClose={closeFlow}
+          panelClassName="portal-coins-purchase-dialog"
+          theme={theme}
+          title={zh ? "确认 Coins 服务切换" : "Confirm Coins service transition"}
             footer={(
               <button
                 className="portal-coins-dialog__primary"
@@ -806,9 +806,8 @@ export function WalletFirstMarketplacePanel({
                 {zh ? "前往钱包" : "Go to Wallet"}
               </button>
             ) : null}
-          </CoinsDialogFrame>
-        ) : null}
-      </div>
+        </CoinsDialogFrame>
+      ) : null}
     </section>
   );
 }

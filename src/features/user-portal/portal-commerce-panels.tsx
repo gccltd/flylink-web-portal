@@ -699,37 +699,31 @@ function LegacyMarketplacePanel({
             ) : null}
           </div>
         ) : null}
-      {dialogVisible ? (
-        <div
-          className="portal-coins-dialog-theme"
-          data-portal-theme={theme}
-        >
-          {purchaseFlow.quote || purchaseFlow.order ? (
-            <CoinsPurchaseDialog
-              dataPackDelivery={commerceClient && sessionRef ? {
-                commerceClient, sessionRef, sessionGeneration, theme,
-                onSessionInvalid: onSessionInvalid ?? closeCoinsDialog
-              } : undefined}
-              cancelling={purchaseFlow.cancelling}
-              confirmDisabled={confirmationBlocked}
-              errorCode={purchaseFlow.errorCode}
-              locale={locale}
-              onCancel={purchaseFlow.cancelPurchase}
-              onConfirm={purchaseFlow.confirmPurchase}
-              onOpenRecharge={onOpenWallet ? () => {
-                closeCoinsDialog();
-                onOpenWallet();
-              } : undefined}
-              onRefresh={purchaseFlow.refreshOrder}
-              onRequestClose={closeCoinsDialog}
-              onRestoreFocus={restoreProductFocus}
-              order={purchaseFlow.order}
-              quote={purchaseFlow.quote}
-              resumingExistingOrder={resumingExistingOrder}
-              submitting={purchaseFlow.phase === "submitting"}
-            />
-          ) : null}
-        </div>
+      {dialogVisible && (purchaseFlow.quote || purchaseFlow.order) ? (
+        <CoinsPurchaseDialog
+          dataPackDelivery={commerceClient && sessionRef ? {
+            commerceClient, sessionRef, sessionGeneration, theme,
+            onSessionInvalid: onSessionInvalid ?? closeCoinsDialog
+          } : undefined}
+          cancelling={purchaseFlow.cancelling}
+          confirmDisabled={confirmationBlocked}
+          errorCode={purchaseFlow.errorCode}
+          locale={locale}
+          onCancel={purchaseFlow.cancelPurchase}
+          onConfirm={purchaseFlow.confirmPurchase}
+          onOpenRecharge={onOpenWallet ? () => {
+            closeCoinsDialog();
+            onOpenWallet();
+          } : undefined}
+          onRefresh={purchaseFlow.refreshOrder}
+          onRequestClose={closeCoinsDialog}
+          onRestoreFocus={restoreProductFocus}
+          order={purchaseFlow.order}
+          quote={purchaseFlow.quote}
+          resumingExistingOrder={resumingExistingOrder}
+          submitting={purchaseFlow.phase === "submitting"}
+          theme={theme}
+        />
       ) : null}
     </section>
   );

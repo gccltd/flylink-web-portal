@@ -175,6 +175,7 @@ export function PortalDataPackSubscription({
         <div className="portal-coins-dialog-theme portal-data-pack-feedback" data-portal-theme={theme}
           onKeyDown={(event) => event.stopPropagation()}>
           <CoinsDialogFrame panelClassName="portal-data-pack-feedback__dialog"
+            theme={theme} themeClassName="portal-data-pack-feedback"
             title={confirmReset ? label(locale, "重置订阅", "Reset subscription")
               : label(locale, "订阅已复制", "Subscription copied")}
             closeLabel={label(locale, "关闭", "Close")} escapeCloseEnabled
