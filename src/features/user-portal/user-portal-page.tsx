@@ -210,7 +210,7 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
 ];
 
 type PortalNavigationGroup = {
-  id: "primary";
+  id: "workspace" | "subscription-assets" | "referrals-help";
   zh: string;
   en: string;
   itemIds: PortalView[];
@@ -218,10 +218,22 @@ type PortalNavigationGroup = {
 
 const portalNavigationGroups: PortalNavigationGroup[] = [
   {
-    id: "primary",
-    zh: "主导航",
-    en: "Main navigation",
-    itemIds: ["dashboard", "marketplace", "orders", "wallet", "referrals", "start"]
+    id: "workspace",
+    zh: "工作台",
+    en: "Workspace",
+    itemIds: ["dashboard"]
+  },
+  {
+    id: "subscription-assets",
+    zh: "订阅与资产",
+    en: "Plans & assets",
+    itemIds: ["marketplace", "orders", "wallet"]
+  },
+  {
+    id: "referrals-help",
+    zh: "推广与帮助",
+    en: "Referrals & help",
+    itemIds: ["referrals", "start"]
   }
 ];
 

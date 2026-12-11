@@ -1,0 +1,1345 @@
+/*
+ * FlyLink Web desktop shell — Yi concept (2026-12-11).
+ *
+ * Full-screen App Shell for the standalone /web user center, scoped to
+ * desktop widths (>= 721px). The legacy /portal and mobile entries are
+ * untouched: every rule below is scoped to .portal-v2-shell--web.
+ *
+ * Design: deep-sea-blue rail (#142B46), white 68px header, #F0F5FA body,
+ * white cards, cyan-blue accents (#0B93B8 -> #22C8E0, #25D4E8 indicator).
+ * No purple gradients, no heavy backdrop-filter, no floating rounded
+ * chrome, no fixed background attachment. One conventional scroller:
+ * .portal-v2-main (overflow-y: auto); the rail and header stay put.
+ *
+ * This file is imported LAST in portal-static-preserve.css on purpose:
+ * it overrides the earlier glassmorphism layers (desktop / v3 / v4) by
+ * source order at equal specificity, and mirrors their theme-scoped
+ * selectors where they outrank a plain shell selector.
+ */
+
+@media (min-width: 721px) {
+  /* ---- P0: full-screen shell ---- */
+  .portal-v2-shell.portal-v2-shell--web {
+    --desktop-shell-rail: 232px;
+    --desktop-shell-header: 68px;
+    --desktop-shell-bg: #f0f5fa;
+    --desktop-shell-line: #e3ebf3;
+    --desktop-shell-ink: #152441;
+    --desktop-shell-muted: #5b6b80;
+    display: grid;
+    grid-template-columns: var(--desktop-shell-rail) minmax(0, 1fr);
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    background: #f0f5fa;
+    background-image: none;
+    background-attachment: scroll;
+    background-size: auto;
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] {
+    --desktop-shell-bg: #0e1622;
+    --desktop-shell-line: #1e2f47;
+    --desktop-shell-ink: #e8eef6;
+    --desktop-shell-muted: #93a5ba;
+    background: #0e1622;
+    color: #e8eef6;
+  }
+
+  /* The older layers paint the shell through theme-scoped
+     `:has(.portal-v2-dashboard-column)` rules (0,5,0), which outrank the
+     plain shell rule above; mirror them here so the flat body wins. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-v2-dashboard-column) {
+    background-color: #f0f5fa;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-v2-dashboard-column) {
+    background-color: #0e1622;
+    background-image: none;
+  }
+
+  /* ---- Deep-sea-blue sidebar: full height, no floating chrome ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar {
+    position: sticky;
+    top: 0;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: stretch;
+    z-index: 60;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #142b46;
+    background-image: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: #dce7f2;
+  }
+
+  /* The older layers paint the rail through theme-scoped rules (0,4,0),
+     which outrank the plain sidebar rule above; mirror them here so the
+     deep-sea navy wins in both themes. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-sidebar {
+    background: #142b46;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-sidebar {
+    background: #142b46;
+    background-image: none;
+  }
+
+  /* Minimal bottom wave: decorative only, no layout, no animation.
+     Hidden when the client asks for reduced data. */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 120px;
+    pointer-events: none;
+    background:
+      radial-gradient(220px 90px at 18% 100%, rgba(37, 212, 232, 0.13), transparent 70%),
+      radial-gradient(260px 110px at 82% 100%, rgba(56, 140, 220, 0.11), transparent 70%);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+    min-height: 88px;
+    margin: 0;
+    padding: 20px 20px 16px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand img {
+    display: block;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    object-fit: cover;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand span {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand strong {
+    color: #fff;
+    font-size: 18px;
+    font-weight: 780;
+    letter-spacing: -0.025em;
+    white-space: nowrap;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand small {
+    color: #8fa9c2;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+    padding: 12px 0 16px;
+    gap: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-nav-group {
+    min-width: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-nav-group + .portal-nav-group {
+    margin-top: 14px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-nav-group-label {
+    display: block;
+    margin: 0;
+    padding: 0 24px 8px;
+    color: #7c93ad;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item {
+    min-height: 46px;
+    height: 46px;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    border: 0;
+    border-radius: 10px;
+    color: #b9c9dc;
+    background: transparent;
+    padding: 0 14px;
+    margin: 0 12px 2px;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item strong {
+    display: block;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item small {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: none;
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item.active {
+    border-color: transparent;
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    box-shadow: inset 3px 0 0 #25d4e8, 0 4px 12px rgba(14, 165, 198, 0.25);
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item.active svg,
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item.active strong {
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:focus-visible {
+    outline: 2px solid #25d4e8;
+    outline-offset: 2px;
+  }
+
+  /* ---- White header, 68px, fixed beside the rail ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: var(--desktop-shell-rail);
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    width: auto;
+    height: 68px;
+    min-height: 68px;
+    margin: 0;
+    padding: 0 24px;
+    justify-content: flex-end;
+    border: 0;
+    border-bottom: 1px solid #e3ebf3;
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar {
+    background: #0f1d33;
+    border-bottom-color: #1e2f47;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-brand {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-utility-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-icon-button {
+    width: 36px;
+    height: 36px;
+    border: 1px solid transparent;
+    color: #5b6b80;
+    background: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-icon-button svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-icon-button:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-icon-button:focus-visible,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-icon-button.active {
+    border-color: transparent;
+    background: #f0f5fa;
+    color: #0ea5c6;
+    outline: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-icon-button {
+    color: #93a5ba;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-icon-button:hover,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-icon-button:focus-visible,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-icon-button.active {
+    background: #16273f;
+    color: #25d4e8;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-divider {
+    width: 1px;
+    height: 24px;
+    margin: 0 8px;
+    background: #e3ebf3;
+    align-self: center;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-divider {
+    background: #1e2f47;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-button {
+    max-width: 260px;
+    border: 1px solid transparent;
+    color: #152441;
+    padding: 2px 10px 2px 2px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-button:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-button:focus-visible {
+    border-color: transparent;
+    background: #f0f5fa;
+    outline: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-button {
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-button:hover,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-button:focus-visible {
+    background: #16273f;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-name {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu {
+    border: 1px solid #e3ebf3;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(16, 42, 67, 0.14);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-name strong {
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-item,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-logout {
+    color: #33475e;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-item:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-item:focus-visible,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-logout:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-logout:focus-visible {
+    background: #f0f5fa;
+    outline: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu-separator {
+    background: #e3ebf3;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu {
+    background: #16273f;
+    border-color: #1e2f47;
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-name strong {
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-item,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-logout {
+    color: #c4d3e4;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-item:hover,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-item:focus-visible,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-logout:hover,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-logout:focus-visible {
+    background: #1d3249;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-topbar-user-menu-separator {
+    background: #1e2f47;
+  }
+
+  /* ---- Main: the single conventional scroller ---- */
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    margin: 0;
+    padding: 88px 32px 28px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #b9c9dc transparent;
+    background-color: #f0f5fa;
+    background-image:
+      linear-gradient(180deg, rgba(240, 245, 250, 0.82) 0%, rgba(240, 245, 250, 0.94) 180px, #f0f5fa 320px, #f0f5fa 100%),
+      url("/web/portal-dashboard-scene.webp");
+    background-size: 100% 100%, 100% auto;
+    background-position: top center, top center;
+    background-repeat: no-repeat, no-repeat;
+    background-attachment: scroll, scroll;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-main:has(.portal-v2-dashboard-column) {
+    background-color: #0e1622;
+    background-image:
+      linear-gradient(180deg, rgba(14, 22, 34, 0.72) 0%, rgba(14, 22, 34, 0.9) 180px, #0e1622 320px, #0e1622 100%),
+      url("/web/portal-dashboard-scene.webp");
+  }
+
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main::-webkit-scrollbar-thumb {
+    background: #b9c9dc;
+    border-radius: 4px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] > .portal-v2-main::-webkit-scrollbar-thumb {
+    background: #2c4258;
+  }
+
+  /* Payment flow hides the header, so it keeps its own top padding. */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-main.portal-v2-main-payment {
+    padding-top: 20px;
+  }
+
+  /* No backdrop blur anywhere on the web shell subtree. */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-panel,
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-menu,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-topbar-user-menu {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* ---- Overview: compressed greeting ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-block {
+    gap: 8px;
+    margin-top: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-greeting {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* An older layer paints a gradient band on the greeting through a
+     `:has(.portal-v2-dashboard-column)` rule (0,4,0); mirror it so the
+     greeting stays flat in both themes. */
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-v2-dashboard-column) .portal-v2-greeting {
+    background: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-greeting h2 {
+    color: #152441;
+    font-size: 26px;
+    line-height: 1.25;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-greeting p {
+    color: #5b6b80;
+    font-size: 13px;
+    line-height: 1.6;
+    margin-top: 4px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-greeting h2 {
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-greeting p {
+    color: #93a5ba;
+  }
+
+  /* ---- Overview hero card: white, three cells, four uniform actions ---- */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-hero-card {
+    background: #fff;
+    background-image: none;
+    border: 1px solid #e3ebf3;
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 10px 28px rgba(16, 42, 67, 0.07);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 22px 24px 18px;
+    min-height: 0;
+    gap: 16px 20px;
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card {
+    background: #16273f;
+    background-image: none;
+    border: 1px solid #1e2f47;
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.25);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 22px 24px 18px;
+    min-height: 0;
+    gap: 16px 20px;
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card::before {
+    content: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-overview-crest {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-hero-card__cell .portal-card-label,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-hero-card__cell small {
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-hero-card__cell strong {
+    color: #152441;
+    font-size: 26px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card__cell .portal-card-label,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card__cell small {
+    color: #93a5ba;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card__cell strong {
+    color: #e8eef6;
+    font-size: 26px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card__cell .portal-order-status.active {
+    border: 1px solid #bfe8cf;
+    border-radius: 999px;
+    background: #e7f7ee;
+    color: #157347;
+    font-weight: 700;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-traffic-meter {
+    height: 8px;
+    border-radius: 999px;
+    background: #e3ebf3;
+    overflow: hidden;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-traffic-meter span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0b93b8, #25d4e8);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-traffic-meter {
+    background: #24384f;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card__actions {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: 10px;
+    box-shadow: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action {
+    min-height: 48px;
+    height: 48px;
+    border-radius: 12px;
+    border: 1px solid #e3ebf3;
+    background: #fff;
+    padding: 8px 10px;
+    color: #1f3247;
+    font-size: 14px;
+    font-weight: 650;
+    box-shadow: none;
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action:hover {
+    background: #f0f5fa;
+    border-color: #d5e0ec;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action--primary,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action--primary:hover {
+    border-color: transparent;
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    box-shadow: 0 6px 16px rgba(14, 165, 198, 0.28);
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-action {
+    background: #1d3249;
+    border-color: #2c4258;
+    color: #dce7f2;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-action:hover {
+    background: #24384f;
+    border-color: #35506a;
+  }
+
+  /* The dark secondary rule above is (0,4,0) and would otherwise swallow
+     the (0,3,0) primary gradient; restate the primary at the same level. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-action--primary,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-action--primary:hover {
+    border-color: transparent;
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    box-shadow: 0 6px 16px rgba(14, 165, 198, 0.28);
+    color: #fff;
+  }
+
+  /* ---- Dashboard panels: white cards, light borders, light shadow ---- */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-dashboard-marketplace,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-dashboard-orders,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-dashboard-wallet,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-dashboard-start {
+    padding: 20px 22px;
+    border: 1px solid #e3ebf3;
+    border-radius: 18px;
+    background: #fff;
+    background-image: none;
+    box-shadow: 0 1px 2px rgba(16, 42, 67, 0.04), 0 8px 24px rgba(16, 42, 67, 0.06);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-marketplace,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-wallet,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-start {
+    padding: 20px 22px;
+    border: 1px solid #1e2f47;
+    border-radius: 18px;
+    background: #16273f;
+    background-image: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.25);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-dashboard-grid:not(.usage) .portal-v2-panel-header h3,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-panel h3 {
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-panel p,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-subscription-intro {
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-card-label {
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-dashboard-header-icon {
+    background: #e8f6fb;
+    color: #0b93b8;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-dashboard-header-icon {
+    background: #12303d;
+    color: #25d4e8;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-link-button {
+    color: #0b93b8;
+  }
+
+  /* ---- Two-column dashboard grid (wide) / single column (narrow) ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-grid:not(.usage) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-column--primary,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-column--secondary {
+    min-width: 0;
+  }
+
+  /* ---- Subscription card: flat white internals, solid QR container ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-link-box,
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-qr-panel,
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-import-panel,
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-hint {
+    border: 1px solid #e3ebf3;
+    border-radius: 14px;
+    background: #f8fbfe;
+    background-image: none;
+    box-shadow: none;
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-url-field {
+    border: 1px solid #d5e0ec;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-url-field input {
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-action,
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-qr-download {
+    border: 1px solid #d5e0ec;
+    border-radius: 10px;
+    background: #fff;
+    background-image: none;
+    color: #1f3247;
+    box-shadow: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-action:hover:not(:disabled),
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-qr-download:hover:not(:disabled) {
+    background: #f0f5fa;
+    border-color: #b9c9dc;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-action.primary {
+    border-color: transparent;
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-action.primary:hover:not(:disabled) {
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    border-color: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-menu {
+    border: 1px solid #e3ebf3;
+    border-radius: 12px;
+    background: #fff;
+    background-image: none;
+    box-shadow: 0 14px 28px rgba(16, 42, 67, 0.16);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-menu button {
+    color: #33475e;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-menu button:hover:not(:disabled) {
+    background: #f0f5fa;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-qr-image {
+    border: 1px solid #e3ebf3;
+    border-radius: 12px;
+    background: #fff;
+    padding: 7px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-qr-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-client-grid {
+    gap: 8px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-client {
+    min-height: 70px;
+    border: 1px solid #e3ebf3;
+    border-radius: 12px;
+    background: #fff;
+    background-image: none;
+    box-shadow: none;
+    color: #1f3247;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-client:hover:not(:disabled) {
+    border-color: #b9c9dc;
+    background: #f8fbfe;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-client img {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    object-fit: contain;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-client span {
+    font-size: 12px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-subscription-message {
+    color: #33475e;
+  }
+
+  /* ---- Recent orders: compact rows, right-aligned amounts, semantic pills ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button {
+    min-height: 64px;
+    border: 0;
+    border-bottom: 1px solid #e3ebf3;
+    border-radius: 0;
+    background: transparent;
+    padding: 10px 2px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:last-child {
+    border-bottom: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:hover {
+    border-color: #e3ebf3;
+    background: #f8fbfe;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-main strong {
+    color: #152441;
+    font-size: 13px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-main small {
+    color: #5b6b80;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-meta {
+    text-align: right;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-amount {
+    color: #152441;
+    font-size: 13px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-amount-detail {
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-icon {
+    border: 1px solid #e3ebf3;
+    background: #f0f5fa;
+    color: #0b93b8;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.active {
+    border-color: #bfe8cf;
+    background: #e7f7ee;
+    color: #157347;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.pending {
+    border-color: #f5d9a8;
+    background: #fff4e0;
+    color: #8a5a00;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.attention {
+    border-color: #f6cdb4;
+    background: #fff1e8;
+    color: #b4450b;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.closed {
+    border-color: #dce4ec;
+    background: #eef2f6;
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.disabled,
+  .portal-v2-shell.portal-v2-shell--web .portal-order-status.expired {
+    border-color: #f5c6c6;
+    background: #fdecec;
+    color: #b3261e;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-list button {
+    border-bottom-color: #1e2f47;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-list button:hover {
+    background: #1a2c42;
+    border-color: #1e2f47;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-main strong,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-amount {
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-main small,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-amount-detail {
+    color: #93a5ba;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-icon {
+    border-color: #1e2f47;
+    background: #1a2c42;
+    color: #25d4e8;
+  }
+
+  /* ---- Recommended card: text left, illustration right, never overlapping ---- */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-copy {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+    align-content: start;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-illustration {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 148px;
+    height: 148px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 38%, #e8f6fb 0%, #f0f5fa 68%);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-illustration img {
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-start .portal-v2-start-illustration {
+    background: radial-gradient(circle at 50% 38%, #12303d 0%, #16273f 68%);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-recommend-heading {
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-recommend-description {
+    color: #5b6b80;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-primary-button {
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    border-color: transparent;
+    color: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-points li {
+    color: #5b6b80;
+  }
+
+  /* ---- Hero dividers between the three cells (wide screens) ---- */
+}
+
+@media (min-width: 1200px) {
+  /* Only the border colour is restyled here. The older layers keep the
+     wide-screen cell geometry (padding-left 64px, icon chip at left 22px);
+     changing the padding would move the label text under its absolutely
+     positioned icon chip. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-v2-hero-card__cell + .portal-v2-hero-card__cell {
+    border-left: 1px solid #e3ebf3;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card__cell + .portal-v2-hero-card__cell {
+    border-left: 1px solid #1e2f47;
+  }
+}
+
+@media (min-width: 1101px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-grid:not(.usage) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 16px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-column {
+    display: grid;
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 16px;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* Narrow desktop: icon rail (72px) with hover tooltips, single column. */
+  .portal-v2-shell.portal-v2-shell--web {
+    --desktop-shell-rail: 72px;
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar {
+    overflow: visible;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar::after {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand {
+    min-height: 68px;
+    padding: 14px 0 12px;
+    justify-content: center;
+    border-bottom-color: transparent;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand img {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-sidebar-brand span {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav {
+    overflow: visible;
+    padding: 8px 0 16px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-nav-group-label {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-nav-group + .portal-nav-group {
+    margin-top: 8px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item {
+    position: relative;
+    justify-content: center;
+    grid-template-columns: 20px;
+    padding: 0;
+    margin: 0 10px 4px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item > span:first-of-type {
+    display: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:hover::after,
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:focus-visible::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    background: #142b46;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 10px;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(16, 42, 67, 0.25);
+    z-index: 90;
+    pointer-events: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-column {
+    display: contents;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-grid:not(.usage) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card__cell + .portal-v2-hero-card__cell {
+    border-left: 0;
+    border-top: 1px solid #e3ebf3;
+    padding-top: 14px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-hero-card__cell + .portal-v2-hero-card__cell {
+    border-top-color: #1e2f47;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start .portal-v2-start-illustration {
+    display: none;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 900px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-card__actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-data: reduce) {
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] > .portal-v2-main {
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar::after {
+    display: none;
+  }
+}
+
+/* ---- Commerce views (orders / wallet / marketplace): same flat shell ----
+   The glass-3pages layer paints these three views through per-view `:has()`
+   rules (glass topbar, sunset scene, blur(10-16px) panels, purple-cyan
+   gradients). Mirror those selectors here so the flat shell wins on every
+   view, not just the dashboard. Visual only; no business logic touched. */
+@media (min-width: 721px) {
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-orders-panel),
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--wallet),
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--marketplace),
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-wallet-first-orders-history) {
+    background-color: #f0f5fa;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-orders-panel),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-commerce-layout--wallet),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-commerce-layout--marketplace),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-wallet-first-orders-history) {
+    background-color: #f0f5fa;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-orders-panel),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-commerce-layout--wallet),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-commerce-layout--marketplace),
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-wallet-first-orders-history) {
+    background-color: #0e1622;
+    background-image: none;
+  }
+
+  /* Flat topbar on the three pages: the glass rule sets a 1px all-round
+     border, 18px radius and a gradient, so reset all of them, not just
+     the bottom border. */
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-orders-panel) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--wallet) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--marketplace) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web:has(.portal-wallet-first-orders-history) .portal-v2-topbar {
+    border: 0;
+    border-bottom: 1px solid #e3ebf3;
+    border-radius: 0;
+    background: #fff;
+    background-image: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-orders-panel) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-commerce-layout--wallet) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-commerce-layout--marketplace) .portal-v2-topbar,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-wallet-first-orders-history) .portal-v2-topbar {
+    border-bottom-color: #1e2f47;
+    background: #0f1d33;
+  }
+
+  /* Flat commerce panels, light theme: white cards, light borders. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-orders-panel,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-wallet-first-orders-history,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-wallet-balance-card,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-wallet-recharge,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-wallet-recent-activity,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-wallet-all-activity,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-wallet-guide,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-group,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card article,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--wallet .portal-recharge-offers li {
+    background: #fff;
+    background-image: none;
+    border: 1px solid #e3ebf3;
+    box-shadow: 0 1px 2px rgba(16, 42, 67, 0.05);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* Flat commerce panels, dark theme: same layout, flat dark surfaces. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-orders-panel,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-wallet-first-orders-history,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-wallet-balance-card,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-wallet-recharge,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-wallet-recent-activity,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-wallet-all-activity,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-wallet-guide,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-group,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card article,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--wallet .portal-recharge-offers li {
+    background: #16273f;
+    background-image: none;
+    border: 1px solid #1e2f47;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* No purple-cyan glow disc on marketplace cards. */
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article::before,
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-balance-card::before {
+    content: none;
+  }
+
+  /* Primary commerce buttons use the same cyan-blue gradient as 一键续费. */
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__purchase,
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-recharge-pay-button,
+  .portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-view,
+  .portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-toolbar-create,
+  .portal-v2-shell.portal-v2-shell--web .portal-marketplace-card__badge {
+    background: linear-gradient(90deg, #0b93b8, #22c8e0);
+    background-image: linear-gradient(90deg, #0b93b8, #22c8e0);
+    box-shadow: 0 6px 16px rgba(14, 165, 198, 0.28);
+    color: #fff;
+  }
+
+  /* The orders table header keeps a lavender gradient from the glass
+     layer; flatten it to the same pale fill as the other table surfaces. */
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-orders-panel .portal-order-table th {
+    background: #f8fbfe;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-orders-panel .portal-order-table th {
+    background: #1d3249;
+    background-image: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-orders-panel .portal-order-table-wrap {
+    background: #fff;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-orders-panel .portal-order-table-wrap {
+    background: #16273f;
+  }
+}
