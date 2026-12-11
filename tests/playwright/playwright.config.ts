@@ -2,10 +2,18 @@
 // Local build only: http://127.0.0.1:4173 served by ./serve.mjs (../../dist-portal-web).
 // No real accounts, no login as Yi, no payments. Logged-out / public flows only,
 // plus network-mocked scenarios (page.route) and a synthetic mocked-session probe.
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 export const CHROMIUM_EXE = '/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome';
 export const BASE_URL = process.env.PW_BASE_URL || 'http://127.0.0.1:4173';
+
+// The pinned binary only exists on the audit VM. On CI (or any other machine)
+// the path is absent, so fall back to Playwright's own installed Chromium
+// (`npx playwright install chromium` in the CI job) instead of failing to
+// launch. Local behaviour is unchanged: when the pinned binary exists it
+// is still used.
+const LAUNCH_EXECUTABLE_PATH = existsSync(CHROMIUM_EXE) ? CHROMIUM_EXE : undefined;
 
 export default defineConfig({
   testDir: './tests',
@@ -27,7 +35,7 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     launchOptions: {
-      executablePath: CHROMIUM_EXE,
+      ...(LAUNCH_EXECUTABLE_PATH ? { executablePath: LAUNCH_EXECUTABLE_PATH } : {}),
       args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
     },
     trace: 'retain-on-failure',
