@@ -158,39 +158,15 @@ describe("wallet panel load states", () => {
     expect(retrySummary).toHaveBeenCalledTimes(1);
   });
 
-  test("load more: in the all-activity view the button calls loadMoreLedger", () => {
-    const loadMoreLedger = vi.fn();
+  test("view all: opens the merged order-activity page instead of a wallet-only list", () => {
+    const onOpenOrderActivity = vi.fn();
     render(<PortalWalletPanel locale="zh" model={model({
-      nextLedgerCursor: { afterOccurredAt: ENTRY.occurredAt, afterEntryRef: ENTRY.entryRef },
-      loadMoreLedger
-    })} />);
+      nextLedgerCursor: { afterOccurredAt: ENTRY.occurredAt, afterEntryRef: ENTRY.entryRef }
+    })} onOpenOrderActivity={onOpenOrderActivity} />);
     fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
-    fireEvent.click(screen.getByRole("button", { name: "加载更多流水" }));
-    expect(loadMoreLedger).toHaveBeenCalledTimes(1);
-  });
-
-  test("load more: while loading more, the button is busy and disabled", () => {
-    render(<PortalWalletPanel locale="zh" model={model({
-      nextLedgerCursor: { afterOccurredAt: ENTRY.occurredAt, afterEntryRef: ENTRY.entryRef },
-      loadingMoreLedger: true
-    })} />);
-    fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
-    const button = screen.getByRole("button", { name: "正在加载更多流水…" });
-    expect(button).toBeDisabled();
-  });
-
-  test("load more: a failed page keeps the loaded rows and offers a retry that calls loadMoreLedger", () => {
-    const loadMoreLedger = vi.fn();
-    render(<PortalWalletPanel locale="zh" model={model({
-      loadMoreLedgerError: { phase: "error", retryable: true },
-      loadMoreLedger
-    })} />);
-    // The balance card is present in the overview; the all-activity view
-    // unmounts it and shows only the ledger, so assert it before switching.
-    expect(screen.getByText("可用余额")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
-    expect(screen.getByText("更多钱包流水加载失败，当前已加载流水仍会保留。")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重试加载更多流水" }));
-    expect(loadMoreLedger).toHaveBeenCalledTimes(1);
+    expect(onOpenOrderActivity).toHaveBeenCalledTimes(1);
+    // Pagination moved to the merged order-activity page with the ledger.
+    expect(screen.queryByRole("button", { name: "加载更多流水" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "正在加载更多流水…" })).not.toBeInTheDocument();
   });
 });

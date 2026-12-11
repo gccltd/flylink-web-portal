@@ -27,8 +27,12 @@ import {
   formatPortalRechargeAmount,
   portalRechargePaymentMethodLabel
 } from "../recharge/portal-recharge-presentation";
-import { portalCoinTypeLabel } from "../portal-commerce-presentation";
+import {
+  portalCoinTypeLabel,
+  portalLedgerCategoryLabel
+} from "../portal-commerce-presentation";
 import type { PortalPaymentOrder } from "../user-portal-client";
+import type { PortalWalletLedgerEntry } from "../wallet/api-contract";
 import { useDesktopScrollRegion } from "../use-desktop-scroll-region";
 import {
   buildPortalOrderCenterItems,
@@ -43,6 +47,33 @@ export type PortalOrdersFilter =
   | "coin_recharge"
   | "plans_services";
 
+export type PortalActivityRecordKind =
+  | "all"
+  | "orders"
+  | "ledger";
+
+/*
+ * Ledger half of the merged order-activity table (wallet/orders merge
+ * 2026-12-12). The orders panel never fetches the ledger itself: the page
+ * passes the wallet read model through, so both halves keep their own
+ * backend, pagination and retry paths. No new API, no new state machine.
+ */
+export type PortalOrdersLedgerSource = {
+  state: ReadState<PortalWalletLedgerEntry[]>;
+  nextCursor: {
+    afterOccurredAt: string;
+    afterEntryRef: string;
+  } | null;
+  loadingMore: boolean;
+  loadMoreError: {
+    phase: "unavailable" | "error";
+    retryable: boolean;
+  } | null;
+  autoRefreshPaused: boolean;
+  retry: () => void;
+  loadMore: () => void;
+};
+
 export type PortalOrdersPanelProps = {
   locale: "zh" | "en";
   theme?: "light" | "dark";
@@ -50,6 +81,7 @@ export type PortalOrdersPanelProps = {
   onFilterChange?: (filter: PortalOrdersFilter) => void;
   commerceClient: PortalCoinCommerceClient | null;
   rechargeClient?: PortalRechargeClient | null;
+  ledger?: PortalOrdersLedgerSource;
   sessionRef: string | null;
   sessionGeneration: number;
   onSessionInvalid: () => void;
@@ -366,6 +398,61 @@ function allocationLabel(
     .join(" + ");
 }
 
+/*
+ * Merged table row model (wallet/orders merge 2026-12-12): one table, two
+ * record kinds. The shared columns carry each kind's own fields — an order
+ * row shows product / order type / amount / order status, a ledger row
+ * shows category / "账变" / signed delta / coin type — and a ledger row
+ * never shows an order status, so the three status dimensions (order,
+ * payment, credit) cannot be confused with a Coin type or with each other.
+ * "预计到账" stays a recharge-order-only detail field, never a ledger claim.
+ */
+type PortalActivityRow =
+  | {
+      kind: "order";
+      key: string;
+      time: string;
+      item: PortalOrderCenterItem;
+    }
+  | {
+      kind: "ledger";
+      key: string;
+      time: string;
+      entry: PortalWalletLedgerEntry;
+    };
+
+function signedDelta(value: number) {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+function bucketDelta(value: number | null) {
+  return value === null ? "—" : signedDelta(value);
+}
+
+function ledgerDelta(entry: PortalWalletLedgerEntry) {
+  if (entry.category === "credit") return entry.totalDeltaUnits;
+  return entry.availableDeltaUnits !== 0
+    ? entry.availableDeltaUnits
+    : entry.totalDeltaUnits;
+}
+
+function ledgerSearchText(
+  entry: PortalWalletLedgerEntry,
+  locale: PortalOrdersPanelProps["locale"]
+) {
+  return [
+    entry.entryRef,
+    portalLedgerCategoryLabel(entry.category, locale),
+    portalCoinTypeLabel(entry.coinType, locale),
+    signedDelta(ledgerDelta(entry)),
+    entry.relatedOrderRef ?? ""
+  ].join(" ").toLowerCase();
+}
+
+function ledgerDetailId(entry: PortalWalletLedgerEntry) {
+  return `portal-ledger-detail-${entry.entryRef.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+}
+
 // eslint-disable-next-line react-refresh/only-export-components -- identity comparison helper exported alongside components for tree-shake-friendly use by other panels and tests
 export function portalOrdersIdentityMatches(
   left: PortalOrdersIdentity,
@@ -409,6 +496,7 @@ export function PortalOrdersPanel({
   onFilterChange = () => undefined,
   commerceClient,
   rechargeClient = null,
+  ledger = undefined,
   sessionRef,
   sessionGeneration,
   onSessionInvalid,
@@ -427,6 +515,17 @@ export function PortalOrdersPanel({
   const emptyActionFocusedRef = useRef(false);
   const [statusFilter, setStatusFilter] = useState<"all" | PortalOrderCenterStatus>("all");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const [recordKind, setRecordKind] = useState<PortalActivityRecordKind>("all");
+  const [selectedLedgerDetailRef, setSelectedLedgerDetailRef] =
+    useState<string | null>(null);
+  // Without a ledger source the panel is orders-only and the record-kind
+  // control stays hidden, so existing callers keep their current behavior.
+  const ledgerAvailable = Boolean(ledger);
+  const effectiveRecordKind: PortalActivityRecordKind = ledgerAvailable
+    ? recordKind
+    : "orders";
+  const showsLedger = ledgerAvailable && effectiveRecordKind !== "orders";
+  const showsOrders = effectiveRecordKind !== "ledger";
   const [listState, setListState] = useState<ReadState<PortalCoinOrder[]>>({
     phase: "loading"
   });
@@ -526,6 +625,7 @@ export function PortalOrdersPanel({
     setSelectedLegacyDetailRef(null);
     setSelectedRechargeDetailRef(null);
     setSelectedServiceDetailRef(null);
+    setSelectedLedgerDetailRef(null);
     setRechargeContinuationError(null);
     setNextCursor(null);
     setListRetryRequest({ cursor: null, append: false });
@@ -745,9 +845,11 @@ export function PortalOrdersPanel({
     setSelectedLegacyDetailRef(null);
     setSelectedRechargeDetailRef(null);
     setSelectedServiceDetailRef(null);
-  }, [filter, invalidateCoinDetail]);
+    setSelectedLedgerDetailRef(null);
+  }, [filter, recordKind, invalidateCoinDetail]);
 
   const toggleCoinDetail = useCallback((orderRef: string) => {
+    setSelectedLedgerDetailRef(null);
     if (selectedDetailRef === orderRef) {
       invalidateCoinDetail();
       return;
@@ -778,9 +880,9 @@ export function PortalOrdersPanel({
     legacyPaymentOrders,
     serviceOrders
   }), [coinOrders, legacyPaymentOrders, rechargeOrders, serviceOrders]);
-  const visibleItems = useMemo(() => {
+  const filteredOrderItems = useMemo(() => {
     const search = orderSearch.trim().toLowerCase();
-    const filtered = allItems.filter((item) => {
+    return allItems.filter((item) => {
       const matchesType = filter === "all"
         || (filter === "coins_consumption" && item.kind === "coins_consumption")
         || (filter === "coin_recharge" && item.kind === "coin_recharge")
@@ -790,33 +892,100 @@ export function PortalOrdersPanel({
       const matchesStatus = statusFilter === "all" || item.status === statusFilter;
       return matchesType && matchesStatus && (!search || itemSearchText(item, locale).includes(search));
     });
-    return sort === "newest" ? filtered : [...filtered].reverse();
-  }, [allItems, filter, locale, orderSearch, sort, statusFilter]);
+  }, [allItems, filter, locale, orderSearch, statusFilter]);
+  const visibleItems = useMemo(() => (
+    sort === "newest" ? filteredOrderItems : [...filteredOrderItems].reverse()
+  ), [filteredOrderItems, sort]);
+  const ledgerEntries = useMemo(
+    () => (ledger ? stateValue(ledger.state) ?? [] : []),
+    [ledger]
+  );
+  const ledgerState = ledger?.state;
+  const ledgerLoading = showsLedger && ledgerState?.phase === "loading";
+  /*
+   * The merged table: order rows and ledger rows share one time sort.
+   * The order-type and status selects scope orders only — ledger rows have
+   * neither an order type nor an order status, so they pass those two
+   * filters and only answer the search box and the record-kind switch.
+   */
+  const activityRows = useMemo((): PortalActivityRow[] => {
+    const rows: PortalActivityRow[] = [];
+    if (showsOrders) {
+      for (const item of filteredOrderItems) {
+        rows.push({ kind: "order", key: item.key, time: item.createdAt, item });
+      }
+    }
+    if (showsLedger) {
+      const search = orderSearch.trim().toLowerCase();
+      for (const entry of ledgerEntries) {
+        if (search && !ledgerSearchText(entry, locale).includes(search)) continue;
+        rows.push({ kind: "ledger", key: `ledger:${entry.entryRef}`, time: entry.occurredAt, entry });
+      }
+    }
+    rows.sort((left, right) => (
+      sort === "newest"
+        ? right.time.localeCompare(left.time)
+        : left.time.localeCompare(right.time)
+    ));
+    return rows;
+  }, [filteredOrderItems, ledgerEntries, locale, orderSearch, showsLedger, showsOrders, sort]);
+  const displayedRows = useMemo((): PortalActivityRow[] => {
+    if (ledgerAvailable) return activityRows;
+    return visibleItems.map((item): PortalActivityRow => ({
+      kind: "order",
+      key: item.key,
+      time: item.createdAt,
+      item
+    }));
+  }, [activityRows, ledgerAvailable, visibleItems]);
   const coinSourceFailed = showsCoins
     && (visibleListState.phase === "unavailable" || visibleListState.phase === "error");
-  const showEmptyState = visibleItems.length === 0
+  const ledgerSourceFailed = showsLedger
+    && ledgerState !== undefined
+    && (ledgerState.phase === "unavailable" || ledgerState.phase === "error");
+  const ledgerRetryable = ledgerState !== undefined
+    && "retryable" in ledgerState
+    ? ledgerState.retryable
+    : false;
+  const showEmptyState = displayedRows.length === 0
     && !(showsCoins && (
       visibleListState.phase === "loading"
       || visibleListState.phase === "unavailable"
       || visibleListState.phase === "error"
     ))
-    && !(showsRecharge && rechargeLoading);
+    && !(showsRecharge && rechargeLoading)
+    && !ledgerLoading
+    && !ledgerSourceFailed;
   const hasActiveFilters = filter !== "all"
     || statusFilter !== "all"
+    || recordKind !== "all"
     || orderSearch.trim().length > 0;
   const useContextualEmptyState = desktopScrollRegion && showEmptyState;
   const isLoadingOrders = (showsCoins && visibleListState.phase === "loading")
     || (showsRecharge && rechargeLoading);
-  const showLoadingRow = isLoadingOrders && visibleItems.length === 0;
-  const loadingLabel = showsCoins
-    ? copy(locale, "正在加载商城订单…", "Loading Marketplace orders…")
-    : copy(locale, "正在加载 Coins 充值订单…", "Loading Coins recharge orders…");
+  const isLoadingActivity = isLoadingOrders || ledgerLoading;
+  const showLoadingRow = isLoadingActivity && displayedRows.length === 0;
+  const loadingLabel = effectiveRecordKind === "ledger"
+    ? copy(locale, "正在加载钱包流水…", "Loading Wallet activity…")
+    : showsCoins
+      ? copy(locale, "正在加载商城订单…", "Loading Marketplace orders…")
+      : copy(locale, "正在加载 Coins 充值订单…", "Loading Coins recharge orders…");
   const clearFilters = () => {
     onFilterChange("all");
     setStatusFilter("all");
+    setRecordKind("all");
     onOrderSearchChange("");
     searchInputRef.current?.focus();
   };
+  const toggleLedgerDetail = useCallback((entryRef: string) => {
+    invalidateCoinDetail();
+    setSelectedLegacyDetailRef(null);
+    setSelectedRechargeDetailRef(null);
+    setSelectedServiceDetailRef(null);
+    setSelectedLedgerDetailRef((current) => (
+      current === entryRef ? null : entryRef
+    ));
+  }, [invalidateCoinDetail]);
   useLayoutEffect(() => {
     if (
       useContextualEmptyState
@@ -1001,6 +1170,100 @@ export function PortalOrdersPanel({
     );
   };
 
+  /*
+   * Ledger detail (wallet/orders merge 2026-12-12): the bucket breakdown
+   * the wallet "全部流水" view used to show — related order, overall
+   * delta, available / pending / held. It states bucket movements only;
+   * it never claims an order status, and a CNY amount alone never appears
+   * here as proof that Coins were credited.
+   */
+  const ledgerDetailBody = (entry: PortalWalletLedgerEntry) => detailGrid(
+    [
+      detailField("related", copy(locale, "关联订单", "Related order"), <strong>{entry.relatedOrderRef ?? "—"}</strong>),
+      detailField("total", copy(locale, "总变动", "Overall delta"), <strong>{signedDelta(entry.totalDeltaUnits)}</strong>)
+    ],
+    [
+      detailField("available", copy(locale, "可用", "Available"), <strong>{bucketDelta(entry.availableDeltaUnits)}</strong>),
+      detailField("pending", copy(locale, "待确认", "Pending"), <strong>{bucketDelta(entry.pendingDeltaUnits)}</strong>),
+      detailField("held", copy(locale, "冻结", "Held"), <strong>{bucketDelta(entry.heldDeltaUnits)}</strong>)
+    ]
+  );
+
+  const renderLedgerRow = (entry: PortalWalletLedgerEntry) => {
+    const expanded = selectedLedgerDetailRef === entry.entryRef;
+    const actionLabel = expanded
+      ? copy(locale, "收起", "Collapse")
+      : copy(locale, "查看", "View");
+    const detailId = ledgerDetailId(entry);
+    const accessibleActionLabel = [
+      actionLabel,
+      entry.entryRef,
+      portalLedgerCategoryLabel(entry.category, locale),
+      portalCoinTypeLabel(entry.coinType, locale)
+    ].join(locale === "zh" ? "：" : ": ");
+    return (
+      <Fragment key={`ledger:${entry.entryRef}`}>
+        <tr className={`portal-order-summary-row${expanded ? " selected" : ""}`}>
+          <td data-label={copy(locale, "内容", "Item")}>
+            <strong className="portal-order-summary-text">{portalLedgerCategoryLabel(entry.category, locale)}</strong>
+          </td>
+          <td data-label={copy(locale, "类型", "Type")}>
+            <span className="portal-order-summary-text">{copy(locale, "账变", "Activity")}</span>
+          </td>
+          <td data-label={copy(locale, "金额 / 变动", "Amount / change")}>
+            <span className="portal-order-summary-text portal-order-amount">{signedDelta(ledgerDelta(entry))}</span>
+          </td>
+          <td data-label={copy(locale, "状态 / 币种", "Status / coin type")}>
+            <span className="portal-order-summary-text">{portalCoinTypeLabel(entry.coinType, locale)}</span>
+          </td>
+          <td data-label={copy(locale, "时间", "Time")}>
+            <time className="portal-order-summary-text" dateTime={entry.occurredAt}>
+              {formatSummaryDate(entry.occurredAt, locale)}
+            </time>
+          </td>
+          <td data-label={copy(locale, "操作", "Actions")}>
+            <div className="portal-order-actions">
+              <button
+                className="portal-order-view"
+                type="button"
+                data-expanded={expanded ? "true" : "false"}
+                onClick={() => toggleLedgerDetail(entry.entryRef)}
+                aria-controls={expanded ? detailId : undefined}
+                aria-expanded={expanded}
+                aria-label={accessibleActionLabel}
+              >
+                <span>{actionLabel}</span>
+                <ChevronDown aria-hidden="true" className="portal-order-view__chevron" />
+              </button>
+            </div>
+          </td>
+        </tr>
+        {expanded ? (
+          <tr className="portal-order-detail-row">
+            <td colSpan={6}>
+              <PortalOrderDetailExpand>
+                <div
+                  aria-label={copy(locale, `账变详情：${entry.entryRef}`, `Wallet activity detail: ${entry.entryRef}`)}
+                  className="portal-order-detail"
+                  id={detailId}
+                  role="region"
+                >
+                  <div className="portal-order-detail__header">
+                    <ReceiptText aria-hidden="true" />
+                    <h3 className="portal-order-detail__title">
+                      {copy(locale, "账变详情", "Wallet activity detail")}
+                    </h3>
+                  </div>
+                  {ledgerDetailBody(entry)}
+                </div>
+              </PortalOrderDetailExpand>
+            </td>
+          </tr>
+        ) : null}
+      </Fragment>
+    );
+  };
+
   return (
     <section className="portal-orders-panel" aria-label={copy(locale, "订单记录", "Order records")}>
       <p
@@ -1012,17 +1275,31 @@ export function PortalOrdersPanel({
         <span>
           {copy(
             locale,
-            "查看购买、充值与服务记录；余额变化请前往 Coins 钱包。",
-            "View purchases, recharges and services; find balance changes in your Coins Wallet."
+            "订单与钱包流水在同一张表里；订单状态、支付状态与到账状态各按服务端字段展示，互不推断。",
+            "Orders and Wallet activity share one table; order, payment and credit states are shown exactly as the server reports them, never inferred from each other."
           )}
         </span>
       </p>
 
       <div className="portal-order-toolbar">
+        {ledgerAvailable ? (
+          <label>
+            <span>{copy(locale, "记录类型", "Record type")}</span>
+            <select
+              value={recordKind}
+              onChange={(event) => setRecordKind(event.target.value as PortalActivityRecordKind)}
+            >
+              <option value="all">{copy(locale, "全部记录", "All records")}</option>
+              <option value="orders">{copy(locale, "仅订单", "Orders only")}</option>
+              <option value="ledger">{copy(locale, "仅账变", "Activity only")}</option>
+            </select>
+          </label>
+        ) : null}
         <label>
             <span>{copy(locale, "订单类型", "Order type")}</span>
             <select
               value={filter}
+              disabled={effectiveRecordKind === "ledger"}
               onChange={(event) => onFilterChange(event.target.value as PortalOrdersFilter)}
             >
               <option value="all">{copy(locale, "全部", "All")}</option>
@@ -1051,6 +1328,7 @@ export function PortalOrdersPanel({
           <span>{copy(locale, "状态", "Status")}</span>
           <select
             value={statusFilter}
+            disabled={effectiveRecordKind === "ledger"}
             onChange={(event) => setStatusFilter(event.target.value as "all" | PortalOrderCenterStatus)}
           >
             <option value="all">{copy(locale, "全部状态", "All statuses")}</option>
@@ -1119,25 +1397,45 @@ export function PortalOrdersPanel({
           )}
         </div>
       ) : null}
+      {ledgerLoading ? (
+        <p className="portal-orders-inline-note" role="status">
+          {copy(locale, "正在加载钱包流水…", "Loading Wallet activity…")}
+        </p>
+      ) : null}
+      {ledgerSourceFailed && ledger ? (
+        <div className="portal-orders-inline-note" role={ledgerState?.phase === "error" ? "alert" : "status"}>
+          <span>{copy(locale, "部分钱包流水暂不可用", "Some Wallet activity is temporarily unavailable")}</span>
+          {ledgerRetryable ? (
+            <button type="button" onClick={() => ledger.retry()}>
+              {copy(locale, "重试钱包流水", "Retry Wallet activity")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {showsLedger && ledger?.autoRefreshPaused ? (
+        <p className="portal-orders-inline-note" role="status">
+          {copy(locale, "正在查看历史记录", "Viewing historical activity")}
+        </p>
+      ) : null}
       <div
         aria-label={!showEmptyState
-          ? copy(locale, "可滚动订单表格", "Scrollable orders table")
+          ? copy(locale, "可滚动订单流水表格", "Scrollable orders & activity table")
           : undefined}
-        aria-busy={isLoadingOrders ? "true" : undefined}
+        aria-busy={isLoadingActivity ? "true" : undefined}
         className="portal-order-table-wrap"
         data-empty={showEmptyState ? "true" : undefined}
-        data-loading={isLoadingOrders ? "true" : undefined}
+        data-loading={isLoadingActivity ? "true" : undefined}
         role={!showEmptyState ? "region" : undefined}
         tabIndex={!showEmptyState ? 0 : undefined}
       >
-        <table className="portal-order-table" aria-label={copy(locale, "订单列表", "Orders")}>
+        <table className="portal-order-table" aria-label={copy(locale, "订单流水", "Orders & activity")}>
           <thead>
             <tr>
-              <th scope="col">{copy(locale, "商品或服务", "Product or service")}</th>
+              <th scope="col">{copy(locale, "内容", "Item")}</th>
               <th scope="col">{copy(locale, "类型", "Type")}</th>
-              <th scope="col">{copy(locale, "金额", "Amount")}</th>
-              <th scope="col">{copy(locale, "状态", "Status")}</th>
-              <th scope="col">{copy(locale, "创建时间", "Created")}</th>
+              <th scope="col">{copy(locale, "金额 / 变动", "Amount / change")}</th>
+              <th scope="col">{copy(locale, "状态 / 币种", "Status / coin type")}</th>
+              <th scope="col">{copy(locale, "时间", "Time")}</th>
               <th scope="col">{copy(locale, "操作", "Actions")}</th>
             </tr>
           </thead>
@@ -1155,13 +1453,13 @@ export function PortalOrdersPanel({
                     <div className="portal-order-empty-content">
                       <strong>
                         {hasActiveFilters
-                          ? copy(locale, "暂无符合条件的订单", "No matching orders")
-                          : copy(locale, "暂无订单", "No orders yet")}
+                          ? copy(locale, "暂无符合条件的记录", "No matching records")
+                          : copy(locale, "暂无记录", "No records yet")}
                       </strong>
                       <span>
                         {hasActiveFilters
-                          ? copy(locale, "调整筛选条件，或清除筛选查看全部订单。", "Adjust the filters, or clear them to see all orders.")
-                          : copy(locale, "商城购买和服务记录会在这里统一显示。", "Marketplace purchases and service records appear here.")}
+                          ? copy(locale, "调整筛选条件，或清除筛选查看全部记录。", "Adjust the filters, or clear them to see all records.")
+                          : copy(locale, "商城购买、服务记录与钱包流水会在这里统一显示。", "Marketplace purchases, service records and Wallet activity appear here.")}
                       </span>
                       {hasActiveFilters ? (
                         <button
@@ -1195,12 +1493,18 @@ export function PortalOrdersPanel({
                         </button>
                       )}
                     </div>
-                  ) : filter !== "plans_services" && visibleListState.phase === "empty"
-                    ? copy(locale, "暂无 Coins 消费订单。", "No Coins consumption orders.")
-                    : copy(locale, "暂无符合条件的订单", "No matching orders")}
+                  ) : hasActiveFilters
+                    ? copy(locale, "暂无符合条件的记录", "No matching records")
+                    : effectiveRecordKind === "ledger"
+                      ? copy(locale, "暂无钱包流水。", "No Wallet activity yet.")
+                      : visibleListState.phase === "empty"
+                        ? copy(locale, "暂无 Coins 消费订单。", "No Coins consumption orders.")
+                        : copy(locale, "暂无符合条件的订单", "No matching orders")}
                 </td>
               </tr>
-            ) : visibleItems.map((item) => {
+            ) : displayedRows.map((row) => {
+              if (row.kind === "ledger") return renderLedgerRow(row.entry);
+              const item = row.item;
               const expanded = selectedDetailKey === item.key;
               // Single toggle per order: 查看 when collapsed, 收起 when
               // expanded. The chevron is part of this one button — no
@@ -1213,6 +1517,7 @@ export function PortalOrdersPanel({
                 : item.kind === "coin_recharge"
                   ? () => {
                     invalidateCoinDetail();
+                    setSelectedLedgerDetailRef(null);
                     setSelectedLegacyDetailRef(null);
                     setSelectedServiceDetailRef(null);
                     setSelectedRechargeDetailRef((current) => (
@@ -1222,6 +1527,7 @@ export function PortalOrdersPanel({
                 : item.kind === "legacy_payment"
                   ? () => {
                     invalidateCoinDetail();
+                    setSelectedLedgerDetailRef(null);
                     setSelectedRechargeDetailRef(null);
                     setSelectedServiceDetailRef(null);
                     setSelectedLegacyDetailRef((current) => (
@@ -1232,6 +1538,7 @@ export function PortalOrdersPanel({
                     const opening = selectedServiceDetailRef
                       !== item.source.requestRef;
                     invalidateCoinDetail();
+                    setSelectedLedgerDetailRef(null);
                     setSelectedRechargeDetailRef(null);
                     setSelectedLegacyDetailRef(null);
                     setSelectedServiceDetailRef(
@@ -1259,21 +1566,21 @@ export function PortalOrdersPanel({
               return (
                 <Fragment key={item.key}>
                   <tr className={`portal-order-summary-row${expanded ? " selected" : ""}`}>
-                    <td data-label={copy(locale, "商品或服务", "Product or service")}>
+                    <td data-label={copy(locale, "内容", "Item")}>
                       <strong className="portal-order-summary-text">{productLabel(item, locale)}</strong>
                     </td>
                     <td data-label={copy(locale, "类型", "Type")}>
                       <span className="portal-order-summary-text">{itemTypeLabel(item, locale)}</span>
                     </td>
-                    <td data-label={copy(locale, "金额", "Amount")}>
+                    <td data-label={copy(locale, "金额 / 变动", "Amount / change")}>
                       <span className="portal-order-summary-text portal-order-amount">{amountLabel(item)}</span>
                     </td>
-                    <td data-label={copy(locale, "状态", "Status")}>
+                    <td data-label={copy(locale, "状态 / 币种", "Status / coin type")}>
                       <span className={`portal-order-status ${item.status}`}>
                         {item.kind === "coins_consumption" ? centerStatusLabel(item.status, locale) : itemStatusLabel(item, locale)}
                       </span>
                     </td>
-                    <td data-label={copy(locale, "创建时间", "Created")}>
+                    <td data-label={copy(locale, "时间", "Time")}>
                       <time className="portal-order-summary-text" dateTime={item.createdAt}>
                         {formatSummaryDate(item.createdAt, locale)}
                       </time>
@@ -1342,6 +1649,35 @@ export function PortalOrdersPanel({
           onClick={loadMore}
         >
           {copy(locale, "加载更多消费订单", "Load more consumption orders")}
+        </button>
+      ) : null}
+      {showsLedger && ledger?.loadMoreError ? (
+        <div
+          className="portal-wallet-state"
+          role={ledger.loadMoreError.phase === "unavailable" ? "status" : "alert"}
+        >
+          <p>
+            {ledger.loadMoreError.phase === "unavailable"
+              ? copy(locale, "更多钱包流水暂不可用，当前已加载流水仍会保留。", "More Wallet activity is unavailable. Your current activity is still shown.")
+              : copy(locale, "更多钱包流水加载失败，当前已加载流水仍会保留。", "More Wallet activity could not be loaded. Your current activity is still shown.")}
+          </p>
+          {ledger.loadMoreError.retryable ? (
+            <button type="button" onClick={() => ledger.loadMore()}>
+              {copy(locale, "重试加载更多流水", "Retry loading more activity")}
+            </button>
+          ) : null}
+        </div>
+      ) : showsLedger && ledger?.nextCursor && ledgerState?.phase === "ready" ? (
+        <button
+          aria-busy={ledger.loadingMore}
+          className="portal-orders-load-more"
+          disabled={ledger.loadingMore}
+          type="button"
+          onClick={() => ledger.loadMore()}
+        >
+          {ledger.loadingMore
+            ? copy(locale, "正在加载更多流水…", "Loading more activity…")
+            : copy(locale, "加载更多流水", "Load more activity")}
         </button>
       ) : null}
     </section>

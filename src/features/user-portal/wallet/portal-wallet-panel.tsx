@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   formatPortalDateTime,
   portalCoinTypeLabel,
   portalLedgerCategoryLabel
 } from "../portal-commerce-presentation";
-import { useDesktopScrollRegion } from "../use-desktop-scroll-region";
 import type {
   PortalWalletLedgerEntry,
   PortalWalletStatus,
@@ -26,11 +25,118 @@ export type PortalWalletPanelProps = {
   locale: "zh" | "en";
   model: PortalWalletReadModel;
   rechargeModel?: PortalRechargeModel;
+  /*
+   * Wallet/orders merge (2026-12-12): "查看全部" leaves the wallet for
+   * the merged order-activity page. The panel no longer keeps its own
+   * full-activity view; the merged page owns the full ledger list,
+   * pagination and bucket detail. Callers that omit the callback keep
+   * the recent-5 list only.
+   */
+  onOpenOrderActivity?: () => void;
 };
 
-type WalletLedgerView = "overview" | "all";
-
 const RECENT_LEDGER_LIMIT = 5;
+
+function LedgerTable({
+  entries,
+  locale
+}: {
+  entries: PortalWalletLedgerEntry[];
+  locale: PortalWalletPanelProps["locale"];
+}) {
+  const zh = locale === "zh";
+  return (
+    <div
+      className="portal-wallet-ledger-wrap portal-wallet-ledger-wrap--overview"
+    >
+      <table
+        className="portal-wallet-ledger portal-wallet-ledger--overview"
+        aria-label={zh ? "近期 Coins 钱包流水" : "Recent Coins Wallet activity"}
+      >
+        <thead>
+          <tr>
+            <th scope="col">{zh ? "类别" : "Category"}</th>
+            <th scope="col">{zh ? "币种" : "Coin type"}</th>
+            <th scope="col">{zh ? "发生时间" : "Occurred at"}</th>
+            <th scope="col">{zh ? "变动" : "Change"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.entryRef}>
+              <td>{portalLedgerCategoryLabel(entry.category, locale)}</td>
+              <td>{portalCoinTypeLabel(entry.coinType, locale)}</td>
+              <td>
+                <time dateTime={entry.occurredAt}>
+                  {formatPortalDateTime(entry.occurredAt, locale)}
+                </time>
+              </td>
+              <td>{signedDelta(recentActivityDelta(entry))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function LedgerState({
+  locale,
+  model
+}: PortalWalletPanelProps) {
+  const zh = locale === "zh";
+  const state: ReadState<PortalWalletLedgerEntry[]> = model.ledger;
+  if (state.phase === "loading") {
+    return (
+      <div className="portal-wallet-state" role="status" aria-live="polite">
+        {zh ? "正在加载钱包流水…" : "Loading Wallet activity…"}
+      </div>
+    );
+  }
+  if (state.phase === "empty") {
+    return (
+      <>
+        <WalletRefreshNotice locale={locale} error={model.ledgerRefreshError} source="ledger" onRetry={model.retryLedger} />
+        <div className="portal-wallet-state" role="status">
+          {zh ? "暂无钱包流水。" : "No Wallet activity yet."}
+        </div>
+      </>
+    );
+  }
+  if (state.phase === "unavailable" || state.phase === "error") {
+    const unavailable = state.phase === "unavailable";
+    return (
+      <div
+        className="portal-wallet-state"
+        role={unavailable ? "status" : "alert"}
+      >
+        <p>
+          {unavailable
+            ? zh
+              ? "钱包流水暂不可用。"
+              : "Wallet activity is unavailable."
+            : zh
+              ? "钱包流水加载失败。"
+              : "Wallet activity could not be loaded."}
+        </p>
+        {state.retryable ? (
+          <button type="button" onClick={model.retryLedger}>
+            {zh ? "重试流水" : "Retry activity"}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <>
+      <WalletRefreshNotice locale={locale} error={model.ledgerRefreshError} source="ledger" onRetry={model.retryLedger} />
+      <LedgerTable
+        entries={state.value.slice(0, RECENT_LEDGER_LIMIT)}
+        locale={locale}
+      />
+    </>
+  );
+}
 
 function walletStatusLabel(
   status: PortalWalletStatus,
@@ -254,10 +360,6 @@ function signedDelta(value: number) {
   return value > 0 ? `+${value}` : String(value);
 }
 
-function bucketDelta(value: number | null) {
-  return value === null ? "—" : signedDelta(value);
-}
-
 function recentActivityDelta(entry: PortalWalletLedgerEntry) {
   if (entry.category === "credit") return entry.totalDeltaUnits;
   return entry.availableDeltaUnits !== 0
@@ -265,289 +367,87 @@ function recentActivityDelta(entry: PortalWalletLedgerEntry) {
     : entry.totalDeltaUnits;
 }
 
-function LedgerTable({
-  entries,
-  locale,
-  view
-}: {
-  entries: PortalWalletLedgerEntry[];
-  locale: PortalWalletPanelProps["locale"];
-  view: WalletLedgerView;
-}) {
-  const zh = locale === "zh";
-  const desktopScrollRegion = useDesktopScrollRegion();
-  const fullActivity = view === "all";
-  const scrollable = fullActivity && desktopScrollRegion;
-  return (
-    <div
-      aria-label={scrollable
-        ? zh
-          ? "Coins 钱包流水表"
-          : "Coins Wallet activity table"
-        : undefined}
-      className={`portal-wallet-ledger-wrap portal-wallet-ledger-wrap--${view}`}
-      role={scrollable ? "region" : undefined}
-      tabIndex={scrollable ? 0 : undefined}
-    >
-      <table
-        className={`portal-wallet-ledger portal-wallet-ledger--${view}`}
-        aria-label={fullActivity
-          ? zh ? "Coins 钱包流水" : "Coins Wallet activity"
-          : zh ? "近期 Coins 钱包流水" : "Recent Coins Wallet activity"}
-      >
-        <thead>
-          <tr>
-            <th scope="col">{zh ? "类别" : "Category"}</th>
-            <th scope="col">{zh ? "币种" : "Coin type"}</th>
-            <th scope="col">{zh ? "发生时间" : "Occurred at"}</th>
-            {fullActivity ? (
-              <>
-                <th scope="col">{zh ? "关联订单" : "Related order"}</th>
-                <th scope="col">{zh ? "总变动" : "Overall delta"}</th>
-                <th scope="col">{zh ? "可用" : "Available"}</th>
-                <th scope="col">{zh ? "待确认" : "Pending"}</th>
-                <th scope="col">{zh ? "冻结" : "Held"}</th>
-              </>
-            ) : <th scope="col">{zh ? "变动" : "Change"}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <tr key={entry.entryRef}>
-              <td>{portalLedgerCategoryLabel(entry.category, locale)}</td>
-              <td>{portalCoinTypeLabel(entry.coinType, locale)}</td>
-              <td>
-                <time dateTime={entry.occurredAt}>
-                  {formatPortalDateTime(entry.occurredAt, locale)}
-                </time>
-              </td>
-              {fullActivity ? (
-                <>
-                  <td>{entry.relatedOrderRef ?? "—"}</td>
-                  <td>{signedDelta(entry.totalDeltaUnits)}</td>
-                  <td>{bucketDelta(entry.availableDeltaUnits)}</td>
-                  <td>{bucketDelta(entry.pendingDeltaUnits)}</td>
-                  <td>{bucketDelta(entry.heldDeltaUnits)}</td>
-                </>
-              ) : <td>{signedDelta(recentActivityDelta(entry))}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function LedgerState({
-  locale,
-  model,
-  view
-}: PortalWalletPanelProps & { view: WalletLedgerView }) {
-  const zh = locale === "zh";
-  const state: ReadState<PortalWalletLedgerEntry[]> = model.ledger;
-  const retainedStateNotices = (
-    <>
-      <WalletRefreshNotice locale={locale} error={model.ledgerRefreshError} source="ledger" onRetry={model.retryLedger} />
-      {view === "all" && model.ledgerAutoRefreshPaused ? (
-        <p className="portal-wallet-status" role="status">
-          {zh ? "正在查看历史记录" : "Viewing historical activity"}
-        </p>
-      ) : null}
-    </>
-  );
-  if (state.phase === "loading") {
-    return (
-      <div className="portal-wallet-state" role="status" aria-live="polite">
-        {zh ? "正在加载钱包流水…" : "Loading Wallet activity…"}
-      </div>
-    );
-  }
-  if (state.phase === "empty") {
-    return (
-      <>
-        {retainedStateNotices}
-        <div className="portal-wallet-state" role="status">
-          {zh ? "暂无钱包流水。" : "No Wallet activity yet."}
-        </div>
-      </>
-    );
-  }
-  if (state.phase === "unavailable" || state.phase === "error") {
-    const unavailable = state.phase === "unavailable";
-    return (
-      <div
-        className="portal-wallet-state"
-        role={unavailable ? "status" : "alert"}
-      >
-        <p>
-          {unavailable
-            ? zh
-              ? "钱包流水暂不可用。"
-              : "Wallet activity is unavailable."
-            : zh
-              ? "钱包流水加载失败。"
-              : "Wallet activity could not be loaded."}
-        </p>
-        {state.retryable ? (
-          <button type="button" onClick={model.retryLedger}>
-            {zh ? "重试流水" : "Retry activity"}
-          </button>
-        ) : null}
-      </div>
-    );
-  }
-  return (
-    <>
-      {retainedStateNotices}
-      <LedgerTable
-        entries={view === "overview"
-          ? state.value.slice(0, RECENT_LEDGER_LIMIT)
-          : state.value}
-        locale={locale}
-        view={view}
-      />
-      {view === "all" && model.loadMoreLedgerError ? (
-        <div
-          className="portal-wallet-state"
-          role={model.loadMoreLedgerError.phase === "unavailable"
-            ? "status"
-            : "alert"}
-        >
-          <p>
-            {model.loadMoreLedgerError.phase === "unavailable"
-              ? zh
-                ? "更多钱包流水暂不可用，当前已加载流水仍会保留。"
-                : "More Wallet activity is unavailable. Your current activity is still shown."
-              : zh
-                ? "更多钱包流水加载失败，当前已加载流水仍会保留。"
-                : "More Wallet activity could not be loaded. Your current activity is still shown."}
-          </p>
-          {model.loadMoreLedgerError.retryable ? (
-            <button type="button" onClick={model.loadMoreLedger}>
-              {zh
-                ? "重试加载更多流水"
-                : "Retry loading more activity"}
-            </button>
-          ) : null}
-        </div>
-      ) : view === "all" && model.nextLedgerCursor ? (
-        <button
-          aria-busy={model.loadingMoreLedger}
-          className="portal-wallet-load-more"
-          disabled={model.loadingMoreLedger}
-          type="button"
-          onClick={model.loadMoreLedger}
-        >
-          {model.loadingMoreLedger
-            ? zh
-              ? "正在加载更多流水…"
-              : "Loading more activity…"
-            : zh
-              ? "加载更多流水"
-              : "Load more activity"}
-        </button>
-      ) : null}
-    </>
-  );
-}
-
 export function PortalWalletPanel({
   locale,
   model,
-  rechargeModel
+  rechargeModel,
+  onOpenOrderActivity
 }: PortalWalletPanelProps) {
   const zh = locale === "zh";
-  const [ledgerView, setLedgerView] = useState<WalletLedgerView>("overview");
   const [selectedOfferRef, setSelectedOfferRef] = useState<string | null>(null);
-  const allActivity = ledgerView === "all";
+  /*
+   * Returning from the merged order-activity page must resume the ledger
+   * poll — but only when history browsing there paused it. The panel
+   * remounts on every wallet visit, so a mount refresh covers the return
+   * without any new navigation plumbing; an unpaused visit must not spend
+   * an extra first-page read.
+   */
+  const retryLedgerOnMount = model.retryLedger;
+  const ledgerAutoRefreshPausedOnMount = model.ledgerAutoRefreshPaused ?? false;
+  useEffect(() => {
+    if (ledgerAutoRefreshPausedOnMount) retryLedgerOnMount();
+    // Mount-only: refresh once per wallet visit, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <section
       className="portal-commerce-layout portal-commerce-layout--wallet"
       aria-label={zh ? "Coins 钱包" : "Coins Wallet"}
     >
-      {allActivity ? (
-        <header className="portal-commerce-layout__header portal-wallet-header">
-          <h2 id="portal-wallet-heading">
-            {zh ? "全部钱包流水" : "All Wallet activity"}
-          </h2>
-          <button
-            className="portal-secondary-button compact"
-            type="button"
-            onClick={() => {
-              setLedgerView("overview");
-              model.retryLedger();
-            }}
-          >
-            {zh ? "返回钱包" : "Back to Wallet"}
-          </button>
-        </header>
-      ) : null}
-      {allActivity ? (
+      <div className={`portal-wallet-overview-content${rechargeModel?.available ? "" : " portal-wallet-overview-content--balance-only"}`}>
         <section
-          className="portal-commerce-layout__section portal-wallet-all-activity"
+          className="portal-commerce-layout__section portal-wallet-balance-card"
+          aria-label={zh ? "余额" : "Balance"}
+        >
+          <SummaryState locale={locale} model={model} />
+        </section>
+        {rechargeModel?.available ? (
+          <section
+            className="portal-wallet-recharge"
+            aria-labelledby="portal-wallet-recharge-heading"
+          >
+            <h3 id="portal-wallet-recharge-heading">{zh ? "充值 Coins" : "Recharge Coins"}</h3>
+            {rechargeModel.unresolvedCreateOfferRef ? (
+              <div className="portal-wallet-state" role="status">
+                <p>{zh ? "有一笔充值订单待确认，请先查看进度。" : "A recharge attempt needs confirmation. Check its progress first."}</p>
+                <button type="button" disabled={rechargeModel.busy} onClick={rechargeModel.openDialog}>
+                  {zh ? "确认本次充值订单" : "Check this recharge attempt"}
+                </button>
+              </div>
+            ) : (
+              <PortalRechargeOffers
+                compact
+                locale={locale}
+                model={rechargeModel}
+                onChoose={(offerRef) => {
+                  setSelectedOfferRef(offerRef);
+                  rechargeModel.openDialog();
+                  void rechargeModel.createOrder(offerRef);
+                }}
+              />
+            )}
+          </section>
+        ) : null}
+        <section
+          className="portal-commerce-layout__section portal-wallet-recent-activity"
           aria-labelledby="portal-wallet-ledger-heading"
         >
-          <h3 id="portal-wallet-ledger-heading">
-            {zh ? "全部流水" : "All activity"}
-          </h3>
-          <LedgerState locale={locale} model={model} view="all" />
-        </section>
-      ) : (
-        <div className={`portal-wallet-overview-content${rechargeModel?.available ? "" : " portal-wallet-overview-content--balance-only"}`}>
-          <section
-            className="portal-commerce-layout__section portal-wallet-balance-card"
-            aria-label={zh ? "余额" : "Balance"}
-          >
-            <SummaryState locale={locale} model={model} />
-          </section>
-          {rechargeModel?.available ? (
-            <section
-              className="portal-wallet-recharge"
-              aria-labelledby="portal-wallet-recharge-heading"
+          <div className="portal-wallet-section-heading">
+            <h3 id="portal-wallet-ledger-heading">
+              {zh ? "近期账变明细" : "Recent Wallet activity"}
+            </h3>
+            <button
+              className="portal-wallet-view-all"
+              type="button"
+              onClick={() => onOpenOrderActivity?.()}
             >
-              <h3 id="portal-wallet-recharge-heading">{zh ? "充值 Coins" : "Recharge Coins"}</h3>
-              {rechargeModel.unresolvedCreateOfferRef ? (
-                <div className="portal-wallet-state" role="status">
-                  <p>{zh ? "有一笔充值订单待确认，请先查看进度。" : "A recharge attempt needs confirmation. Check its progress first."}</p>
-                  <button type="button" disabled={rechargeModel.busy} onClick={rechargeModel.openDialog}>
-                    {zh ? "确认本次充值订单" : "Check this recharge attempt"}
-                  </button>
-                </div>
-              ) : (
-                <PortalRechargeOffers
-                  compact
-                  locale={locale}
-                  model={rechargeModel}
-                  onChoose={(offerRef) => {
-                    setSelectedOfferRef(offerRef);
-                    rechargeModel.openDialog();
-                    void rechargeModel.createOrder(offerRef);
-                  }}
-                />
-              )}
-            </section>
-          ) : null}
-          <section
-            className="portal-commerce-layout__section portal-wallet-recent-activity"
-            aria-labelledby="portal-wallet-ledger-heading"
-          >
-            <div className="portal-wallet-section-heading">
-              <h3 id="portal-wallet-ledger-heading">
-                {zh ? "近期账变明细" : "Recent Wallet activity"}
-              </h3>
-              <button
-                className="portal-wallet-view-all"
-                type="button"
-                onClick={() => setLedgerView("all")}
-              >
-                {zh ? "查看全部" : "View all activity"}
-              </button>
-            </div>
-            <LedgerState locale={locale} model={model} view="overview" />
-          </section>
-          <WalletGuide locale={locale} />
-        </div>
-      )}
+              {zh ? "查看全部" : "View all activity"}
+            </button>
+          </div>
+          <LedgerState locale={locale} model={model} />
+        </section>
+        <WalletGuide locale={locale} />
+      </div>
       {rechargeModel?.dialogOpen ? (
         <PortalRechargeDialog
           locale={locale}

@@ -211,7 +211,10 @@ const orderStatusTabs: Array<{ id: OrderStatusFilter; label: string }> = [
 const navItems: Array<{ id: PortalView; label: string; description: string; icon: LucideIcon }> = [
   { id: "dashboard", label: "概览", description: "查看账户状态、当前套餐、流量和快捷操作。", icon: LayoutGrid },
   { id: "marketplace", label: "套餐商城", description: "浏览套餐、流量包和增值服务。", icon: ShoppingBag },
-  { id: "orders", label: "我的订单", description: "统一查看商城消费、充值和服务记录。", icon: ReceiptText },
+  // Wallet/orders merge (2026-12-12): no "我的订单" nav entry. Orders and
+  // Wallet activity share one merged page reached from the wallet's
+  // "查看全部"; the orders view itself stays for deep links, the topbar
+  // search, the dashboard shortcut and the payment flow.
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
   { id: "start", label: "使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi }
@@ -235,7 +238,7 @@ const portalNavigationGroups: PortalNavigationGroup[] = [
     id: "subscription-assets",
     zh: "订阅与资产",
     en: "Plans & assets",
-    itemIds: ["marketplace", "orders", "wallet"]
+    itemIds: ["marketplace", "wallet"]
   },
   {
     id: "referrals-help",
@@ -466,8 +469,8 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
       description: uiText(locale, "浏览套餐和流量包，使用 Coins 完成购买。", "Browse plans and data packs, then purchase with Coins.")
     },
     orders: {
-      label: uiText(locale, "订单", "Orders"),
-      description: uiText(locale, "统一查看商城消费、套餐付款和服务记录。", "Review Marketplace purchases, plan payments, and service records in one place.")
+      label: uiText(locale, "订单流水", "Orders & activity"),
+      description: uiText(locale, "订单与钱包流水在同一张表里查看。", "Review orders and Wallet activity in one table.")
     },
     wallet: {
       label: uiText(locale, "Coins 钱包", "Coins wallet"),
@@ -499,7 +502,6 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
 const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   dashboard: { zh: "概览", en: "Overview" },
   marketplace: { zh: "套餐商城", en: "Marketplace" },
-  orders: { zh: "我的订单", en: "Orders" },
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   referrals: { zh: "推荐", en: "Referral" },
   start: { zh: "使用指南", en: "User guide" }
@@ -1736,7 +1738,9 @@ export function UserPortalPage({
     client: portalClient.wallet ?? null,
     sessionRef: portalSession?.sessionRef ?? null,
     sessionGeneration,
-    loadLedger: activeView === "wallet",
+    // Wallet/orders merge (2026-12-12): the merged order-activity page
+    // lives on the orders view, so the ledger must stay loaded there too.
+    loadLedger: activeView === "wallet" || activeView === "orders",
     onSessionInvalid: invalidateSession
   });
   const rechargePaymentRedirect = useCallback((url: string) => {
@@ -3018,6 +3022,7 @@ export function UserPortalPage({
               locale={locale}
               model={walletModel}
               rechargeModel={rechargeModel}
+              onOpenOrderActivity={() => navigatePortalView("orders")}
             />
             </Suspense>
           ) : null}
@@ -3104,6 +3109,15 @@ export function UserPortalPage({
               onFilterChange={setOrderCenterFilter}
               commerceClient={portalClient.commerce ?? null}
               rechargeClient={portalClient.recharge ?? null}
+              ledger={{
+                state: walletModel.ledger,
+                nextCursor: walletModel.nextLedgerCursor,
+                loadingMore: walletModel.loadingMoreLedger,
+                loadMoreError: walletModel.loadMoreLedgerError,
+                autoRefreshPaused: walletModel.ledgerAutoRefreshPaused ?? false,
+                retry: walletModel.retryLedger,
+                loadMore: walletModel.loadMoreLedger
+              }}
               legacyPaymentOrders={paymentOrders}
               locale={locale}
               onOpenMarketplace={openMarketplace}

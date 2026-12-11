@@ -23,6 +23,7 @@ import type {
   PortalCoinCommerceClient,
   PortalCoinOrder
 } from "../features/user-portal/commerce";
+import type { PortalWalletLedgerEntry } from "../features/user-portal/wallet/api-contract";
 import { PortalCoinCommerceClientError } from "../features/user-portal/commerce";
 import type {
   PortalRechargeClient,
@@ -366,11 +367,11 @@ describe("PortalOrdersPanel", () => {
     for (const ref of Object.values(fixture.refs)) {
       await screen.findByRole("button", { name: new RegExp(ref) });
     }
-    const table = screen.getByRole("table", { name: locale === "zh" ? "订单列表" : "Orders" });
+    const table = screen.getByRole("table", { name: locale === "zh" ? "订单流水" : "Orders & activity" });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
       locale === "zh"
-        ? ["商品或服务", "类型", "金额", "状态", "创建时间", "操作"]
-        : ["Product or service", "Type", "Amount", "Status", "Created", "Actions"]
+        ? ["内容", "类型", "金额 / 变动", "状态 / 币种", "时间", "操作"]
+        : ["Item", "Type", "Amount / change", "Status / coin type", "Time", "Actions"]
     );
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(4);
@@ -698,8 +699,8 @@ describe("PortalOrdersPanel", () => {
       name: locale === "zh" ? "订单与钱包职责说明" : "Order and Wallet responsibilities"
     });
     expect(note).toHaveTextContent(locale === "zh"
-      ? "查看购买、充值与服务记录；余额变化请前往 Coins 钱包。"
-      : "View purchases, recharges and services; find balance changes in your Coins Wallet.");
+      ? "订单与钱包流水在同一张表里；订单状态、支付状态与到账状态各按服务端字段展示，互不推断。"
+      : "Orders and Wallet activity share one table; order, payment and credit states are shown exactly as the server reports them, never inferred from each other.");
     expect(note).not.toHaveTextContent(/生命周期|账变|lifecycle|ledger/i);
   });
 
@@ -778,7 +779,7 @@ describe("PortalOrdersPanel", () => {
       name: /查看：payorder_7f2f8bc3a24249789d97d5d20bf9ec68/
     });
     // One expand entry per order: no second toggle anywhere on the row.
-    expect(within(screen.getByRole("table", { name: "订单列表" }))
+    expect(within(screen.getByRole("table", { name: "订单流水" }))
       .getAllByRole("button", { name: /payorder_7f2f8bc3a24249789d97d5d20bf9ec68/ }))
       .toHaveLength(1);
     expect(action).toHaveAttribute("aria-expanded", "false");
@@ -1286,7 +1287,7 @@ describe("PortalOrdersPanel", () => {
     expect(await screen.findByRole("button", {
       name: /order_consumption_processing.*Payment complete.*Delivering/i
     })).toBeInTheDocument();
-    expect(within(screen.getByRole("table", { name: "Orders" }))
+    expect(within(screen.getByRole("table", { name: "Orders & activity" }))
       .queryByText("Needs attention")).toBeNull();
   });
 
@@ -1305,7 +1306,7 @@ describe("PortalOrdersPanel", () => {
       serviceOrders: [SERVICE_ORDER]
     }));
 
-    const table = screen.getByRole("table", { name: "Orders" });
+    const table = screen.getByRole("table", { name: "Orders & activity" });
     within(table).getAllByRole("columnheader").forEach((header) => {
       expect(header).toHaveAttribute("scope", "col");
     });
@@ -1365,7 +1366,7 @@ describe("PortalOrdersPanel", () => {
       legacyPaymentOrders: [pendingPaymentOrder]
     }));
 
-    const table = screen.getByRole("table", { name: "Orders" });
+    const table = screen.getByRole("table", { name: "Orders & activity" });
     const action = within(table).getByRole("button", {
       name: /View.*pay_pending_001.*Basic monthly.*Pending payment/i
     });
@@ -1535,10 +1536,10 @@ describe("PortalOrdersPanel", () => {
     }));
 
     const scrollRegion = screen.getByRole("region", {
-      name: "Scrollable orders table"
+      name: "Scrollable orders & activity table"
     });
     expect(scrollRegion).toHaveAttribute("tabindex", "0");
-    expect(within(scrollRegion).getByRole("table", { name: "Orders" })).toBeInTheDocument();
+    expect(within(scrollRegion).getByRole("table", { name: "Orders & activity" })).toBeInTheDocument();
   });
 
   test("keeps a nonempty mobile table as a named keyboard-focusable region", () => {
@@ -1560,12 +1561,12 @@ describe("PortalOrdersPanel", () => {
       const wrapper = document.querySelector(".portal-order-table-wrap");
       expect(wrapper).not.toBeNull();
       expect(wrapper).toHaveAttribute("role", "region");
-      expect(wrapper).toHaveAttribute("aria-label", "Scrollable orders table");
+      expect(wrapper).toHaveAttribute("aria-label", "Scrollable orders & activity table");
       expect(wrapper).toHaveAttribute("tabindex", "0");
       expect(screen.getByRole("region", {
-        name: "Scrollable orders table"
+        name: "Scrollable orders & activity table"
       })).toBe(wrapper);
-      expect(within(wrapper as HTMLElement).getByRole("table", { name: "Orders" })).toBeInTheDocument();
+      expect(within(wrapper as HTMLElement).getByRole("table", { name: "Orders & activity" })).toBeInTheDocument();
     } finally {
       cleanup();
       Object.defineProperty(window, "innerWidth", {
@@ -1592,7 +1593,7 @@ describe("PortalOrdersPanel", () => {
       serviceOrders: [SERVICE_ORDER, secondServiceOrder]
     }));
 
-    const table = await screen.findByRole("table", { name: "Orders" });
+    const table = await screen.findByRole("table", { name: "Orders & activity" });
     const first = within(table).getByRole("button", {
       name: /View.*service_request_001.*Monthly basic.*Active/i
     });
@@ -1618,7 +1619,7 @@ describe("PortalOrdersPanel", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Loading Marketplace orders…"
     );
-    expect(screen.queryByText("No matching orders")).toBeNull();
+    expect(screen.queryByText("No matching records")).toBeNull();
     expect(screen.queryByText("No Coins consumption orders.")).toBeNull();
   });
 
@@ -1736,7 +1737,7 @@ describe("PortalOrdersPanel", () => {
       onOpenMarketplace
     }));
 
-    expect(await screen.findByText("No orders yet")).toBeInTheDocument();
+    expect(await screen.findByText("No records yet")).toBeInTheDocument();
     const tableWrap = document.querySelector(".portal-order-table-wrap");
     expect(tableWrap).not.toBeNull();
     expect(tableWrap).toHaveAttribute("data-empty", "true");
@@ -1751,12 +1752,12 @@ describe("PortalOrdersPanel", () => {
 
     selectOrderFilter("plans_services");
 
-    expect(screen.getByText("No matching orders")).toBeInTheDocument();
+    expect(screen.getByText("No matching records")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 
     expect(screen.getByRole("combobox", { name: "Test parent order filter" })).toHaveValue("all");
     expect(screen.getByRole("textbox", { name: "Search orders" })).toHaveFocus();
-    expect(await screen.findByText("No orders yet")).toBeInTheDocument();
+    expect(await screen.findByText("No records yet")).toBeInTheDocument();
   });
 
   test("keeps focus inside Orders when loading resolves to the desktop empty state", async () => {
@@ -1783,7 +1784,7 @@ describe("PortalOrdersPanel", () => {
       await list.promise;
     });
 
-    expect(await screen.findByText("No orders yet")).toBeInTheDocument();
+    expect(await screen.findByText("No records yet")).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("button", {
       name: "Go to Marketplace"
     }));
@@ -1802,7 +1803,7 @@ describe("PortalOrdersPanel", () => {
     };
     const { rerender } = render(createElement(PortalOrdersPanel, baseProps));
 
-    expect(await screen.findByText("No orders yet")).toBeInTheDocument();
+    expect(await screen.findByText("No records yet")).toBeInTheDocument();
     const emptyMarketplaceButton = screen.getByRole("button", {
       name: "Go to Marketplace"
     });
@@ -1837,7 +1838,7 @@ describe("PortalOrdersPanel", () => {
       }));
 
       expect(await screen.findByText("No Coins consumption orders.")).toBeInTheDocument();
-      expect(screen.queryByText("No orders yet")).toBeNull();
+      expect(screen.queryByText("No records yet")).toBeNull();
       expect(screen.getAllByRole("button", {
         name: "Go to Marketplace"
       })).toHaveLength(1);
@@ -1901,7 +1902,7 @@ describe("PortalOrdersPanel", () => {
     }));
 
     expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
-    const table = screen.getByRole("table", { name: "Orders" });
+    const table = screen.getByRole("table", { name: "Orders & activity" });
     expect(within(table).getAllByText("Plan payment")).toHaveLength(1);
     expect(within(table).getAllByText("Service record")).toHaveLength(1);
   });
@@ -1921,7 +1922,7 @@ describe("PortalOrdersPanel", () => {
       }]
     }));
 
-    expect(within(screen.getByRole("table", { name: "Orders" })).getByText("USD 12.34"))
+    expect(within(screen.getByRole("table", { name: "Orders & activity" })).getByText("USD 12.34"))
       .toBeInTheDocument();
     expect(screen.queryByText("CNY 12.34")).toBeNull();
   });
@@ -1949,7 +1950,7 @@ describe("PortalOrdersPanel", () => {
       ]
     }));
 
-    const table = within(screen.getByRole("table", { name: "Orders" }));
+    const table = within(screen.getByRole("table", { name: "Orders & activity" }));
     expect(table.getByText("Basic monthly")).toBeInTheDocument();
     expect(table.getByText("Standard monthly")).toBeInTheDocument();
     expect(table.queryByText("基础月付")).toBeNull();
@@ -2141,7 +2142,7 @@ describe("PortalOrdersPanel", () => {
     }));
     expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry consumption orders" }));
-    expect(await screen.findByText("No orders yet")).toBeInTheDocument();
+    expect(await screen.findByText("No records yet")).toBeInTheDocument();
     unavailableView.unmount();
 
     const errorClient = {
@@ -2241,7 +2242,7 @@ describe("PortalOrdersPanel", () => {
     expect(screen.queryByRole("region", { name: "Coins consumption order detail" })).toBeNull();
 
     selectOrderFilter("coins_consumption");
-    await screen.findByText("No matching orders");
+    await screen.findByText("No matching records");
     expect(screen.queryByRole("button", { name: /order_consumption_001/ })).toBeNull();
   });
 
@@ -2516,5 +2517,262 @@ describe("PortalOrdersPanel", () => {
     await act(async () => retryPage.resolve({ orders: [secondOrder], nextCursor: null }));
     expect(await screen.findByRole("button", { name: /order_consumption_002/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /order_consumption_001/ })).toBeInTheDocument();
+  });
+
+  test("merged table: orders and ledger rows share one time-sorted table with each kind's own fields", async () => {
+    const ledgerEntry: PortalWalletLedgerEntry = {
+      entryRef: "entry_credit_001",
+      category: "credit",
+      coinType: "paid_coins",
+      amountUnits: 40,
+      availableDeltaUnits: null,
+      pendingDeltaUnits: null,
+      heldDeltaUnits: null,
+      totalDeltaUnits: 40,
+      relatedOrderRef: null,
+      occurredAt: "2026-07-27T13:00:00.000Z"
+    };
+    const fixture = compactOrderFixture("zh");
+    render(createElement(PortalOrdersPanel, {
+      ...fixture.props,
+      ledger: {
+        state: { phase: "ready", value: [ledgerEntry] },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: false,
+        retry: vi.fn(),
+        loadMore: vi.fn()
+      }
+    }));
+    for (const ref of Object.values(fixture.refs)) {
+      await screen.findByRole("button", { name: new RegExp(ref) });
+    }
+    await screen.findByText("Coins 入账");
+    const table = screen.getByRole("table", { name: "订单流水" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(5);
+    // Newest first: recharge 15:00, service 14:00, payment 13:00, ledger
+    // 13:00, coin 12:00. The ledger row sits in time order, not grouped.
+    expect(rows[3]).toHaveTextContent("Coins 入账");
+    expect(rows[4]).toHaveTextContent("月付 50 GB");
+    const ledgerCells = within(screen.getByText("Coins 入账").closest("tr") as HTMLElement)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+    expect(ledgerCells).toEqual([
+      "Coins 入账",
+      "账变",
+      "+40",
+      "已购 Coins",
+      expect.not.stringContaining("2026-07-27T13:00:00.000Z"),
+      expect.stringContaining("查看")
+    ]);
+    // A ledger row never carries an order status.
+    expect(screen.getByText("Coins 入账").closest("tr")).not.toHaveTextContent(/已完成|处理中|已过期|已到账/);
+  });
+
+  test("merged table: the record-kind filter narrows to orders-only or activity-only", async () => {
+    const ledgerEntry: PortalWalletLedgerEntry = {
+      entryRef: "entry_credit_001",
+      category: "credit",
+      coinType: "paid_coins",
+      amountUnits: 40,
+      availableDeltaUnits: null,
+      pendingDeltaUnits: null,
+      heldDeltaUnits: null,
+      totalDeltaUnits: 40,
+      relatedOrderRef: null,
+      occurredAt: "2026-07-27T13:00:00.000Z"
+    };
+    const fixture = compactOrderFixture("zh");
+    render(createElement(PortalOrdersPanel, {
+      ...fixture.props,
+      ledger: {
+        state: { phase: "ready", value: [ledgerEntry] },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: false,
+        retry: vi.fn(),
+        loadMore: vi.fn()
+      }
+    }));
+    for (const ref of Object.values(fixture.refs)) {
+      await screen.findByRole("button", { name: new RegExp(ref) });
+    }
+    await screen.findByText("Coins 入账");
+    const table = screen.getByRole("table", { name: "订单流水" });
+    const rowCount = () => within(table).getAllByRole("row").length - 1;
+
+    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "ledger" } });
+    expect(rowCount()).toBe(1);
+    expect(screen.getByText("Coins 入账")).toBeInTheDocument();
+    expect(screen.queryByText("月付 50 GB")).not.toBeInTheDocument();
+    // Order-only selects do not scope ledger rows, so they disable.
+    expect(screen.getByLabelText("订单类型")).toBeDisabled();
+    expect(screen.getByLabelText("状态")).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "orders" } });
+    expect(rowCount()).toBe(4);
+    expect(screen.queryByText("Coins 入账")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("订单类型")).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "all" } });
+    expect(rowCount()).toBe(5);
+  });
+
+  test("merged table: without a ledger source the record-kind control stays hidden", async () => {
+    const fixture = compactOrderFixture("zh");
+    render(createElement(PortalOrdersPanel, fixture.props));
+    for (const ref of Object.values(fixture.refs)) {
+      await screen.findByRole("button", { name: new RegExp(ref) });
+    }
+    expect(screen.queryByLabelText("记录类型")).not.toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "订单流水" });
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+  });
+
+  test("merged table: expanding a ledger row shows its bucket breakdown and collapses the open order detail", async () => {
+    const heldEntry: PortalWalletLedgerEntry = {
+      entryRef: "entry_held_002",
+      category: "available_to_held",
+      coinType: "bonus_coins",
+      amountUnits: 5,
+      availableDeltaUnits: -5,
+      pendingDeltaUnits: 0,
+      heldDeltaUnits: 5,
+      totalDeltaUnits: 0,
+      relatedOrderRef: "order_wallet_002",
+      occurredAt: "2026-07-27T13:00:00.000Z"
+    };
+    const fixture = compactOrderFixture("zh");
+    render(createElement(PortalOrdersPanel, {
+      ...fixture.props,
+      ledger: {
+        state: { phase: "ready", value: [heldEntry] },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: false,
+        retry: vi.fn(),
+        loadMore: vi.fn()
+      }
+    }));
+    for (const ref of Object.values(fixture.refs)) {
+      await screen.findByRole("button", { name: new RegExp(ref) });
+    }
+    const heldRow = screen.getByText("订单预留").closest("tr") as HTMLElement;
+    expect(within(heldRow).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "订单预留",
+      "账变",
+      "-5",
+      "赠送 Coins",
+      expect.not.stringContaining("2026-07-27T13:00:00.000Z"),
+      expect.stringContaining("查看")
+    ]);
+
+    // Open an order detail first, then the ledger row: only one stays open.
+    const rechargeAction = await screen.findByRole("button", {
+      name: new RegExp(fixture.refs.recharge)
+    });
+    fireEvent.click(rechargeAction);
+    await screen.findByRole("region", { name: "Coins 充值订单详情" });
+    fireEvent.click(screen.getByRole("button", { name: /查看：entry_held_002/ }));
+    const detail = await screen.findByRole("region", { name: "账变详情：entry_held_002" });
+    expect(detail).toHaveTextContent("关联订单");
+    expect(detail).toHaveTextContent("order_wallet_002");
+    expect(detail).toHaveTextContent("总变动");
+    const totalField = within(detail).getByText("总变动").closest("div") as HTMLElement;
+    expect(within(totalField).getByText("0")).toBeInTheDocument();
+    expect(detail).toHaveTextContent("可用");
+    const availableField = within(detail).getByText("可用").closest("div") as HTMLElement;
+    expect(within(availableField).getByText("-5")).toBeInTheDocument();
+    expect(detail).toHaveTextContent("待确认");
+    expect(detail).toHaveTextContent("冻结");
+    expect(detail).toHaveTextContent("+5");
+    expect(screen.queryByRole("region", { name: "Coins 充值订单详情" })).toBeNull();
+    expect(screen.getByRole("button", { name: /收起：entry_held_002/ })).toBeInTheDocument();
+  });
+
+  test("merged table: a ledger credit never rewrites the recharge order's own status", async () => {
+    const expiredRecharge = { ...RECHARGE_ORDER, status: "expired" as const };
+    const ledgerEntry: PortalWalletLedgerEntry = {
+      entryRef: "entry_credit_001",
+      category: "credit",
+      coinType: "paid_coins",
+      amountUnits: 10,
+      availableDeltaUnits: null,
+      pendingDeltaUnits: null,
+      heldDeltaUnits: null,
+      totalDeltaUnits: 10,
+      relatedOrderRef: expiredRecharge.orderRef,
+      occurredAt: "2026-07-27T16:00:00.000Z"
+    };
+    const rechargeClient = {
+      listOrders: vi.fn().mockResolvedValue([expiredRecharge])
+    } as unknown as PortalRechargeClient;
+    render(createElement(PortalOrdersPanel, {
+      locale: "zh",
+      commerceClient: null,
+      rechargeClient,
+      ledger: {
+        state: { phase: "ready", value: [ledgerEntry] },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: false,
+        retry: vi.fn(),
+        loadMore: vi.fn()
+      },
+      sessionRef: "session_merge_status",
+      sessionGeneration: 1,
+      onSessionInvalid: vi.fn()
+    }));
+    await screen.findByRole("button", { name: new RegExp(expiredRecharge.orderRef) });
+    await screen.findByText("Coins 入账");
+    // The ledger row shows its own delta and coin type only — no status
+    // is borrowed from the related order, and the related order still
+    // reads expired, never credited, in its own detail.
+    const ledgerRow = screen.getByText("Coins 入账").closest("tr") as HTMLElement;
+    expect(ledgerRow).not.toHaveTextContent(/已过期|已到账|支付失败/);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(expiredRecharge.orderRef) }));
+    const detail = await screen.findByRole("region", { name: "Coins 充值订单详情" });
+    expect(detail).toHaveTextContent("预计到账");
+    expect(detail).not.toHaveTextContent("已到账");
+    expect(detail).toHaveTextContent("已过期");
+  });
+
+  test("merged table: ledger loading, failure and history-paused states render their own notes", async () => {
+    const retry = vi.fn();
+    const fixture = compactOrderFixture("zh");
+    const { rerender } = render(createElement(PortalOrdersPanel, {
+      ...fixture.props,
+      ledger: {
+        state: { phase: "loading" },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: false,
+        retry,
+        loadMore: vi.fn()
+      }
+    }));
+    expect(screen.getByText("正在加载钱包流水…")).toBeInTheDocument();
+    rerender(createElement(PortalOrdersPanel, {
+      ...fixture.props,
+      ledger: {
+        state: { phase: "error", retryable: true },
+        nextCursor: null,
+        loadingMore: false,
+        loadMoreError: null,
+        autoRefreshPaused: true,
+        retry,
+        loadMore: vi.fn()
+      }
+    }));
+    expect(screen.getByText("部分钱包流水暂不可用")).toBeInTheDocument();
+    expect(screen.getByText("正在查看历史记录")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试钱包流水" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
