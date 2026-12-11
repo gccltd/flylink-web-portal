@@ -741,11 +741,194 @@ describe("PortalOrdersPanel", () => {
       selector: "strong"
     })).toBeInTheDocument();
     expect(within(detail).getAllByText("Alipay")).toHaveLength(1);
-    expect(within(detail).getByText("Credit").closest("div")).toHaveTextContent("30 Coins");
+    expect(within(detail).getByText("Expected credit").closest("div")).toHaveTextContent("30 Coins");
     expect(detail).not.toHaveTextContent(/PayPal|Sandbox|chaojipay_v1|paid Coins/i);
     expect(rechargeClient.listOrders).toHaveBeenCalledWith({
       sessionRef: "session_recharge_orders"
     });
+  });
+
+  test("toggles one 查看/收起 button per order with no duplicate expand entry", async () => {
+    const expiredOrder: PortalRechargeOrder = {
+      ...RECHARGE_ORDER,
+      orderRef: "payorder_7f2f8bc3a24249789d97d5d20bf9ec68",
+      expectedPaidCoinUnits: 10,
+      amountMinor: 1000,
+      currency: "CNY",
+      adapterKey: "chaojipay_v1",
+      paymentMethod: "alipay",
+      status: "expired",
+      providerOrderRef: null,
+      walletOperationRef: null,
+      walletLotRef: null
+    };
+    const rechargeClient = {
+      listOrders: vi.fn(async () => [expiredOrder])
+    } as unknown as PortalRechargeClient;
+    render(createElement(PortalOrdersPanel, {
+      locale: "zh",
+      commerceClient: null,
+      rechargeClient,
+      sessionRef: "session_orders_rebuild",
+      sessionGeneration: 1,
+      onSessionInvalid: vi.fn()
+    }));
+
+    const action = await screen.findByRole("button", {
+      name: /查看：payorder_7f2f8bc3a24249789d97d5d20bf9ec68/
+    });
+    // One expand entry per order: no second toggle anywhere on the row.
+    expect(within(screen.getByRole("table", { name: "订单列表" }))
+      .getAllByRole("button", { name: /payorder_7f2f8bc3a24249789d97d5d20bf9ec68/ }))
+      .toHaveLength(1);
+    expect(action).toHaveAttribute("aria-expanded", "false");
+    expect(action).toHaveAttribute("data-expanded", "false");
+    expect(action.querySelector(".portal-order-view__chevron")).not.toBeNull();
+
+    fireEvent.click(action);
+    const detail = await screen.findByRole("region", { name: "Coins 充值订单详情" });
+    expect(action).toHaveAttribute("aria-expanded", "true");
+    expect(action).toHaveAttribute("data-expanded", "true");
+    expect(action).toHaveTextContent("收起");
+    expect(detail.querySelector(".portal-order-detail__title"))
+      .toHaveTextContent("订单详情");
+
+    fireEvent.click(action);
+    expect(action).toHaveAttribute("aria-expanded", "false");
+    expect(action).toHaveTextContent("查看");
+    expect(screen.queryByRole("region", { name: "Coins 充值订单详情" })).toBeNull();
+  });
+
+  test("shows an expired recharge as expired with expected credit only, and copies its long order number", async () => {
+    const originalClipboard = window.navigator.clipboard;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
+    try {
+      const expiredOrder: PortalRechargeOrder = {
+        ...RECHARGE_ORDER,
+        orderRef: "payorder_7f2f8bc3a24249789d97d5d20bf9ec68",
+        expectedPaidCoinUnits: 10,
+        amountMinor: 1000,
+        currency: "CNY",
+        adapterKey: "chaojipay_v1",
+        paymentMethod: "alipay",
+        status: "expired",
+        providerOrderRef: null,
+        walletOperationRef: null,
+        walletLotRef: null
+      };
+      const rechargeClient = {
+        listOrders: vi.fn(async () => [expiredOrder])
+      } as unknown as PortalRechargeClient;
+      render(createElement(PortalOrdersPanel, {
+        locale: "zh",
+        commerceClient: null,
+        rechargeClient,
+        sessionRef: "session_orders_rebuild_copy",
+        sessionGeneration: 1,
+        onSessionInvalid: vi.fn()
+      }));
+
+      const action = await screen.findByRole("button", {
+        name: /查看：payorder_7f2f8bc3a24249789d97d5d20bf9ec68/
+      });
+      fireEvent.click(action);
+      const detail = await screen.findByRole("region", { name: "Coins 充值订单详情" });
+      expect(within(detail).getByText("预计到账").closest("div")).toHaveTextContent("10 Coins");
+      expect(within(detail).getByText("订单状态").closest("div")).toHaveTextContent("已过期");
+      expect(within(detail).getByText("订单金额").closest("div")).toHaveTextContent("CNY 10.00");
+      // 已过期 is its own state: never rendered as a payment failure, and
+      // the expected credit is never presented as actually credited.
+      expect(detail).not.toHaveTextContent(/已到账|支付失败|未到账|实际到账/);
+
+      fireEvent.click(within(detail).getByRole("button", { name: "复制订单编号" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(
+        "payorder_7f2f8bc3a24249789d97d5d20bf9ec68"
+      ));
+      expect(await screen.findByText("已复制")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window.navigator, "clipboard", {
+        configurable: true,
+        value: originalClipboard
+      });
+    }
+  });
+
+  test("keeps a single expanded detail when switching between recharge orders", async () => {
+    const first: PortalRechargeOrder = {
+      ...RECHARGE_ORDER,
+      orderRef: "payment_recharge_first",
+      status: "expired",
+      providerOrderRef: null,
+      walletOperationRef: null,
+      walletLotRef: null
+    };
+    const second: PortalRechargeOrder = {
+      ...RECHARGE_ORDER,
+      orderRef: "payment_recharge_second",
+      status: "credited"
+    };
+    const rechargeClient = {
+      listOrders: vi.fn(async () => [first, second])
+    } as unknown as PortalRechargeClient;
+    render(createElement(PortalOrdersPanel, {
+      locale: "en",
+      commerceClient: null,
+      rechargeClient,
+      sessionRef: "session_orders_rebuild_switch",
+      sessionGeneration: 1,
+      onSessionInvalid: vi.fn()
+    }));
+
+    const firstAction = await screen.findByRole("button", {
+      name: /View.*payment_recharge_first/i
+    });
+    fireEvent.click(firstAction);
+    expect(await screen.findByRole("region", { name: "Coins recharge order detail" }))
+      .toHaveTextContent("payment_recharge_first");
+
+    const secondAction = screen.getByRole("button", {
+      name: /View.*payment_recharge_second/i
+    });
+    fireEvent.click(secondAction);
+    expect(await screen.findByRole("region", { name: "Coins recharge order detail" }))
+      .toHaveTextContent("payment_recharge_second");
+    expect(screen.getByRole("region", { name: "Coins recharge order detail" }))
+      .not.toHaveTextContent("payment_recharge_first");
+    expect(document.querySelectorAll(".portal-order-detail-row")).toHaveLength(1);
+    expect(firstAction).toHaveAttribute("aria-expanded", "false");
+    expect(secondAction).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("keeps payment and fulfillment as separate dimensions in a consumption detail", async () => {
+    const client = {
+      listOrders: vi.fn().mockResolvedValue({ orders: [ORDER], nextCursor: null }),
+      getOrder: vi.fn().mockResolvedValue(ORDER)
+    } as unknown as PortalCoinCommerceClient;
+    render(createElement(PortalOrdersPanel, {
+      locale: "en",
+      commerceClient: client,
+      sessionRef: "session_orders_rebuild_dimensions",
+      sessionGeneration: 1,
+      onSessionInvalid: vi.fn()
+    }));
+
+    const action = await screen.findByRole("button", { name: /order_consumption_001/ });
+    fireEvent.click(action);
+    const detail = await screen.findByRole("region", {
+      name: "Coins consumption order detail"
+    });
+    expect(within(detail).getByText("Payment status").closest("div"))
+      .toHaveTextContent("Payment complete");
+    expect(within(detail).getByText("Fulfillment").closest("div"))
+      .toHaveTextContent("Delivered");
+    expect(within(detail).getByText("Coins allocation").closest("div"))
+      .toHaveTextContent("Purchased Coins 20");
+    expect(within(detail).getByRole("heading", { name: "Order detail" }))
+      .toBeInTheDocument();
   });
 
   test("continues only the exact server-ready recharge order without creating a new one", async () => {
@@ -2155,7 +2338,7 @@ describe("PortalOrdersPanel", () => {
       orderRef: "order_consumption_002"
     }));
     expect(await screen.findByText(/order_consumption_002/, {
-      selector: ".portal-order-detail-meta dd"
+      selector: ".portal-order-detail__ref-text"
     }))
       .toBeInTheDocument();
   });
