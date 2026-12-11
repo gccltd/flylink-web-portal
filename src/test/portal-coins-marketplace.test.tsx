@@ -301,11 +301,11 @@ async function advanceSwitchClock(milliseconds: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
 }
 
-async function confirmSwitch(offer = switchPlus) {
+async function confirmSwitch(offer = switchPlus, amount = 5) {
   const card = (await screen.findByRole("heading", { name: offer.title.en })).closest("article")!;
   fireEvent.click(within(card).getByRole("button"));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm purchase" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: `Confirm payment of ${amount} Coins` }));
   await within(dialog).findByRole("button", { name: "Refresh Order" });
   return dialog;
 }
@@ -468,7 +468,7 @@ describe("Portal server-backed Marketplace", () => {
       commerceClient: commerce, locale: "en", sessionRef: session.sessionRef!, theme: "light"
     }));
     await screen.findByRole("button", { name: /Downgrade at period end.*Basic monthly/ });
-    const firstDialog = await confirmSwitch(switchBasic);
+    const firstDialog = await confirmSwitch(switchBasic, 20);
     await act(async () => fireEvent.click(within(firstDialog).getByRole("button", { name: "Refresh Order" })));
     await waitFor(() => expect(readPlanSwitchState).toHaveBeenCalledTimes(2));
     fireEvent.click(within(firstDialog).getByRole("button", { name: "Close" }));
@@ -478,8 +478,8 @@ describe("Portal server-backed Marketplace", () => {
     const plusCard = screen.getByRole("heading", { name: switchPlus.title.en }).closest("article")!;
     fireEvent.click(within(plusCard).getByRole("button"));
     const secondDialog = await screen.findByRole("dialog");
-    expect(within(secondDialog).getByText("Amount due now").parentElement).toHaveTextContent("10 Coins");
-    fireEvent.click(within(secondDialog).getByRole("button", { name: "Confirm purchase" }));
+    expect(within(secondDialog).getByText("Amount due").parentElement).toHaveTextContent("10 Coins");
+    fireEvent.click(within(secondDialog).getByRole("button", { name: "Confirm payment of 10 Coins" }));
     await within(secondDialog).findByRole("button", { name: "Refresh Order" });
     await act(async () => fireEvent.click(within(secondDialog).getByRole("button", { name: "Refresh Order" })));
     await waitFor(() => expect(readPlanSwitchState).toHaveBeenCalledTimes(3));
@@ -661,7 +661,7 @@ describe("Portal server-backed Marketplace", () => {
       commerceClient: commerce, locale: "en", sessionRef: session.sessionRef!, theme: "light"
     }));
     await screen.findByText(/Pending downgrade:/);
-    const dialog = await confirmSwitch();
+    const dialog = await confirmSwitch(switchPlus, 10);
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Refresh Order" })));
     await waitFor(() => expect(readPlanSwitchState).toHaveBeenCalledTimes(2));
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
@@ -881,7 +881,7 @@ describe("Portal server-backed Marketplace", () => {
         .closest("article") as HTMLElement;
       fireEvent.click(within(card).getByRole("button"));
       const dialog = await screen.findByRole("dialog");
-      fireEvent.click(within(dialog).getByRole("button", { name: "Confirm purchase" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Confirm payment of 42 Coins" }));
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent("Preview again.");
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -926,7 +926,7 @@ describe("Portal server-backed Marketplace", () => {
         if (phase === "confirm") {
           const dialog = await screen.findByRole("dialog");
           fireEvent.click(within(dialog).getByRole("button", {
-            name: locale === "zh" ? "确认购买" : "Confirm purchase"
+            name: locale === "zh" ? "确认支付 42 Coins" : "Confirm payment of 42 Coins"
           }));
         }
         const alert = await screen.findByRole("alert");
@@ -940,7 +940,7 @@ describe("Portal server-backed Marketplace", () => {
         } else {
           const dialog = screen.getByRole("dialog");
           const confirm = within(dialog).getByRole("button", {
-            name: locale === "zh" ? "确认购买" : "Confirm purchase"
+            name: locale === "zh" ? "确认支付 42 Coins" : "Confirm payment of 42 Coins"
           });
           expect(confirm).toBeDisabled();
           fireEvent.click(confirm);
@@ -1345,7 +1345,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     const confirm = within(dialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     });
     fireEvent.click(confirm);
 
@@ -1381,7 +1381,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(1));
 
@@ -1433,7 +1433,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(quoteDialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
 
     expect(await within(quoteDialog).findByText("Coins 已预留"))
@@ -1480,7 +1480,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(orderDialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
     expect(await within(orderDialog).findByText("Coins 已预留"))
       .toBeInTheDocument();
@@ -1556,7 +1556,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
     expect(await within(dialog).findByText("Coins 已预留"))
       .toBeInTheDocument();
@@ -1599,7 +1599,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
 
     expect(await within(dialog).findByText("Coins 已预留"))
@@ -1634,7 +1634,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     expect(within(coinsDialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 15 Coins"
     })).toBeDisabled();
     expect(within(coinsDialog).queryByRole("button", {
       name: "打开充值"
@@ -1829,7 +1829,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认 Coins 购买"
     });
     fireEvent.click(within(orderDialog).getByRole("button", {
-      name: "确认购买"
+      name: "确认支付 42 Coins"
     }));
     expect(await within(orderDialog).findByText("Coins 已预留"))
       .toBeInTheDocument();
@@ -1972,7 +1972,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "Confirm Coins purchase"
     });
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "Confirm purchase"
+      name: "Confirm payment of 42 Coins"
     }));
     await waitFor(() => {
       expect(oldCommerce.createOrder).toHaveBeenCalledTimes(1);
@@ -2160,7 +2160,7 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Buy with Coins: Server data pack" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirm Coins purchase" });
     expect(commerce.getDataPackDelivery).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm purchase" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm payment of 42 Coins" }));
     await within(dialog).findByRole("button", { name: "Copy subscription" });
     expect(within(dialog).queryByRole("button", { name: "Refresh Order" })).toBeNull();
     expect(within(dialog).queryByRole("region", { name: "Coins Order status" })).toBeNull();
@@ -2187,7 +2187,7 @@ describe("Portal server-backed Marketplace", () => {
         sessionRef: "portal_session_marketplace", theme: "dark" }));
       fireEvent.click(await screen.findByRole("button", { name: "Buy with Coins: Server data pack" }));
       const dialog = await screen.findByRole("dialog", { name: "Confirm Coins purchase" });
-      fireEvent.click(within(dialog).getByRole("button", { name: "Confirm purchase" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Confirm payment of 42 Coins" }));
       await waitFor(() => expect(commerce.createOrder).toHaveBeenCalledTimes(1));
       expect(commerce.getDataPackDelivery).not.toHaveBeenCalled();
     }

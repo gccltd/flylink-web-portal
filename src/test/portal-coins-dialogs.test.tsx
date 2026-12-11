@@ -271,8 +271,8 @@ describe("Portal Coins dialogs", () => {
       name: "Confirm Coins purchase"
     });
     expect(within(dialog).getByText("Basic plan")).toBeInTheDocument();
-    expect(within(dialog).getByText("Amount due now").parentElement)
-      .toHaveTextContent("Amount due now15 Coins");
+    expect(within(dialog).getByText("Amount due").parentElement)
+      .toHaveTextContent("Amount due15 Coins");
     expect(within(dialog).getByText("Current balance").parentElement)
       .toHaveTextContent("Current balance10 Coins");
     expect(within(dialog).getByText("Allocation").parentElement)
@@ -283,7 +283,7 @@ describe("Portal Coins dialogs", () => {
       .toHaveTextContent("AvailabilityInsufficient balance");
     expect(within(dialog).getByText("Top-up needed").parentElement)
       .toHaveTextContent("Top-up needed5 Coins");
-    expect(within(dialog).getByText("Time left")).toBeInTheDocument();
+    expect(within(dialog).getByText("Quote valid")).toBeInTheDocument();
     const expiry = dialog.querySelector("time");
     expect(expiry).toHaveAttribute("dateTime", "2026-07-27T20:00:00.000Z");
     expect(expiry).not.toHaveTextContent("2026-07-27T20:00:00.000Z");
@@ -296,7 +296,7 @@ describe("Portal Coins dialogs", () => {
     );
 
     const confirm = within(dialog).getByRole("button", {
-      name: "Confirm purchase"
+      name: "Confirm payment of 15 Coins"
     });
     expect(confirm).toBeDisabled();
     fireEvent.click(confirm);
@@ -331,7 +331,7 @@ describe("Portal Coins dialogs", () => {
       name: "Top up and pay →"
     })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", {
-      name: "Confirm purchase"
+      name: "Confirm payment of 15 Coins"
     })).toBeDisabled();
   });
 
@@ -393,7 +393,7 @@ describe("Portal Coins dialogs", () => {
     })).toBeInTheDocument();
     const listPrice = locale === "zh" ? "套餐标价" : "List price";
     const credit = locale === "zh" ? "已付切换费用抵扣" : "Paid switch credit";
-    const due = locale === "zh" ? "本次实际支付" : "Amount due now";
+    const due = locale === "zh" ? "本次支付" : "Amount due";
     expect(within(dialog).getByText(listPrice).parentElement)
       .toHaveTextContent(`${listPrice}15 Coins`);
     expect(within(dialog).getByText(credit).parentElement)
@@ -753,18 +753,18 @@ describe("Portal Coins dialogs", () => {
         onRequestClose: vi.fn()
       }));
       const dialog = screen.getByRole("dialog");
-      expect(within(dialog).getByText("Time left").parentElement)
-        .toHaveTextContent("Time left10:00");
+      expect(within(dialog).getByText("Quote valid").parentElement)
+        .toHaveTextContent("Quote valid10:00");
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      expect(within(dialog).getByText("Time left").parentElement)
-        .toHaveTextContent("Time left09:59");
+      expect(within(dialog).getByText("Quote valid").parentElement)
+        .toHaveTextContent("Quote valid09:59");
       act(() => {
         vi.advanceTimersByTime(599 * 1000);
       });
-      expect(within(dialog).getByText("Time left").parentElement)
-        .toHaveTextContent("Time leftQuote expired");
+      expect(within(dialog).getByText("Quote valid").parentElement)
+        .toHaveTextContent("Quote validQuote expired");
     } finally {
       vi.useRealTimers();
     }
@@ -800,13 +800,13 @@ describe("Portal Coins dialogs", () => {
         onRequestClose: vi.fn()
       }));
       const dialog = screen.getByRole("dialog");
-      expect(within(dialog).getByText("Time left").parentElement)
-        .toHaveTextContent("Time leftQuote expired");
+      expect(within(dialog).getByText("Quote valid").parentElement)
+        .toHaveTextContent("Quote validQuote expired");
       // Display-only: validity stays with the server. The button is not
       // disabled by the countdown; a stale quote fails server-side with
       // quote_expired and the existing retry path re-quotes.
       expect(within(dialog).getByRole("button", {
-        name: "Confirm purchase"
+        name: "Confirm payment of 15 Coins"
       })).toBeEnabled();
     } finally {
       vi.useRealTimers();
@@ -848,8 +848,8 @@ describe("Portal Coins dialogs", () => {
       .toHaveTextContent("套餐标价200 Coins");
     expect(within(dialog).getByText("已付切换费用抵扣").parentElement)
       .toHaveTextContent("已付切换费用抵扣− 20 Coins");
-    expect(within(dialog).getByText("本次实际支付").parentElement)
-      .toHaveTextContent("本次实际支付180 Coins");
+    expect(within(dialog).getByText("本次支付").parentElement)
+      .toHaveTextContent("本次支付180 Coins");
     expect(within(dialog).getByText("当前余额").parentElement)
       .toHaveTextContent("当前余额70 Coins");
     expect(within(dialog).queryByText("还需充值")).not.toBeInTheDocument();
@@ -894,7 +894,7 @@ describe("OBS-2 business notes disclosure", () => {
         cancelsPendingDowngrade: false
       }
     };
-    const { container } = render(createElement(CoinsPurchaseDialog, {
+    render(createElement(CoinsPurchaseDialog, {
       locale: "zh",
       quote,
       order: null,
@@ -906,7 +906,7 @@ describe("OBS-2 business notes disclosure", () => {
       onRefresh: vi.fn(),
       onRequestClose: vi.fn()
     }));
-    const details = container.querySelector("details.portal-coins-purchase-dialog__business-notes");
+    const details = document.querySelector("details.portal-coins-purchase-dialog__business-notes");
     expect(details).not.toBeNull();
     expect((details as HTMLDetailsElement).open).toBe(false);
     const summary = within(details as HTMLElement).getByText("业务说明");
@@ -915,10 +915,105 @@ describe("OBS-2 business notes disclosure", () => {
     expect(details as HTMLElement).toHaveTextContent("购买后按订单状态交付");
     // Amount rows and the countdown stay outside the disclosure.
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("本次实际支付").parentElement)
-      .toHaveTextContent("本次实际支付10 Coins");
-    expect(within(dialog).getByText("剩余时间").parentElement).toBeInTheDocument();
+    expect(within(dialog).getByText("本次支付").parentElement)
+      .toHaveTextContent("本次支付10 Coins");
+    expect(within(dialog).getByText("报价有效").parentElement).toBeInTheDocument();
     fireEvent.click(summary);
     expect((details as HTMLDetailsElement).open).toBe(true);
+  });
+});
+
+describe("Coins purchase confirmation rebuild", () => {
+  const rebuildQuote: PortalCoinQuote = {
+    ...insufficientQuote,
+    purchaseAvailability: "available",
+    shortfallUnits: 0,
+    amountUnits: 20,
+    allocation: [{ coinType: "paid_coins", amountUnits: 20 }],
+    balances: {
+      before: { bonusCoins: 0, paidCoins: 320, rewardCoins: 0, heldCoins: 0 },
+      after: { bonusCoins: 0, paidCoins: 300, rewardCoins: 0, heldCoins: 20 }
+    },
+    planSwitch: {
+      kind: "downgrade_scheduled",
+      creditUnits: 0,
+      chargeUnits: 20,
+      effectiveAt: null,
+      cancelsPendingDowngrade: false
+    }
+  };
+
+  function renderRebuild(quote: PortalCoinQuote = rebuildQuote) {
+    render(createElement(CoinsPurchaseDialog, {
+      locale: "zh",
+      quote,
+      order: null,
+      submitting: false,
+      cancelling: false,
+      errorCode: null,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onRefresh: vi.fn(),
+      onRequestClose: vi.fn()
+    }));
+    return screen.getByRole("dialog");
+  }
+
+  test("mounts the backdrop as a direct child of document.body", () => {
+    const dialog = renderRebuild();
+    const layer = Array.from(document.body.children).find((element) =>
+      element.classList.contains("portal-coins-dialog-theme"));
+    expect(layer).not.toBeUndefined();
+    expect(layer?.getAttribute("data-portal-theme")).toBe("light");
+    expect(within(layer as HTMLElement).getByRole("dialog")).toBe(dialog);
+  });
+
+  test("closes through a light x button with no text close action", () => {
+    const dialog = renderRebuild();
+    const close = within(dialog).getByRole("button", { name: "关闭" });
+    expect(close).toHaveClass("portal-coins-dialog__close");
+    expect(close).toHaveTextContent("×");
+    expect(dialog).not.toHaveTextContent("关闭");
+  });
+
+  test("shows the product card, centered amount, wallet rows, and countdown pill from the quote", () => {
+    const dialog = renderRebuild();
+    expect(within(dialog).getByText("基础套餐")).toBeInTheDocument();
+    expect(within(dialog).getByText("每月 100 GB · 30 天")).toBeInTheDocument();
+    expect(within(dialog).getByText("本次支付").parentElement)
+      .toHaveTextContent("本次支付20 Coins");
+    expect(within(dialog).getByText("当前余额").parentElement)
+      .toHaveTextContent("当前余额320 Coins");
+    expect(within(dialog).getByText("本次扣除").parentElement)
+      .toHaveTextContent("本次扣除20 Coins");
+    expect(within(dialog).getByText("支付后余额").parentElement)
+      .toHaveTextContent("支付后余额300 Coins");
+    const countdown = within(dialog).getByText("报价有效").parentElement;
+    expect(countdown?.querySelector(".portal-coins-purchase-dialog__countdown-pill"))
+      .not.toBeNull();
+    expect(within(dialog).getByText("生效说明").parentElement)
+      .toHaveTextContent("购买后将在当前套餐结束后生效");
+    expect(within(dialog).getByRole("button", { name: "确认支付 20 Coins" }))
+      .toBeEnabled();
+    expect(within(dialog).getByText("确认商品和金额后再提交")).toBeInTheDocument();
+  });
+
+  test("folds the payment details behind a closed-by-default disclosure", () => {
+    renderRebuild();
+    const details = document.querySelector(
+      "details.portal-coins-purchase-dialog__payment-details"
+    );
+    expect(details).not.toBeNull();
+    expect((details as HTMLDetailsElement).open).toBe(false);
+    expect(details as HTMLElement).toHaveTextContent("接受的 Coins");
+    expect(details as HTMLElement).toHaveTextContent("分配");
+    expect(details as HTMLElement).toHaveTextContent("320 → 300");
+    expect(within(details as HTMLElement).getByRole("list", { name: "四类余额明细" }))
+      .toBeInTheDocument();
+  });
+
+  test("omits the effective note when the quote has no plan switch", () => {
+    const dialog = renderRebuild({ ...rebuildQuote, planSwitch: undefined });
+    expect(within(dialog).queryByText("生效说明")).not.toBeInTheDocument();
   });
 });

@@ -107,16 +107,15 @@ export function PortalOwnedDataPacks({
       onClick={() => void read(current.cursor)}>
       {current.error ? (zh ? "重试读取列表" : "Retry reading orders") : (zh ? "加载更多订单" : "Load more orders")}
     </button> : null}
-    {selectedOrderRef ? <div className="portal-coins-dialog-theme" data-portal-theme={theme}>
-      <CoinsDialogFrame panelClassName="portal-owned-data-packs__dialog"
-        title={zh ? "订阅交付" : "Subscription delivery"} closeLabel={zh ? "关闭" : "Close"}
-        escapeCloseEnabled onRequestClose={() => setSelection(null)}
-        onRestoreFocus={() => focusRef.current?.focus()}>
-        <PortalDataPackSubscription key={selectedOrderRef} commerceClient={commerceClient}
-          sessionRef={sessionRef} sessionGeneration={sessionGeneration} orderRef={selectedOrderRef}
-          locale={locale} theme={theme} autoLoad
-          onSessionInvalid={() => { setSelection(null); onSessionInvalidRef.current?.(); }} />
-      </CoinsDialogFrame>
-    </div> : null}
+    {selectedOrderRef ? <CoinsDialogFrame panelClassName="portal-owned-data-packs__dialog"
+      title={zh ? "订阅交付" : "Subscription delivery"} closeLabel={zh ? "关闭" : "Close"}
+      escapeCloseEnabled onRequestClose={() => setSelection(null)}
+      theme={theme}
+      onRestoreFocus={() => focusRef.current?.focus()}>
+      <PortalDataPackSubscription key={selectedOrderRef} commerceClient={commerceClient}
+        sessionRef={sessionRef} sessionGeneration={sessionGeneration} orderRef={selectedOrderRef}
+        locale={locale} theme={theme} autoLoad
+        onSessionInvalid={() => { setSelection(null); onSessionInvalidRef.current?.(); }} />
+    </CoinsDialogFrame> : null}
   </section>;
 }
