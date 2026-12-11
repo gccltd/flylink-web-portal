@@ -220,7 +220,10 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(offer).toContain('portal-marketplace-card__dashboard-layout');
     expect(offer).toContain('portal-marketplace-card__identity');
     expect(offer).toContain('portal-marketplace-card__copy');
-    expect(offer).toContain('!dashboardAccent ? <p title={offer.summary[locale]}>{offer.summary[locale]}</p>');
+    // The description still renders as a paragraph (dashboard copy), and
+    // the Marketplace card now carries it in the light-blue info box.
+    expect(offer).toContain('<p title={offer.summary[locale]}>{offer.summary[locale]}</p>');
+    expect(offer).toContain('portal-marketplace-card__info');
     expect(webLayout).toContain('grid-template-areas: "identity price" "identity action" "context context"');
     expect(webLayout).toContain('grid-template-areas: "identity" "price" "action" "context"');
     expect(webLayout).toContain('grid-template-columns: 32px minmax(0, 1fr)');
@@ -337,7 +340,10 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(offer).toContain("const unavailableReasonText = buyMore");
     expect(offer).toContain('className="portal-marketplace-card__reason"');
     expect(offer).toContain("dashboardAccent && unavailableReasonText");
-    expect(offer).toContain("!dashboardAccent && unavailableReasonText");
+    // The Marketplace card no longer renders the reason below the button:
+    // it lives in the info box above the CTA, still outside CTA sizing.
+    expect(offer).toContain("portal-marketplace-card__info");
+    expect(offer).toContain("unavailableReasonText");
   });
 
 

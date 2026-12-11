@@ -215,6 +215,30 @@ describe("Portal commerce desktop style contract", () => {
     expect(desktopDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme="light"] .portal-commerce-layout--marketplace', "--portal-commerce-muted")).toBe("#334155");
   });
 
+  test("rebuilds the mall banner, info boxes and owned-packs empty state to the concept geometry", () => {
+    // Pending-downgrade banner: 100px tall at desktop widths (the
+    // 100-112px band), with a 48px icon tile.
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch", "min-height")).toBe("100px");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch__icon", "width")).toBe("48px");
+    // Info box: two lines at 14px/1.65 plus 12px padding is 70px, so
+    // every card's box is the same height.
+    expect(baseDeclaration(
+      commerceStyles,
+      ".portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article > p.portal-marketplace-card__info",
+      "min-height"
+    )).toBe("70px");
+    // Current plan: cyan highlight, not the old purple.
+    expect(baseDeclaration(
+      commerceStyles,
+      ".portal-v2-shell.portal-v2-shell--web[data-portal-theme=\"light\"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article",
+      "border-color"
+    )).toBe("#0ea5b7");
+    // Owned packs empty state: 22 + 25 (heading) + 12 (gap) + 48 (row)
+    // + 22 = 129px, inside the 120-145px band.
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-owned-data-packs__empty", "min-height")).toBe("48px");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-card__amount", "font-size")).toBe("48px");
+  });
+
   test("reduces card whitespace without shrinking the price or purchase target", () => {
     const card = ".portal-v2-shell .portal-marketplace-card";
     const price = ".portal-v2-shell .portal-marketplace-card__price";
