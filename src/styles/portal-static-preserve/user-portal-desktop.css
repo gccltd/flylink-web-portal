@@ -949,17 +949,10 @@
 }
 
 .portal-start-guide {
-  --portal-start-panel-height: clamp(450px, 60vh, 540px);
   --portal-start-choice-card-height: 144px;
   display: grid;
   gap: 16px;
   min-height: 0;
-}
-
-@media (min-width: 721px) {
-  .portal-start-guide[data-access="needs-plan"] {
-    --portal-start-panel-height: 360px;
-  }
 }
 
 .portal-start-hero {
@@ -1054,9 +1047,9 @@
   border: 1px solid #30363d;
   border-radius: 14px;
   background: #0d1117;
-  height: var(--portal-start-panel-height);
-  min-height: var(--portal-start-panel-height);
-  overflow: hidden;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
   padding: 24px;
 }
 
@@ -1124,7 +1117,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-content: center;
-  min-height: var(--portal-start-panel-height);
+  min-height: 0;
   width: 100%;
 }
 
@@ -1545,9 +1538,9 @@
 }
 
 .portal-start-flow-panel.portal-start-tutorial {
-  height: var(--portal-start-panel-height);
-  min-height: var(--portal-start-panel-height);
-  overflow: hidden;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
 }
 
 .portal-start-tutorial-head {
@@ -1639,10 +1632,13 @@
 
 .portal-start-step-option {
   box-sizing: border-box;
-  height: 388px;
+  grid-template-rows: none;
+  align-items: start;
+  align-content: start;
+  height: auto;
   max-width: min(620px, 100%);
-  min-height: 388px;
-  overflow: hidden;
+  min-height: 0;
+  overflow: visible;
   padding: 34px 40px 32px;
   width: 100%;
 }
@@ -1689,12 +1685,9 @@
 .portal-start-step-option-connect .portal-start-visual-guide-card,
 .portal-start-step-option-verify .portal-start-visual-guide-card {
   gap: 8px;
-  max-height: 178px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 4px;
-  scrollbar-gutter: stable;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
 }
 
 .portal-start-step-option-import .portal-start-import-reference {
@@ -1710,11 +1703,6 @@
   padding: 8px;
 }
 
-.portal-start-step-option-import .portal-start-guide-screenshot-frame img,
-.portal-start-step-option-connect .portal-start-guide-screenshot-frame img {
-  max-height: 130px;
-}
-
 .portal-start-step-option-import .portal-start-guide-screenshot-frame figcaption,
 .portal-start-step-option-connect .portal-start-guide-screenshot-frame figcaption {
   gap: 2px;
@@ -1728,8 +1716,8 @@
 }
 
 .portal-start-step-option-import .portal-start-import-window {
-  max-height: 150px;
-  overflow: auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .portal-start-step-option-import .portal-start-import-callouts {
@@ -2748,6 +2736,52 @@
   font-size: 11px;
   line-height: 1.25;
   margin: 0;
+}
+
+.portal-start-download-hint {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 520px;
+  text-align: center;
+}
+
+.portal-start-reset-row {
+  display: flex;
+  justify-content: center;
+}
+
+.portal-start-reset-row .portal-link-button.danger {
+  color: #b42318;
+  font-size: 12px;
+}
+
+.portal-start-client-stage .portal-start-back-button {
+  justify-self: start;
+}
+
+.portal-start-client-stage .portal-start-client-option > img {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  justify-self: center;
+  object-fit: contain;
+}
+
+.portal-start-import-titlebar img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.portal-start-client-mock-top img {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  object-fit: contain;
 }
 
 .portal-start-platform-note {
@@ -6162,7 +6196,6 @@
   }
 
   .portal-start-guide {
-    --portal-start-panel-height: min(560px, calc(100dvh - 210px));
     --portal-start-choice-card-height: 92px;
   }
 
@@ -6182,7 +6215,7 @@
   .portal-start-device-stage {
     align-content: stretch;
     grid-template-rows: auto minmax(0, 1fr);
-    min-height: var(--portal-start-panel-height);
+    min-height: 0;
     padding: 24px 0;
   }
 
@@ -6203,10 +6236,8 @@
     gap: 14px;
     max-width: 430px;
     min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding-right: 4px;
-    scrollbar-gutter: stable;
+    overflow: visible;
+    padding-right: 0;
   }
 
   .portal-start-platform-option,
@@ -6218,7 +6249,8 @@
   }
 
   .portal-start-platform-icon,
-  .portal-start-client-stage .portal-start-client-option > svg:first-child {
+  .portal-start-client-stage .portal-start-client-option > svg:first-child,
+  .portal-start-client-stage .portal-start-client-option > img {
     width: 34px;
     height: 34px;
   }
@@ -6274,6 +6306,12 @@
 
   .portal-start-step-focus strong {
     font-size: 24px;
+  }
+
+  .portal-start-step-option {
+    grid-template-rows: none;
+    min-height: 0;
+    padding: 24px 20px;
   }
 
   .portal-start-tutorial-head {

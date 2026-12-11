@@ -5,9 +5,10 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  type ReactNode
 } from "react";
-import { Search } from "lucide-react";
+import { Check, ChevronDown, Copy, Info, ReceiptText, Search } from "lucide-react";
 
 import {
   PortalCoinCommerceClientError,
@@ -377,6 +378,30 @@ export function portalOrdersIdentityMatches(
 
 const EMPTY_COIN_ORDERS: PortalCoinOrder[] = [];
 
+/*
+ * Detail open animation (Orders rebuild 2026-12-11): the detail row mounts
+ * on expand, so the card animates its own height with the 0fr -> 1fr grid
+ * trick instead of jumping in. The flip runs in requestAnimationFrame so the
+ * browser paints the collapsed frame first; without it the transition never
+ * runs. Collapse unmounts immediately (the single-detail contract asserts
+ * the region is gone right after the toggle click).
+ */
+function PortalOrderDetailExpand({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <div
+      className="portal-order-detail-expand"
+      data-expanded={open ? "true" : "false"}
+    >
+      <div className="portal-order-detail-expand__inner">{children}</div>
+    </div>
+  );
+}
+
 export function PortalOrdersPanel({
   locale,
   theme = "light",
@@ -421,6 +446,45 @@ export function PortalOrdersPanel({
     useState<string | null>(null);
   const [selectedServiceDetailRef, setSelectedServiceDetailRef] =
     useState<string | null>(null);
+  const [copiedOrderRef, setCopiedOrderRef] = useState<{
+    ref: string;
+    ok: boolean;
+  } | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+  const copyOrderRef = useCallback(async (orderRef: string) => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(orderRef);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = orderRef;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(area);
+      } catch {
+        ok = false;
+      }
+    }
+    if (copyFeedbackTimerRef.current !== null) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+    setCopiedOrderRef({ ref: orderRef, ok });
+    copyFeedbackTimerRef.current = window.setTimeout(
+      () => setCopiedOrderRef(null),
+      2000
+    );
+  }, []);
   const initialIdentity = { commerceClient, sessionRef, sessionGeneration };
   const [listIdentity, setListIdentity] = useState<PortalOrdersIdentity>(initialIdentity);
   const [detailIdentity, setDetailIdentity] = useState<PortalOrdersIdentity>(initialIdentity);
@@ -774,7 +838,66 @@ export function PortalOrdersPanel({
         ? `service_access:${selectedServiceDetailRef}`
         : null;
 
-  const detailContent = (item: PortalOrderCenterItem) => {
+  useEffect(() => {
+    setCopiedOrderRef(null);
+  }, [selectedDetailKey]);
+
+  const detailField = (
+    key: string,
+    label: string,
+    value: ReactNode,
+    valueClassName?: string
+  ) => (
+    <div className="portal-order-detail__field" key={key}>
+      <dt>{label}</dt>
+      <dd className={valueClassName}>{value}</dd>
+    </div>
+  );
+
+  const detailRefField = (item: PortalOrderCenterItem) => {
+    const ref = accessibleOrderRef(item);
+    const copied = copiedOrderRef?.ref === ref ? copiedOrderRef : null;
+    return detailField(
+      "ref",
+      copy(locale, "订单编号", "Order number"),
+      <>
+        <span className="portal-order-detail__ref-text">{ref}</span>
+        <button
+          className="portal-order-detail__copy"
+          type="button"
+          onClick={() => void copyOrderRef(ref)}
+          aria-label={copy(locale, "复制订单编号", "Copy order number")}
+        >
+          {copied?.ok ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        </button>
+        {copied ? (
+          <span className="portal-order-detail__copied" role="status">
+            {copied.ok
+              ? copy(locale, "已复制", "Copied")
+              : copy(locale, "复制失败", "Copy failed")}
+          </span>
+        ) : null}
+      </>,
+      "portal-order-detail__ref-value"
+    );
+  };
+
+  const detailGrid = (left: ReactNode[], right: ReactNode[]) => (
+    <dl className="portal-order-detail-grid">
+      <div className="portal-order-detail__column">{left}</div>
+      <div className="portal-order-detail__column">{right}</div>
+    </dl>
+  );
+
+  /*
+   * Compact detail card (Orders rebuild 2026-12-11): two columns — left
+   * carries the order ref / amount / expected credit, right the type /
+   * payment / status. Status accuracy is a red line: the dimensions stay
+   * separate per kind, and the recharge "expected credit" is only ever
+   * labelled 预计到账, never presented as actually credited; an expired
+   * order reads as expired, never as a payment failure.
+   */
+  const detailBody = (item: PortalOrderCenterItem) => {
     if (item.kind === "coins_consumption") {
       if (visibleDetailState.phase === "loading") {
         return <p role="status">{copy(locale, "正在加载订单详情…", "Loading order detail…")}</p>;
@@ -797,12 +920,18 @@ export function PortalOrdersPanel({
       const order = visibleDetailState.value;
       return (
         <>
-          <div className="portal-order-detail-grid">
-            <div><span>{copy(locale, "金额", "Amount")}</span><strong>{order.amountUnits} Coins</strong></div>
-            <div><span>{copy(locale, "支付", "Payment")}</span><strong>{coinPaymentLabel(order.paymentStatus, locale)}</strong></div>
-            <div><span>{copy(locale, "履约", "Fulfillment")}</span><strong>{fulfillmentLabel(order.fulfillment.status, locale)}</strong></div>
-            <div><span>{copy(locale, "Coins 分配", "Coins allocation")}</span><strong>{allocationLabel(order.allocation, locale)}</strong></div>
-          </div>
+          {detailGrid(
+            [
+              detailRefField(item),
+              detailField("amount", copy(locale, "订单金额", "Order amount"), <strong>{order.amountUnits} Coins</strong>),
+              detailField("allocation", copy(locale, "Coins 分配", "Coins allocation"), <strong>{allocationLabel(order.allocation, locale)}</strong>)
+            ],
+            [
+              detailField("type", copy(locale, "订单类型", "Order type"), <strong>{itemTypeLabel(item, locale)}</strong>),
+              detailField("payment", copy(locale, "支付状态", "Payment status"), <strong>{coinPaymentLabel(order.paymentStatus, locale)}</strong>),
+              detailField("fulfillment", copy(locale, "履约状态", "Fulfillment"), <strong>{fulfillmentLabel(order.fulfillment.status, locale)}</strong>)
+            ]
+          )}
           {order.offer.category === "data_pack"
             && order.paymentStatus === "captured"
             && order.fulfillment.status === "delivered"
@@ -824,36 +953,51 @@ export function PortalOrdersPanel({
     }
     if (item.kind === "coin_recharge") {
       const order = item.source;
-      return (
-        <div className="portal-order-detail-grid">
-          <div><span>{copy(locale, "到账", "Credit")}</span><strong>{order.expectedPaidCoinUnits} Coins</strong></div>
-          <div><span>{copy(locale, "支付金额", "Payment amount")}</span><strong>{amountLabel(item)}</strong></div>
-          <div><span>{copy(locale, "支付方式", "Payment method")}</span><strong>{portalRechargePaymentMethodLabel(order.paymentMethod, locale)}</strong></div>
-          <div><span>{copy(locale, "状态", "Status")}</span><strong>{itemStatusLabel(item, locale)}</strong></div>
-        </div>
+      return detailGrid(
+        [
+          detailRefField(item),
+          detailField("amount", copy(locale, "订单金额", "Order amount"), <strong>{amountLabel(item)}</strong>),
+          // 预计到账 is the server-issued expectation, not a claim the
+          // wallet was credited: the order status beside it says whether
+          // it actually arrived (credited) or not (e.g. expired).
+          detailField("expected", copy(locale, "预计到账", "Expected credit"), <strong>{order.expectedPaidCoinUnits} Coins</strong>)
+        ],
+        [
+          detailField("type", copy(locale, "订单类型", "Order type"), <strong>{itemTypeLabel(item, locale)}</strong>),
+          detailField("payment", copy(locale, "支付方式", "Payment method"), <strong>{portalRechargePaymentMethodLabel(order.paymentMethod, locale)}</strong>),
+          detailField("status", copy(locale, "订单状态", "Order status"), <strong>{itemStatusLabel(item, locale)}</strong>)
+        ]
       );
     }
     if (item.kind === "legacy_payment") {
       const order = item.source;
-      return (
-        <div className="portal-order-detail-grid">
-          <div><span>{copy(locale, "金额", "Amount")}</span><strong>{paymentAmount(order)}</strong></div>
-          <div><span>{copy(locale, "支付状态", "Payment status")}</span><strong>{paymentStatusLabel(order.status, locale)}</strong></div>
-          <div><span>{copy(locale, "创建时间", "Created")}</span><strong>{formatDateTime(order.createdAt, locale)}</strong></div>
-          <div><span>{copy(locale, "付款时间", "Paid")}</span><strong>{order.paidAt ? formatDateTime(order.paidAt, locale) : "—"}</strong></div>
-        </div>
+      return detailGrid(
+        [
+          detailRefField(item),
+          detailField("amount", copy(locale, "订单金额", "Order amount"), <strong>{paymentAmount(order)}</strong>),
+          detailField("paid", copy(locale, "付款时间", "Paid"), <strong>{order.paidAt ? formatDateTime(order.paidAt, locale) : "—"}</strong>)
+        ],
+        [
+          detailField("type", copy(locale, "订单类型", "Order type"), <strong>{itemTypeLabel(item, locale)}</strong>),
+          detailField("payment", copy(locale, "支付状态", "Payment status"), <strong>{paymentStatusLabel(order.status, locale)}</strong>),
+          detailField("created", copy(locale, "创建时间", "Created"), <strong>{formatDateTime(order.createdAt, locale)}</strong>)
+        ]
       );
     }
     const order = item.source;
     const usage = order.request.usage;
-    return (
-      <div className="portal-order-detail-grid">
-        <div><span>{copy(locale, "套餐", "Plan")}</span><strong>{serviceProductLabel(order, locale)}</strong></div>
-        <div><span>{copy(locale, "客户端", "Client")}</span><strong>{clientLabel(order.clientTarget)}</strong></div>
-        <div><span>{copy(locale, "额度 / 用量", "Quota / usage")}</span><strong>{usage ? `${formatBytes(usage.usedBytes)} / ${formatBytes(usage.totalBytes)}` : "—"}</strong></div>
-        <div><span>{copy(locale, "状态", "Lifecycle")}</span><strong>{serviceStatusLabel(order.status, locale)}</strong></div>
-        <div><span>{copy(locale, "到期时间", "Expires")}</span><strong>{formatDateTime(order.expiresAt, locale)}</strong></div>
-      </div>
+    return detailGrid(
+      [
+        detailRefField(item),
+        detailField("plan", copy(locale, "套餐", "Plan"), <strong>{serviceProductLabel(order, locale)}</strong>),
+        detailField("usage", copy(locale, "额度 / 用量", "Quota / usage"), <strong>{usage ? `${formatBytes(usage.usedBytes)} / ${formatBytes(usage.totalBytes)}` : "—"}</strong>),
+        detailField("expires", copy(locale, "到期时间", "Expires"), <strong>{formatDateTime(order.expiresAt, locale)}</strong>)
+      ],
+      [
+        detailField("type", copy(locale, "订单类型", "Order type"), <strong>{itemTypeLabel(item, locale)}</strong>),
+        detailField("client", copy(locale, "客户端", "Client"), <strong>{clientLabel(order.clientTarget)}</strong>),
+        detailField("status", copy(locale, "订单状态", "Order status"), <strong>{serviceStatusLabel(order.status, locale)}</strong>)
+      ]
     );
   };
 
@@ -864,11 +1008,14 @@ export function PortalOrdersPanel({
         role="note"
         aria-label={copy(locale, "订单与钱包职责说明", "Order and Wallet responsibilities")}
       >
-        {copy(
-          locale,
-          "查看购买、充值与服务记录；余额变化请前往 Coins 钱包。",
-          "View purchases, recharges and services; find balance changes in your Coins Wallet."
-        )}
+        <Info aria-hidden="true" />
+        <span>
+          {copy(
+            locale,
+            "查看购买、充值与服务记录；余额变化请前往 Coins 钱包。",
+            "View purchases, recharges and services; find balance changes in your Coins Wallet."
+          )}
+        </span>
       </p>
 
       <div className="portal-order-toolbar">
@@ -1054,7 +1201,13 @@ export function PortalOrdersPanel({
                 </td>
               </tr>
             ) : visibleItems.map((item) => {
-              const actionLabel = copy(locale, "查看", "View");
+              const expanded = selectedDetailKey === item.key;
+              // Single toggle per order: 查看 when collapsed, 收起 when
+              // expanded. The chevron is part of this one button — no
+              // second expand entry anywhere on the row.
+              const actionLabel = expanded
+                ? copy(locale, "收起", "Collapse")
+                : copy(locale, "查看", "View");
               const action = item.kind === "coins_consumption"
                 ? () => toggleCoinDetail(item.source.orderRef)
                 : item.kind === "coin_recharge"
@@ -1086,7 +1239,6 @@ export function PortalOrdersPanel({
                     );
                     if (opening) onOpenServiceOrder(item.source);
                   };
-              const expanded = selectedDetailKey === item.key;
               const detailId = orderDetailId(item);
               const accessibleActionLabel = [
                 actionLabel,
@@ -1131,12 +1283,14 @@ export function PortalOrdersPanel({
                         <button
                           className="portal-order-view"
                           type="button"
+                          data-expanded={expanded ? "true" : "false"}
                           onClick={action}
                           aria-controls={expanded ? detailId : undefined}
                           aria-expanded={expanded}
                           aria-label={accessibleActionLabel}
                         >
-                          {actionLabel}
+                          <span>{actionLabel}</span>
+                          <ChevronDown aria-hidden="true" className="portal-order-view__chevron" />
                         </button>
                         {rechargeOrderForContinuation && onContinueRechargeOrder ? (
                           <button
@@ -1156,27 +1310,22 @@ export function PortalOrdersPanel({
                   {expanded ? (
                     <tr className="portal-order-detail-row">
                       <td colSpan={6}>
-                        <div
-                          aria-label={orderDetailLabel(item, locale)}
-                          className="portal-order-detail"
-                          id={detailId}
-                          role="region"
-                        >
-                          <p className="portal-order-detail__title">
-                            {productLabel(item, locale)}
-                          </p>
-                          <dl className="portal-order-detail-meta">
-                            <div>
-                              <dt>{copy(locale, "订单号", "Order ID")}</dt>
-                              <dd>{accessibleOrderRef(item)}</dd>
+                        <PortalOrderDetailExpand>
+                          <div
+                            aria-label={orderDetailLabel(item, locale)}
+                            className="portal-order-detail"
+                            id={detailId}
+                            role="region"
+                          >
+                            <div className="portal-order-detail__header">
+                              <ReceiptText aria-hidden="true" />
+                              <h3 className="portal-order-detail__title">
+                                {copy(locale, "订单详情", "Order detail")}
+                              </h3>
                             </div>
-                            <div>
-                              <dt>{copy(locale, "订单类型", "Order type")}</dt>
-                              <dd>{itemTypeLabel(item, locale)}</dd>
-                            </div>
-                          </dl>
-                          {detailContent(item)}
-                        </div>
+                            {detailBody(item)}
+                          </div>
+                        </PortalOrderDetailExpand>
                       </td>
                     </tr>
                   ) : null}
