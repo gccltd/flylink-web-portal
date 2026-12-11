@@ -604,7 +604,7 @@ describe("Portal commerce desktop style contract", () => {
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .modal-backdrop .portal-recharge-checkout .portal-recharge-offer-label", "color"))
       .toBe("var(--portal-wallet-muted)");
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout", "width"))
-      .toBe("min(520px, calc(100vw - 40px))");
+      .toBe("min(480px, calc(100vw - 32px))");
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card", "grid-template-columns"))
       .toBe("32px minmax(0, 1fr)");
     expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "background"))

@@ -777,37 +777,119 @@ th {
   height: 16px;
 }
 
+/* The portal container carries the portal shell's classes so shell-scoped
+   modal rules keep matching, but it must not add a box of its own: the
+   shell's own `min-height: 100vh` and gradient background would otherwise
+   extend the page behind the modal. */
+.portal-modal-root {
+  display: contents;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 10;
-  background: rgba(15, 23, 42, 0.44);
-  display: grid;
-  place-items: center;
-  padding: 20px;
+  /* Above every page layer (sidebar/topbar up to z-index 80, in-page
+     overlays up to 1410): the modal is the single topmost layer. */
+  z-index: 2000;
+  background: rgba(15, 23, 42, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 16px;
+  animation: modal-backdrop-fade-in 200ms ease-out;
 }
 
 .modal-panel {
   width: min(560px, 100%);
-  max-height: calc(100vh - 40px);
+  max-height: calc(100vh - 32px);
+  max-height: 90dvh;
+  /* `margin: auto` inside the flex backdrop centers short panels and
+     keeps the top of tall panels reachable by scrolling instead of
+     clipping it above the viewport. */
+  margin: auto;
   overflow: auto;
+  overscroll-behavior: contain;
   border-radius: var(--admin-radius-panel);
   background: var(--admin-surface);
   border: 1px solid var(--admin-border);
   box-shadow: var(--admin-shadow-popover);
   padding: 20px;
+  animation: modal-panel-rise-in 200ms ease-out;
+}
+
+@keyframes modal-backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-panel-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal-panel {
+    animation: none;
+  }
 }
 
 .modal-header,
 .modal-actions {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
 .modal-header h3 {
   margin: 0 0 4px;
+}
+
+.modal-close-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.modal-close-button:hover:not(:disabled) {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.modal-close-button:focus-visible {
+  outline: 2px solid var(--admin-accent, #0969da);
+  outline-offset: 2px;
+}
+
+.modal-close-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.modal-close-button svg {
+  width: 20px;
+  height: 20px;
 }
 
 .modal-copy {

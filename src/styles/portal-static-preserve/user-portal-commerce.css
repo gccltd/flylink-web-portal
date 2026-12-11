@@ -1484,7 +1484,7 @@
 }
 
 .portal-v2-shell .portal-recharge-dialog {
-  width: min(680px, calc(100vw - 40px));
+  width: min(480px, calc(100vw - 32px));
 }
 
 .portal-v2-shell .portal-recharge-dialog > .portal-recharge-offers,
@@ -1676,20 +1676,23 @@
 }
 
 .portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout {
-  width: min(520px, calc(100vw - 40px));
+  width: min(480px, calc(100vw - 32px));
+  max-height: 90dvh;
   border: 1px solid var(--portal-wallet-border);
-  border-radius: 18px;
+  border-radius: 28px;
   background: var(--portal-wallet-surface);
 }
 
 .portal-v2-shell .portal-recharge-dialog--checkout > .portal-recharge-checkout {
-  gap: 20px;
-  padding: 24px;
+  gap: 16px;
+  padding: 20px 4px 4px;
 }
 
 .portal-v2-shell .portal-recharge-checkout__summary {
   display: grid;
-  gap: 12px;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
 }
 
 .portal-v2-shell .modal-backdrop .portal-recharge-checkout .portal-recharge-offer-label {
@@ -1698,12 +1701,36 @@
 
 .portal-v2-shell .modal-backdrop .portal-recharge-checkout__amount {
   color: var(--portal-wallet-text);
-  font-size: clamp(30px, 3vw, 42px);
+  font-family: var(--portal-font-mono);
+  font-size: clamp(40px, 8vw, 48px);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-recharge-checkout__capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.portal-v2-shell .portal-recharge-checkout__capsule svg {
+  width: 16px;
+  height: 16px;
+}
+
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-checkout__capsule {
+  background: #ede9fe;
+  color: #6d28d9;
 }
 
 .portal-v2-shell .portal-recharge-checkout__product {
@@ -1791,6 +1818,277 @@
   min-height: 48px;
   width: 100%;
   font-size: 16px;
+}
+
+.portal-v2-shell .portal-recharge-checkout__pay svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Waiting-for-payment card: pale blue, countdown pill on the right.
+   The countdown text comes from the server expiry, never a local guess. */
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  border-radius: 16px;
+  background: rgba(59, 130, 246, 0.16);
+  text-align: left;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__icon {
+  grid-column: 1;
+  grid-row: 1;
+  width: 40px;
+  height: 40px;
+  border-color: transparent;
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__body {
+  grid-column: 2;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting h4 {
+  font-size: 16px;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting p {
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-expiry {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-checkout .portal-recharge-status-card--waiting {
+  border-color: #bfd9fe;
+  background: #e8f1fe;
+}
+
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__icon {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.portal-v2-shell .portal-recharge-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--portal-wallet-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-recharge-expiry strong {
+  color: #fbbf24;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-expiry {
+  background: #ffffff;
+}
+
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-expiry strong {
+  color: #ea8600;
+}
+
+/* Alipay scan card: plain white, high contrast, padded quiet zone. */
+.portal-v2-shell .portal-recharge-checkout__qr-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 20px 16px 16px;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #111827;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr-title img {
+  width: 24px;
+  height: 24px;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr {
+  margin: 0;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr img {
+  display: block;
+  width: 224px;
+  height: 224px;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr-hint {
+  margin: 0;
+  color: #57606a;
+  font-size: 13px;
+  text-align: center;
+}
+
+.portal-v2-shell .portal-recharge-checkout__qr-fallback {
+  margin: 0;
+  color: #9a6700;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Order details: one collapsed row, full facts only when opened. */
+.portal-v2-shell .portal-recharge-checkout__order-details {
+  display: grid;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--portal-wallet-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--portal-wallet-text);
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details > button svg {
+  width: 18px;
+  height: 18px;
+  color: var(--portal-wallet-muted);
+  transition: transform 180ms ease;
+}
+
+.portal-v2-shell .portal-recharge-checkout__chevron--open {
+  transform: rotate(180deg);
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 0;
+  margin: 8px 0 0;
+  padding: 4px 2px 0;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details dt {
+  flex: none;
+  color: var(--portal-wallet-muted);
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  margin-top: 0;
+  color: var(--portal-wallet-text);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-recharge-checkout__order-details dd > span {
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details button.portal-recharge-checkout__copy-button {
+  flex: none;
+  min-height: 28px;
+  border: 1px solid var(--portal-wallet-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--portal-wallet-accent);
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-recharge-checkout__assurance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.portal-v2-shell .portal-recharge-checkout__assurance svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 520px) {
+  .portal-v2-shell .portal-recharge-dialog--checkout {
+    border-radius: 24px;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__qr img {
+    width: 192px;
+    height: 192px;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-expiry {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+@media (max-height: 640px) {
+  .portal-v2-shell .portal-recharge-dialog--checkout > .portal-recharge-checkout {
+    gap: 12px;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__qr-card {
+    padding: 12px;
+  }
 }
 
 .portal-v2-shell .portal-recharge-order,
