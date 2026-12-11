@@ -358,3 +358,18 @@
   .portal-v2-shell.portal-v2-shell--web .portal-v2-main > * { animation: none; }
   .portal-v2-shell.portal-v2-shell--web .portal-marketplace-card article { transition: none; }
 }
+
+/* Wallet balance page: 4 cards stronger blur + lower opacity (2026-12-11).
+   The 4 cards are balance / recharge / recent activity / guide (2x2 grid).
+   Shared glass panel was blur(10px) on rgba .78/.62/.66; these four go to
+   blur(16px) on rgba .55/.38/.44 so the sunset scene shows through. */
+@media (min-width: 721px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-balance-card,
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-recharge,
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-recent-activity,
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-guide {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(240, 244, 255, 0.38) 55%, rgba(232, 226, 255, 0.44));
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+  }
+}
