@@ -156,3 +156,6 @@ jobs:
             .lhci-keep/
             baselines/
           retention-days: 30
+          # .lhci-keep is a dot-directory: upload-artifact v4 skips hidden
+          # files by default, so without this the artifact would contain
+          # only baselines/ (verified on the first CI run of this PR).
