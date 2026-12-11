@@ -25,7 +25,8 @@ import {
 import { createLocalUserPortalClient } from "../features/user-portal/user-portal-preview-client";
 import type { PortalSession, UserPortalClient } from "../features/user-portal/user-portal-client";
 import { UserPortalPage } from "../features/user-portal/user-portal-page";
-import { DashboardMarketplaceCard, MarketplacePanel } from "../features/user-portal/portal-commerce-panels";
+import { DashboardMarketplaceCard } from "../features/user-portal/portal-commerce-panels";
+import { MarketplacePanel } from "../features/user-portal/portal-marketplace-panel";
 import { formatPortalDateTime } from "../features/user-portal/portal-commerce-presentation";
 import type { PortalPlanSwitchState } from "../features/user-portal/commerce/api-contract";
 import type {
