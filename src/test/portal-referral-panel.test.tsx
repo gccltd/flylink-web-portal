@@ -35,9 +35,9 @@ test("loads actual referral metrics and creates one reusable link only after a c
   expect(api.createLink).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
   expect(await screen.findByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
-  fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
+  fireEvent.click(screen.getByRole("button", { name: "复制邀请链接" }));
   expect(await screen.findByText("链接已复制")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：\nhttps://flinkvpn.com${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "显示二维码" }));
   expect(await screen.findByRole("img", { name: "推荐链接二维码" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -75,7 +75,7 @@ test.each(["zh", "en"] as const)("distribution-only %s renders genuine registrat
   const zh = locale === "zh";
   render(<ReferralRewardsPanel locale={locale} referralClient={api} sessionRef="session_test" onOpenWallet={vi.fn()} />);
   expect(await screen.findByText("8")).toBeInTheDocument();
-  expect(screen.getByText(zh ? "分享专属链接，邀请好友注册。" : "Share your personal link and invite friends to register.")).toBeInTheDocument();
+  expect(screen.getByText(zh ? "邀请好友注册，共享稳定高速的网络加速体验。" : "Invite friends to register and share fast, stable network acceleration.")).toBeInTheDocument();
   expect(screen.getByText(zh ? "奖励活动暂未开放。" : "The reward program is not open yet.")).toBeInTheDocument();
   expect(screen.getByText(zh ? "好友需在访问链接后 14 天内注册。" : "Friends must register within 14 days of visiting the link.")).toBeInTheDocument();
   expect(document.querySelectorAll("dd")).toHaveLength(1);
@@ -86,9 +86,9 @@ test.each(["zh", "en"] as const)("distribution-only %s renders genuine registrat
   const generate = screen.getByRole("button", { name: zh ? "生成推荐链接" : "Create referral link" });
   expect(generate).toBeEnabled(); fireEvent.click(generate);
   expect(await screen.findByRole("textbox", { name: zh ? "我的推荐链接" : "My referral link" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
-  fireEvent.click(screen.getByRole("button", { name: zh ? "复制链接" : "Copy link" }));
+  fireEvent.click(screen.getByRole("button", { name: zh ? "复制邀请链接" : "Copy invitation link" }));
   expect(await screen.findByText(zh ? "链接已复制" : "Link copied")).toBeInTheDocument();
-  expect(copyText).toHaveBeenCalledWith(`${zh ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：" : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:"}\nhttps://flinkvpn.com${linkPath}`);
+  expect(copyText).toHaveBeenCalledWith(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "显示二维码" : "Show QR code" }));
   expect(await screen.findByRole("img", { name: zh ? "推荐链接二维码" : "Referral link QR code" })).toBeInTheDocument();
   expect(api.createLink).toHaveBeenCalledTimes(1);
@@ -125,7 +125,7 @@ test("copy failure gives a manual copy alternative without creating another link
   const api = client();
   api.getProfile.mockResolvedValue({ ...profile, linkPath });
   render(<ReferralRewardsPanel locale="en" referralClient={api} sessionRef="session_test" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Copy invitation link" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Copy failed. Select the link and copy it manually.");
   expect(api.createLink).not.toHaveBeenCalled();
 });
@@ -171,20 +171,108 @@ test("a late create response cannot reveal a previous account link after switchi
   expect(screen.queryByText("推荐链接已生成，可复制分享。")).not.toBeInTheDocument();
 });
 
-test("system share button appears only when navigator.share exists and AbortError stays silent", async () => {
+test("system share lives inside the share modal and AbortError stays silent", async () => {
   const api = client();
   api.getProfile.mockResolvedValue({ ...profile, linkPath });
   const view = render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
-  await screen.findByRole("button", { name: "复制链接" });
-  expect(screen.queryByRole("button", { name: "分享" })).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "复制邀请链接" });
+  fireEvent.click(screen.getByRole("button", { name: "分享" }));
+  expect(await screen.findByRole("dialog", { name: "分享邀请链接" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "系统分享" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   const share = vi.fn(async () => { throw new DOMException("dismissed", "AbortError"); });
   Object.defineProperty(navigator, "share", { value: share, configurable: true });
   view.rerender(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
-  fireEvent.click(await screen.findByRole("button", { name: "分享" }));
+  fireEvent.click(screen.getByRole("button", { name: "分享" }));
+  fireEvent.click(await screen.findByRole("button", { name: "系统分享" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({
     title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
     text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
     url: `https://flinkvpn.com${linkPath}`,
   }));
   expect(screen.queryByText("分享失败，可复制链接分享。")).not.toBeInTheDocument();
+});
+
+test("renders the rewards-center hero, four stat cards, estimator and six rules from the live policy", async () => {
+  const api = client();
+  api.getProfile.mockResolvedValue({ ...profile, linkPath });
+  render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" onOpenWallet={vi.fn()} />);
+  expect(await screen.findByRole("heading", { name: "邀请好友，共享奖励" })).toBeInTheDocument();
+  expect(screen.getByText("邀请奖励中心")).toBeInTheDocument();
+  expect(screen.getByText("10%")).toBeInTheDocument();
+  expect(screen.getByText("有效注册")).toBeInTheDocument();
+  expect(screen.getByText("8")).toBeInTheDocument();
+  expect(screen.getByText("首次充值人数")).toBeInTheDocument();
+  expect(screen.getByText("2")).toBeInTheDocument();
+  expect(screen.getByText("待确认奖励")).toBeInTheDocument();
+  expect(screen.getByText("7 Coins")).toBeInTheDocument();
+  expect(screen.getByText("可用奖励")).toBeInTheDocument();
+  expect(screen.getByText("3 Coins")).toBeInTheDocument();
+  expect(screen.getByText("好友首充合计：100 Coins")).toBeInTheDocument();
+  expect(screen.getByText("已撤销奖励：1 Coins")).toBeInTheDocument();
+  expect(screen.getByText("分享链接")).toBeInTheDocument();
+  expect(screen.getByText("好友注册")).toBeInTheDocument();
+  expect(screen.getByText("首次充值")).toBeInTheDocument();
+  expect(screen.getByText("获得 Coins 奖励")).toBeInTheDocument();
+  expect(screen.getByText("奖励观察期为 7 天，通过核验后转为可用 Coins，不会立即到账。")).toBeInTheDocument();
+  expect(screen.getByText("好友通过链接注册并完成首次充值，你可获得其充值 Coins 的 10% 作为奖励。")).toBeInTheDocument();
+  expect(screen.getByText("好友需在访问链接后 30 天内注册。")).toBeInTheDocument();
+  expect(screen.getByText("奖励观察期为 7 天，通过核验后转为可用 Coins。")).toBeInTheDocument();
+  expect(screen.getByText("奖励仅限首次充值，不重复计算。")).toBeInTheDocument();
+  expect(screen.getByText("退款可能撤销相应奖励。")).toBeInTheDocument();
+  expect(screen.getByText("待确认奖励暂不可消费。")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看钱包明细" })).toBeInTheDocument();
+  const amount = screen.getByLabelText("好友首充金额（Coins）");
+  expect(amount).toHaveValue(100);
+  expect(screen.getByText("10 Coins")).toBeInTheDocument();
+  fireEvent.change(amount, { target: { value: "250" } });
+  expect(screen.getByText("25 Coins")).toBeInTheDocument();
+  fireEvent.change(amount, { target: { value: "-5" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("请输入 0 至 1,000,000 之间的金额。");
+  expect(screen.getByText("—")).toBeInTheDocument();
+  fireEvent.change(amount, { target: { value: "" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText("—")).toBeInTheDocument();
+  expect(screen.getByText("仅为预估，奖励以好友实际首次充值结算为准。")).toBeInTheDocument();
+});
+
+test("QR modal shows a real QR image, saves it, copies the full link and locks scroll", async () => {
+  const api = client();
+  api.getProfile.mockResolvedValue({ ...profile, linkPath });
+  render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
+  fireEvent.click(await screen.findByRole("button", { name: "显示二维码" }));
+  expect(await screen.findByRole("dialog", { name: "推荐链接二维码" })).toBeInTheDocument();
+  const img = await screen.findByRole("img", { name: "推荐链接二维码" });
+  expect(img).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
+  const save = screen.getByRole("link", { name: "保存二维码" });
+  expect(save).toHaveAttribute("href", "data:image/png;base64,cXJjb2Rl");
+  expect(save).toHaveAttribute("download", "flinkvpn-referral-qr.png");
+  expect(document.body.style.overflow).toBe("hidden");
+  fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
+  expect(await screen.findByText("链接已复制")).toBeInTheDocument();
+  expect(copyText).toHaveBeenCalledWith(`https://flinkvpn.com${linkPath}`);
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(document.body.style.overflow).toBe("");
+});
+
+test("share modal switches to the QR code without a second popup", async () => {
+  const api = client();
+  api.getProfile.mockResolvedValue({ ...profile, linkPath });
+  const share = vi.fn(async () => {});
+  Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
+  fireEvent.click(await screen.findByRole("button", { name: "分享" }));
+  expect(await screen.findByRole("dialog", { name: "分享邀请链接" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "系统分享" }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith({
+    title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
+    text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
+    url: `https://flinkvpn.com${linkPath}`,
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "查看二维码" }));
+  expect(await screen.findByRole("dialog", { name: "推荐链接二维码" })).toBeInTheDocument();
+  expect(await screen.findByRole("img", { name: "推荐链接二维码" })).toBeInTheDocument();
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
 });
