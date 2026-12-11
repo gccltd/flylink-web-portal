@@ -195,7 +195,7 @@ test.describe('orders rebuild: desktop interactions', () => {
   test('list loads, expand/collapse/copy work, no console errors', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'desktop sizes only');
     const errors = await openOrders(page);
-    const table = page.getByRole('table', { name: '订单列表' });
+    const table = page.getByRole('table', { name: '订单流水' });
     await expect(table.getByText('50 Coins')).toBeVisible();
     await expect(table.getByText('CNY 10.00')).toBeVisible();
     await expect(table.getByText('已过期')).toBeVisible();

@@ -11,10 +11,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { PortalOrdersPanel } from "../../src/features/user-portal/orders/portal-orders-panel";
+import { PortalOrdersPanel, type PortalOrdersLedgerSource } from "../../src/features/user-portal/orders/portal-orders-panel";
 import { PortalCoinCommerceClientError } from "../../src/features/user-portal/commerce";
 import type { PortalCoinCommerceClient, PortalCoinOrder } from "../../src/features/user-portal/commerce";
 import type { PortalRechargeClient } from "../../src/features/user-portal/recharge";
+import type { PortalWalletLedgerEntry } from "../../src/features/user-portal/wallet/api-contract";
 
 const ORDER: PortalCoinOrder = {
   orderRef: "order_consumption_001",
@@ -75,6 +76,7 @@ function rechargeClient(listOrdersImpl: (...args: never[]) => unknown) {
 function renderPanel(props: {
   commerceClient: PortalCoinCommerceClient;
   rechargeClient?: PortalRechargeClient | null;
+  ledger?: PortalOrdersLedgerSource;
   onSessionInvalid?: () => void;
 }) {
   return render(
@@ -82,11 +84,38 @@ function renderPanel(props: {
       locale="zh"
       commerceClient={props.commerceClient}
       rechargeClient={props.rechargeClient ?? null}
+      ledger={props.ledger}
       sessionRef="session_alpha"
       sessionGeneration={1}
       onSessionInvalid={props.onSessionInvalid ?? vi.fn()}
     />
   );
+}
+
+const LEDGER_ENTRY: PortalWalletLedgerEntry = {
+  entryRef: "entry_credit_001",
+  category: "credit",
+  coinType: "paid_coins",
+  amountUnits: 40,
+  availableDeltaUnits: null,
+  pendingDeltaUnits: null,
+  heldDeltaUnits: null,
+  totalDeltaUnits: 40,
+  relatedOrderRef: null,
+  occurredAt: "2026-07-27T12:00:00.000Z"
+};
+
+function ledgerSource(overrides: Partial<PortalOrdersLedgerSource> = {}): PortalOrdersLedgerSource {
+  return {
+    state: { phase: "ready", value: [LEDGER_ENTRY] },
+    nextCursor: null,
+    loadingMore: false,
+    loadMoreError: null,
+    autoRefreshPaused: false,
+    retry: vi.fn(),
+    loadMore: vi.fn(),
+    ...overrides
+  };
 }
 
 afterEach(cleanup);
@@ -98,7 +127,7 @@ describe("orders panel load states", () => {
     // The loading copy renders twice by design: the inline note above the
     // table AND the loading row inside the table.
     expect(screen.getAllByText("正在加载商城订单…")).toHaveLength(2);
-    expect(screen.getByRole("region", { name: "可滚动订单表格" }))
+    expect(screen.getByRole("region", { name: "可滚动订单流水表格" }))
       .toHaveAttribute("data-loading", "true");
     gate.resolve({ orders: [ORDER], nextCursor: null });
     await screen.findByRole("button", { name: /order_consumption_001/ });
@@ -116,8 +145,8 @@ describe("orders panel load states", () => {
     renderPanel({
       commerceClient: commerceClient(async () => ({ orders: [], nextCursor: null }))
     });
-    await screen.findByText("暂无订单");
-    expect(screen.getByText("商城购买和服务记录会在这里统一显示。")).toBeInTheDocument();
+    await screen.findByText("暂无记录");
+    expect(screen.getByText("商城购买、服务记录与钱包流水会在这里统一显示。")).toBeInTheDocument();
   });
 
   test("error: commerce_unavailable shows the partial-failure note + retry; retry recovers", async () => {
@@ -224,5 +253,66 @@ describe("orders panel load states", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试充值订单" }));
     await waitFor(() => expect(screen.queryByText("部分 Coins 充值订单暂不可用")).toBeNull());
     expect(rechargeList).toHaveBeenCalledTimes(2);
+  });
+
+  test("ledger source: in the merged table the load-more button calls the ledger loadMore", async () => {
+    const loadMore = vi.fn();
+    renderPanel({
+      commerceClient: commerceClient(async () => ({ orders: [ORDER], nextCursor: null })),
+      ledger: ledgerSource({
+        nextCursor: { afterOccurredAt: LEDGER_ENTRY.occurredAt, afterEntryRef: LEDGER_ENTRY.entryRef },
+        loadMore
+      })
+    });
+    await screen.findByRole("button", { name: /order_consumption_001/ });
+    expect(screen.getByText("Coins 入账")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "加载更多流水" }));
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  test("ledger source: while loading more, the button is busy and disabled", async () => {
+    renderPanel({
+      commerceClient: commerceClient(async () => ({ orders: [ORDER], nextCursor: null })),
+      ledger: ledgerSource({
+        nextCursor: { afterOccurredAt: LEDGER_ENTRY.occurredAt, afterEntryRef: LEDGER_ENTRY.entryRef },
+        loadingMore: true
+      })
+    });
+    await screen.findByRole("button", { name: /order_consumption_001/ });
+    const button = screen.getByRole("button", { name: "正在加载更多流水…" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+  });
+
+  test("ledger source: a failed ledger page keeps the loaded rows and offers a retry", async () => {
+    const loadMore = vi.fn();
+    renderPanel({
+      commerceClient: commerceClient(async () => ({ orders: [ORDER], nextCursor: null })),
+      ledger: ledgerSource({
+        loadMoreError: { phase: "error", retryable: true },
+        loadMore
+      })
+    });
+    await screen.findByRole("button", { name: /order_consumption_001/ });
+    expect(screen.getByText("Coins 入账")).toBeInTheDocument();
+    expect(screen.getByText("更多钱包流水加载失败，当前已加载流水仍会保留。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重试加载更多流水" }));
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  test("ledger source: a failed ledger shows its own note + retry without inventing rows", async () => {
+    const retry = vi.fn();
+    renderPanel({
+      commerceClient: commerceClient(async () => ({ orders: [ORDER], nextCursor: null })),
+      ledger: ledgerSource({
+        state: { phase: "error", retryable: true },
+        retry
+      })
+    });
+    await screen.findByRole("button", { name: /order_consumption_001/ });
+    await screen.findByText("部分钱包流水暂不可用");
+    expect(screen.queryByText("Coins 入账")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试钱包流水" }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

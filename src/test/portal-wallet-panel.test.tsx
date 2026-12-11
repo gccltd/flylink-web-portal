@@ -162,43 +162,20 @@ function walletModel(
   };
 }
 
-function renderPanel(model: PortalWalletReadModel, locale: "zh" | "en" = "en") {
-  return render(createElement(PortalWalletPanel, { locale, model }));
-}
-
-function WalletHarness({
-  client,
-  modelRef
-}: {
-  client: PortalWalletClient;
-  modelRef: { current: PortalWalletReadModel | null };
-}) {
-  const model = usePortalWalletReadModel({
-    client,
-    sessionRef: "session_wallet_001",
-    sessionGeneration: 1,
-    loadLedger: true,
-    onSessionInvalid: () => undefined
-  });
-  modelRef.current = model;
-  return createElement(PortalWalletPanel, { locale: "en", model });
-}
-
-function renderWalletHarness(client: PortalWalletClient) {
-  const modelRef: { current: PortalWalletReadModel | null } = {
-    current: null
-  };
-  return {
-    ...render(createElement(WalletHarness, { client, modelRef })),
-    modelRef
-  };
+function renderPanel(
+  model: PortalWalletReadModel,
+  locale: "zh" | "en" = "en",
+  onOpenOrderActivity?: () => void
+) {
+  return render(createElement(PortalWalletPanel, { locale, model, onOpenOrderActivity }));
 }
 
 describe("PortalWalletPanel", () => {
   test("maps each Wallet activity header to its ordered entry cell", () => {
+    const onOpenOrderActivity = vi.fn();
     renderPanel(walletModel({
       ledger: { phase: "ready", value: [HELD_ENTRY] }
-    }));
+    }), "en", onOpenOrderActivity);
 
     expect(screen.getByRole("region", { name: "Coins Wallet" })).toBeInTheDocument();
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
@@ -209,27 +186,15 @@ describe("PortalWalletPanel", () => {
     expect(screen.getByText("9", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getByText("4", { selector: "dd" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
-
-    expect(screen.getByRole("heading", { name: "All Wallet activity" })).toBeInTheDocument();
-
-    const table = screen.getByRole("table", { name: "Coins Wallet activity" });
-    const scrollRegion = screen.getByRole("region", {
-      name: "Coins Wallet activity table"
-    });
-    expect(scrollRegion).toHaveAttribute("tabindex", "0");
-    expect(within(scrollRegion).getByRole("table", {
-      name: "Coins Wallet activity"
-    })).toBe(table);
+    // The recent table keeps the four overview columns. The full bucket
+    // breakdown (related order, overall / available / pending / held) now
+    // lives in the merged order-activity page behind "查看全部".
+    const table = screen.getByRole("table", { name: "Recent Coins Wallet activity" });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Category",
       "Coin type",
       "Occurred at",
-      "Related order",
-      "Overall delta",
-      "Available",
-      "Pending",
-      "Held"
+      "Change"
     ]);
     const heldRow = screen.getByText("Reserved for order").closest("tr");
     expect(heldRow).not.toBeNull();
@@ -240,11 +205,7 @@ describe("PortalWalletPanel", () => {
       "Reserved for order",
       "Bonus Coins",
       expect.not.stringContaining("2026-07-27T11:00:00.000Z"),
-      "order_wallet_002",
-      "0",
-      "-5",
-      "0",
-      "+5"
+      "-5"
     ]);
     expect(heldRow).not.toHaveTextContent(/available_to_held|bonus_coins/);
     const occurredAt = (heldRow as HTMLElement).querySelector("time");
@@ -252,6 +213,10 @@ describe("PortalWalletPanel", () => {
       "dateTime",
       "2026-07-27T11:00:00.000Z"
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
+    expect(onOpenOrderActivity).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("heading", { name: "All Wallet activity" })).not.toBeInTheDocument();
   });
 
   test("features current balance with four quota breakdowns and a separate pending reward status", () => {
@@ -312,20 +277,24 @@ describe("PortalWalletPanel", () => {
     expect(retryLedger).not.toHaveBeenCalled();
   });
 
-  test("shows stale empty activity with retry and limits the historical-view notice to all activity", () => {
+  test("shows stale empty activity with retry and refreshes once on mount when history browsing paused the poll", () => {
     const retryLedger = vi.fn();
+    const onOpenOrderActivity = vi.fn();
     renderPanel({ ...walletModel(), retryLedger,
       ledger: { phase: "empty", value: [] },
       ledgerRefreshError: { phase: "unavailable", retryable: true },
       ledgerAutoRefreshPaused: true
-    }, "zh");
+    }, "zh", onOpenOrderActivity);
     expect(screen.getByText("账单更新失败，当前为上次数据。")).toBeVisible();
     expect(screen.getByText("暂无钱包流水。")).toBeVisible();
+    // The history notice lives on the merged order-activity page now.
     expect(screen.queryByText("正在查看历史记录")).not.toBeInTheDocument();
+    // Mount refresh: returning from the merged page resumes the poll.
+    expect(retryLedger).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
-    expect(screen.getByText("正在查看历史记录")).toBeVisible();
+    expect(onOpenOrderActivity).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "重试流水" }));
-    expect(retryLedger).toHaveBeenCalledOnce();
+    expect(retryLedger).toHaveBeenCalledTimes(2);
   });
 
   test("shows signed Wallet changes in recent activity", () => {
@@ -379,7 +348,8 @@ describe("PortalWalletPanel", () => {
         totalDeltaUnits: -11
       }
     ];
-    renderPanel(walletModel({ ledger: { phase: "ready", value: entries } }), locale);
+    const onOpenOrderActivity = vi.fn();
+    renderPanel(walletModel({ ledger: { phase: "ready", value: entries } }), locale, onOpenOrderActivity);
     const cells = (label: string) => within(screen.getByText(label).closest("tr") as HTMLElement)
       .getAllByRole("cell").map(cell => cell.textContent);
     expect(cells(pending).at(-1)).toBe("-7");
@@ -388,18 +358,20 @@ describe("PortalWalletPanel", () => {
     expect(screen.queryByText("-22")).not.toBeInTheDocument();
     expect(screen.getByText("155", { selector: "dd" })).toBeInTheDocument();
 
+    // The bucket breakdown (overall / available / pending / held) now
+    // lives in the merged order-activity page behind "查看全部".
     fireEvent.click(screen.getByRole("button", { name: all }));
-    expect(cells(pending).slice(-4)).toEqual(["-7", "0", "-7", "0"]);
-    expect(cells(available).slice(-4)).toEqual(["-11", "-11", "0", "0"]);
+    expect(onOpenOrderActivity).toHaveBeenCalledTimes(1);
     expect(document.body).not.toHaveTextContent(/pending_to_reversed|available_to_reversed/);
   });
 
-  test("shows only five recent ledger entries until the user opens all activity", () => {
+  test("shows only five recent ledger entries and hands the full list to the merged page", () => {
     const loadMoreLedger = vi.fn();
+    const onOpenOrderActivity = vi.fn();
     renderPanel(walletModel({
       ledger: { phase: "ready", value: RECENT_LEDGER_ENTRIES },
       loadMoreLedger
-    }));
+    }), "en", onOpenOrderActivity);
 
     const recentTable = screen.getByRole("table", {
       name: "Recent Coins Wallet activity"
@@ -409,68 +381,26 @@ describe("PortalWalletPanel", () => {
     expect(loadMoreLedger).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
-
-    const allActivity = screen.getByRole("heading", { name: "All Wallet activity" });
-    expect(allActivity).toBeInTheDocument();
-    const completeTable = screen.getByRole("table", { name: "Coins Wallet activity" });
-    expect(within(completeTable).getAllByRole("row")).toHaveLength(7);
-    expect(screen.getByText("order_wallet_006")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Back to Wallet" }));
-    const returnedRecentTable = screen.getByRole("table", {
+    expect(onOpenOrderActivity).toHaveBeenCalledTimes(1);
+    expect(loadMoreLedger).not.toHaveBeenCalled();
+    // Still the recent list: the full list lives on the merged page.
+    expect(screen.getByRole("table", {
       name: "Recent Coins Wallet activity"
-    });
-    expect(within(returnedRecentTable).getAllByRole("row")).toHaveLength(6);
+    })).toBeInTheDocument();
     expect(screen.queryByText("order_wallet_006")).not.toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Coins Wallet activity" })).toBeNull();
-    expect(loadMoreLedger).not.toHaveBeenCalled();
   });
 
-  test.each(["settled", "in-flight"] as const)("returning from a %s history page refreshes the first page and resumes updates", async (pageState) => {
-    const cursor = { afterOccurredAt: CREDIT_ENTRY.occurredAt, afterEntryRef: CREDIT_ENTRY.entryRef };
-    const pageTwo = deferred<Awaited<ReturnType<PortalWalletClient["listLedger"]>>>();
-    const freshEntry = { ...CREDIT_ENTRY, entryRef: "entry_fresh_overview", amountUnits: 44, totalDeltaUnits: 44 };
-    const client: PortalWalletClient = {
-      getSummary: vi.fn(async () => ACTIVE_SUMMARY),
-      listLedger: vi.fn()
-        .mockResolvedValueOnce({ entries: [CREDIT_ENTRY], nextCursor: cursor })
-        .mockImplementationOnce(() => pageTwo.promise)
-        .mockResolvedValueOnce({ entries: [freshEntry], nextCursor: null }),
-    };
-    const { modelRef } = renderWalletHarness(client);
-    await waitFor(() => expect(modelRef.current?.nextLedgerCursor).toEqual(cursor));
-    fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
-    expect(client.listLedger).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Load more activity" }));
-    expect(client.listLedger).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(modelRef.current?.ledgerAutoRefreshPaused).toBe(true));
-    if (pageState === "settled") {
-      await act(async () => {
-        pageTwo.resolve({ entries: [HELD_ENTRY], nextCursor: null });
-        await pageTwo.promise;
-      });
-      expect(modelRef.current?.ledger).toEqual({ phase: "ready", value: [CREDIT_ENTRY, HELD_ENTRY] });
-    } else {
-      expect(modelRef.current?.loadingMoreLedger).toBe(true);
-    }
-    expect(screen.getByText("Viewing historical activity")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Wallet" }));
-    if (pageState === "in-flight") {
-      expect(client.listLedger).toHaveBeenCalledTimes(2);
-      await act(async () => {
-        pageTwo.resolve({ entries: [HELD_ENTRY], nextCursor: null });
-        await pageTwo.promise;
-      });
-    }
-    await waitFor(() => expect(client.listLedger).toHaveBeenCalledTimes(3));
-    expect(client.listLedger).toHaveBeenLastCalledWith({ sessionRef: "session_wallet_001", limit: 25 });
-    await waitFor(() => expect(modelRef.current?.ledger).toEqual({ phase: "ready", value: [freshEntry] }));
-    expect(modelRef.current?.ledgerAutoRefreshPaused).toBe(false);
-    expect(modelRef.current?.loadingMoreLedger).toBe(false);
-    expect(screen.getByRole("table", { name: "Recent Coins Wallet activity" })).toHaveTextContent("+44");
-    expect(screen.queryByText("Viewing historical activity")).not.toBeInTheDocument();
-    expect(screen.queryByText("Reserved for order")).not.toBeInTheDocument();
+  test("refreshes the first ledger page once on mount only when history browsing paused the poll", () => {
+    const pausedRetry = vi.fn();
+    const { unmount } = renderPanel({ ...walletModel(), retryLedger: pausedRetry, ledgerAutoRefreshPaused: true });
+    expect(pausedRetry).toHaveBeenCalledTimes(1);
+    unmount();
+    const freshRetry = vi.fn();
+    renderPanel({ ...walletModel(), retryLedger: freshRetry, ledgerAutoRefreshPaused: false });
+    expect(freshRetry).not.toHaveBeenCalled();
   });
+
 
   test("explains Wallet rules without inventing expiry or payment-provider data", () => {
     renderPanel(walletModel());
@@ -493,8 +423,6 @@ describe("PortalWalletPanel", () => {
       renderPanel(walletModel({
         ledger: { phase: "ready", value: [HELD_ENTRY] }
       }));
-
-      fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
 
       const wrapper = document.querySelector(".portal-wallet-ledger-wrap");
       expect(wrapper).not.toBeNull();
@@ -646,187 +574,9 @@ describe("PortalWalletPanel", () => {
     }
   });
 
-  test("loads another ledger page only when the model exposes a cursor", () => {
-    const loadMoreLedger = vi.fn();
-    const model = walletModel({
-      loadMoreLedger,
-      nextLedgerCursor: {
-        afterOccurredAt: CREDIT_ENTRY.occurredAt,
-        afterEntryRef: CREDIT_ENTRY.entryRef
-      }
-    });
-    const { rerender } = renderPanel(model);
 
-    fireEvent.click(screen.getByRole("button", { name: "View all activity" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Load more activity" }));
-    expect(loadMoreLedger).toHaveBeenCalledTimes(1);
 
-    rerender(createElement(PortalWalletPanel, {
-      locale: "en",
-      model: { ...model, nextLedgerCursor: null }
-    }));
-    expect(screen.queryByRole("button", { name: "Load more activity" })).not.toBeInTheDocument();
-  });
-
-  test("marks the page-two control busy and blocks a duplicate request", async () => {
-    const cursor = {
-      afterOccurredAt: CREDIT_ENTRY.occurredAt,
-      afterEntryRef: CREDIT_ENTRY.entryRef
-    };
-    const pageTwo = deferred<{
-      entries: PortalWalletLedgerEntry[];
-      nextCursor: null;
-    }>();
-    const client: PortalWalletClient = {
-      getSummary: vi.fn(async () => ACTIVE_SUMMARY),
-      listLedger: vi.fn((input) => (
-        "afterOccurredAt" in input
-          ? pageTwo.promise
-          : Promise.resolve({
-              entries: [CREDIT_ENTRY],
-              nextCursor: cursor
-            })
-      ))
-    };
-    renderWalletHarness(client);
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "View all activity"
-    }));
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "Load more activity"
-    }));
-
-    const busyButton = await screen.findByRole("button", {
-      name: "Loading more activity…"
-    });
-    expect(busyButton).toBeDisabled();
-    expect(busyButton).toHaveAttribute("aria-busy", "true");
-    fireEvent.click(busyButton);
-    expect(client.listLedger).toHaveBeenCalledTimes(2);
-
-    await act(async () => {
-      pageTwo.resolve({ entries: [HELD_ENTRY], nextCursor: null });
-      await pageTwo.promise;
-    });
-  });
-
-  test("keeps page one and its cursor when page two fails retryably", async () => {
-    const cursor = {
-      afterOccurredAt: CREDIT_ENTRY.occurredAt,
-      afterEntryRef: CREDIT_ENTRY.entryRef
-    };
-    const pageTwo = deferred<{
-      entries: PortalWalletLedgerEntry[];
-      nextCursor: null;
-    }>();
-    const client: PortalWalletClient = {
-      getSummary: vi.fn(async () => ACTIVE_SUMMARY),
-      listLedger: vi.fn((input) => (
-        "afterOccurredAt" in input
-          ? pageTwo.promise
-          : Promise.resolve({
-              entries: [CREDIT_ENTRY],
-              nextCursor: cursor
-            })
-      ))
-    };
-    const { modelRef } = renderWalletHarness(client);
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "View all activity"
-    }));
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "Load more activity"
-    }));
-    await act(async () => {
-      pageTwo.reject(
-        new PortalWalletClientError("wallet_request_failed", true)
-      );
-      await Promise.allSettled([pageTwo.promise]);
-    });
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "More Wallet activity could not be loaded. Your current activity is still shown."
-    );
-    expect(screen.getByText("Coins credited")).toBeInTheDocument();
-    expect(screen.queryByText("Wallet activity could not be loaded."))
-      .not.toBeInTheDocument();
-    expect(screen.getByRole("button", {
-      name: "Retry loading more activity"
-    })).toBeInTheDocument();
-    expect(modelRef.current?.ledger).toEqual({
-      phase: "ready",
-      value: [CREDIT_ENTRY]
-    });
-    expect(modelRef.current?.nextLedgerCursor).toEqual(cursor);
-  });
-
-  test("retries the failed page and appends each new ledger row once", async () => {
-    const cursor = {
-      afterOccurredAt: CREDIT_ENTRY.occurredAt,
-      afterEntryRef: CREDIT_ENTRY.entryRef
-    };
-    const failedPage = deferred<{
-      entries: PortalWalletLedgerEntry[];
-      nextCursor: null;
-    }>();
-    let pageRequest = 0;
-    const client: PortalWalletClient = {
-      getSummary: vi.fn(async () => ACTIVE_SUMMARY),
-      listLedger: vi.fn((input) => {
-        if (!("afterOccurredAt" in input)) {
-          return Promise.resolve({
-            entries: [CREDIT_ENTRY],
-            nextCursor: cursor
-          });
-        }
-        pageRequest += 1;
-        return pageRequest === 1
-          ? failedPage.promise
-          : Promise.resolve({
-              entries: [HELD_ENTRY],
-              nextCursor: null
-            });
-      })
-    };
-    const { modelRef } = renderWalletHarness(client);
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "View all activity"
-    }));
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "Load more activity"
-    }));
-    await act(async () => {
-      failedPage.reject(
-        new PortalWalletClientError("wallet_request_failed", true)
-      );
-      await Promise.allSettled([failedPage.promise]);
-    });
-
-    fireEvent.click(await screen.findByRole("button", {
-      name: "Retry loading more activity"
-    }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Reserved for order")).toBeInTheDocument();
-    });
-    expect(screen.getAllByText("Coins credited")).toHaveLength(1);
-    expect(screen.getAllByText("Reserved for order")).toHaveLength(1);
-    expect(screen.queryByText(
-      "More Wallet activity could not be loaded. Your current activity is still shown."
-    )).not.toBeInTheDocument();
-    expect(modelRef.current?.ledger).toEqual({
-      phase: "ready",
-      value: [CREDIT_ENTRY, HELD_ENTRY]
-    });
-    expect(modelRef.current?.nextLedgerCursor).toBeNull();
-  });
 
   test("keeps the Wallet overview focused on balances, recent activity, and rules while recharge is unavailable", () => {
     renderPanel(walletModel());

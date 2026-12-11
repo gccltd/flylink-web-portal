@@ -226,7 +226,7 @@ test("concept topbar: brand in header, bell opens orders without a badge, help o
   expect(within(bell).queryByText(/未读/)).toBeNull();
   fireEvent.click(bell);
   await waitFor(() => expect(
-    within(topbar as HTMLElement).getByRole("heading", { name: "订单" })
+    within(topbar as HTMLElement).getByRole("heading", { name: "订单流水" })
   ).toBeInTheDocument());
   fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "帮助" }));
   await waitFor(() => expect(
@@ -382,7 +382,10 @@ test.each([390, 1280])("Dashboard keeps the same concept hierarchy at %i px", as
     const c = entitledClient();
     render(<UserPortalPage portalClient={c} />);
     const navigation = await screen.findByRole("navigation", { name: "用户中心导航" });
-    expect(within(navigation).getAllByRole("button")).toHaveLength(6);
+    // Wallet/orders merge (2026-12-12): no "我的订单" nav entry. Orders
+    // and Wallet activity share the merged page reached from the wallet.
+    expect(within(navigation).getAllByRole("button")).toHaveLength(5);
+    expect(within(navigation).queryByRole("button", { name: "我的订单" })).not.toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: "推荐" })).toBeInTheDocument();
 
     expect(await screen.findByRole("region", { name: "账户总览" })).toBeInTheDocument();
