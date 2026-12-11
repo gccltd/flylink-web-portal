@@ -1663,6 +1663,10 @@ export function UserPortalPage({
     navigatePortalView: updatePortalView
   } = usePortalNavigation(portalSession);
 
+  // Re-entering the guide from the sidebar restarts it from step 1 instead
+  // of leaving the user stuck mid-wizard with no way back.
+  const [guideResetKey, setGuideResetKey] = useState(0);
+
   useEffect(() => {
     document.title = portalSession ? authCopy.shellDocumentTitle : authCopy.documentTitle;
   }, [authCopy.documentTitle, authCopy.shellDocumentTitle, portalSession]);
@@ -2367,6 +2371,9 @@ export function UserPortalPage({
 
   function navigatePortalView(view: PortalView) {
     setActivePaymentOrderRef(null);
+    if (view === "start" && activeView === "start") {
+      setGuideResetKey((key) => key + 1);
+    }
     updatePortalView(view);
   }
 
@@ -3010,7 +3017,7 @@ export function UserPortalPage({
           /> : null}
           {activeView === "start" ? (
             <UseGuide
-              key={portalSession.sessionRef ?? "portal-session-none"}
+              key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}`}
               actionError={actionError}
               copiedOrderRef={copiedOrderRef}
               created={created}
@@ -4556,8 +4563,8 @@ function UseGuide({
     },
     {
       id: "macos",
-      title: "MacOS",
-      detail: "Macbook / iMac",
+      title: "macOS",
+      detail: "MacBook / iMac",
       icon: ApplePlatformIcon
     },
     {
@@ -4576,30 +4583,41 @@ function UseGuide({
   const guideClients: Record<GuideClientId, {
     name: string;
     subtitle: string;
+    dynamicSubtitle?: boolean;
     platformIds: GuidePlatformId[];
     clientTarget: PortalClientId;
     icon: ComponentType<SVGProps<SVGSVGElement>>;
+    iconSrc?: string;
     href: string;
     downloadText: string;
+    downloadHint?: string;
+    downloadHintPlatforms?: GuidePlatformId[];
     steps: Array<{ title: string; detail: ReactNode; action: GuideStepAction }>;
   }> = {
     clash: {
       name: "Clash Verge Rev",
       subtitle: "Windows / macOS / Linux",
+      dynamicSubtitle: true,
       platformIds: ["windows", "macos", "linux"],
       clientTarget: "clash",
       icon: ClashAppIcon,
-      href: "https://www.clashverge.dev/install.html",
-      downloadText: uiText(locale, "下载 Clash Verge Rev", "Download Clash Verge Rev"),
+      iconSrc: portalAssetPath("clients/clash-verge-rev.png"),
+      href: "https://github.com/clash-verge-rev/clash-verge-rev/releases",
+      downloadText: uiText(locale, "查看 Clash Verge Rev 发布版", "View Clash Verge Rev releases"),
+      downloadHint: uiText(
+        locale,
+        "在发布页下载正式版安装包：Windows 选 .exe 安装包，macOS 选 .dmg，Linux 选 .deb 或 .AppImage。",
+        "Download the stable release for your device from the releases page: Windows .exe installer, macOS .dmg, Linux .deb or .AppImage."
+      ),
       steps: [
         {
           title: uiText(locale, "下载 Clash Verge Rev", "Download Clash Verge Rev"),
-          detail: uiText(locale, "先安装并打开客户端。装好后回到本页，下一步会生成你的订阅链接。", "Install and open the client first. Return here after installing it, then generate your subscription link."),
+          detail: uiText(locale, "先安装并打开客户端。装好后回到本页，下一步会显示你的订阅链接。", "Install and open the client first. Return here after installing it, then the subscription link will be shown."),
           action: "download"
         },
         {
           title: uiText(locale, "复制你的订阅链接", "Copy your subscription link"),
-          detail: uiText(locale, "点击生成并复制。这个链接只放进客户端，不要发给别人。", "Generate and copy the link. Put it only into your client and do not share it."),
+          detail: uiText(locale, "点击复制链接。这个链接只放进客户端，不要发给别人。", "Click Copy link. Put it only into your client and do not share it."),
           action: "copy"
         },
         {
@@ -4626,20 +4644,28 @@ function UseGuide({
     clashmi: {
       name: "Clash Mi",
       subtitle: "iOS / Android / HarmonyOS",
+      dynamicSubtitle: true,
       platformIds: ["ios", "android", "harmony"],
       clientTarget: "clash",
       icon: ClashAppIcon,
+      iconSrc: portalAssetPath("clients/clash-mi.png"),
       href: "https://clashmi.app/download",
       downloadText: uiText(locale, "打开 Clash Mi 下载页", "Open Clash Mi download"),
+      downloadHint: uiText(
+        locale,
+        "国区 Apple ID 可能无法下载 Clash Mi，请换港区/美区等非中国大陆地区账号再试。",
+        "A mainland China Apple ID may fail to download Clash Mi. Try a Hong Kong, US, or other non-mainland account."
+      ),
+      downloadHintPlatforms: ["ios"],
       steps: [
         {
           title: uiText(locale, "安装 Clash Mi", "Install Clash Mi"),
-          detail: uiText(locale, "安装完成后回到本页继续生成订阅链接。", "Return here after installation to generate your subscription link."),
+          detail: uiText(locale, "安装完成后回到本页继续，订阅链接会自动显示。", "Return here after installation. The subscription link will be shown automatically."),
           action: "download"
         },
         {
           title: uiText(locale, "复制你的订阅链接", "Copy your subscription link"),
-          detail: uiText(locale, "点击生成并复制。这个链接只放进客户端，不要发给别人。", "Generate and copy the link. Put it only into your client and do not share it."),
+          detail: uiText(locale, "点击复制链接。这个链接只放进客户端，不要发给别人。", "Click Copy link. Put it only into your client and do not share it."),
           action: "copy"
         },
         {
@@ -4667,8 +4693,14 @@ function UseGuide({
       platformIds: ["ios", "android", "harmony", "macos", "windows", "linux"],
       clientTarget: "clash",
       icon: HiddifyAppIcon,
+      iconSrc: portalAssetPath("clients/hiddify.svg"),
       href: "https://github.com/hiddify/hiddify-app/releases",
       downloadText: uiText(locale, "查看 Hiddify 发布版", "View Hiddify releases"),
+      downloadHint: uiText(
+        locale,
+        "只下载正式版（带 Latest 标记、非 Pre-release），按设备选安装包：Windows 选 .exe 或 .msi，macOS 选 .dmg，Android 选 .apk。",
+        "Download only the stable release (marked Latest, not Pre-release) and pick the package for your device: Windows .exe or .msi, macOS .dmg, Android .apk."
+      ),
       steps: [
         {
           title: uiText(locale, "安装 Hiddify", "Install Hiddify"),
@@ -4677,7 +4709,7 @@ function UseGuide({
         },
         {
           title: uiText(locale, "复制你的订阅链接", "Copy your subscription link"),
-          detail: uiText(locale, "点击生成并复制。这个链接只给当前账号使用，不要发给别人。", "Generate and copy the link. It is only for this account, so do not share it."),
+          detail: uiText(locale, "点击复制链接。这个链接只给当前账号使用，不要发给别人。", "Click Copy link. It is only for this account, so do not share it."),
           action: "copy"
         },
         {
@@ -4775,8 +4807,8 @@ function UseGuide({
   const importTutorials: Record<GuideClientId, ImportTutorial> = {
     clash: {
       sourceLabel: locale === "zh" ? "Clash Verge Rev 官方订阅导入文档" : "Clash Verge Rev subscription import docs",
-      sourceUrl: "https://clashvergerev.com/en/guide/profile",
-      sourceHint: locale === "zh" ? "参考 Remote Subscription / Subscription URL Import 路径" : "Based on Remote Subscription / Subscription URL Import",
+      sourceUrl: "https://www.clashverge.dev/guide/profile.html",
+      sourceHint: locale === "zh" ? "参考订阅导入文档：从 URL 导入订阅" : "Based on the subscription import docs: import from URL",
       surface: "desktop",
       screenTitle: locale === "zh" ? "订阅 URL 导入" : "Subscription URL Import",
       imageSrc: portalAssetPath("guide/clash-subscription-import.png"),
@@ -4832,13 +4864,13 @@ function UseGuide({
   const platformImportTutorials: Partial<Record<GuideClientId, Partial<Record<GuidePlatformId, Partial<ImportTutorial>>>>> = {
     clash: {
       windows: {
-        sourceHint: locale === "zh" ? "Windows：参考 Remote Subscription / Subscription URL Import 路径" : "Windows: based on Remote Subscription / Subscription URL Import",
+        sourceHint: locale === "zh" ? "Windows：参考订阅导入文档：从 URL 导入订阅" : "Windows: based on the subscription import docs: import from URL",
         callouts: locale === "zh"
           ? ["打开左侧订阅", "把链接粘贴到订阅文件链接", "点击导入并等待更新完成"]
           : ["Open Subscriptions", "Paste the link into Subscription file URL", "Click Import and wait for update"]
       },
       macos: {
-        sourceHint: locale === "zh" ? "macOS：参考 Remote Subscription / Subscription URL Import 路径" : "macOS: based on Remote Subscription / Subscription URL Import",
+        sourceHint: locale === "zh" ? "macOS：参考订阅导入文档：从 URL 导入订阅" : "macOS: based on the subscription import docs: import from URL",
         callouts: locale === "zh"
           ? ["打开左侧订阅", "把链接粘贴到订阅文件链接", "点击导入并等待更新完成"]
           : ["Open Subscriptions", "Paste the link into Subscription file URL", "Click Import and wait for update"]
@@ -5028,6 +5060,15 @@ function UseGuide({
       setTutorialStepIndex(tutorialStepIndex + 1);
     }
   };
+  const goPrevInGuide = () => {
+    if (!selectedGuide) return;
+    if (tutorialStepIndex > 0) {
+      setTutorialStepIndex(tutorialStepIndex - 1);
+      return;
+    }
+    setGuideClient(null);
+    setTutorialStepIndex(0);
+  };
   const guideStepIcon = (action: GuideStepAction): LucideIcon => {
     switch (action) {
       case "download":
@@ -5046,6 +5087,14 @@ function UseGuide({
   };
   const ActiveGuideStepIcon = activeGuideStep ? guideStepIcon(activeGuideStep.action) : CheckCircle2;
   const SelectedGuideClientIcon = selectedGuide?.icon ?? AppWindow;
+  // Display-only truncation: the full link stays in state and is what the
+  // copy button copies. Never render the full token in the page.
+  const displaySubscriptionUrl = useMemo(() => {
+    const url = visibleSubscriptionUrl.trim();
+    if (!url) return "";
+    if (url.length <= 44) return url;
+    return `${url.slice(0, 36)}…${url.slice(-6)}`;
+  }, [visibleSubscriptionUrl]);
   const needsPlanDesktop = desktopViewport && !hasSetupAccess;
 
   if (walletFirstResource) {
@@ -5123,6 +5172,19 @@ function UseGuide({
         </div>
       ) : !selectedGuide ? (
         <div className="portal-start-flow-panel portal-start-stage portal-start-client-stage">
+          <button
+            className="portal-link-button portal-start-back-button"
+            type="button"
+            onClick={() => {
+              setGuidePlatform(null);
+              setTutorialStepIndex(0);
+              setVisibleSubscriptionUrl("");
+              setLocalLinkCopied(false);
+            }}
+          >
+            <ArrowLeft aria-hidden="true" />
+            {uiText(locale, "返回选择设备", "Back to device choice")}
+          </button>
           <div className="portal-start-device-heading">
             <span className="portal-start-kicker">{uiText(locale, "第 2 步", "Step 2")}</span>
             <h2>{uiText(locale, "选择一个客户端", "Choose one client")}</h2>
@@ -5137,10 +5199,14 @@ function UseGuide({
               const Icon = item.icon;
               return (
                 <button key={id} type="button" className="portal-start-option portal-start-platform-option portal-start-client-option" onClick={() => selectClient(id)}>
-                  <Icon className="portal-start-platform-icon" aria-hidden="true" />
+                  {item.iconSrc ? (
+                    <img src={item.iconSrc} alt="" aria-hidden="true" className="portal-start-client-brand-icon" />
+                  ) : (
+                    <Icon className="portal-start-platform-icon" aria-hidden="true" />
+                  )}
                   <span className="portal-start-option-copy">
                     <strong><NoTranslateText>{item.name}</NoTranslateText></strong>
-                    <span>{item.subtitle}</span>
+                    <span>{item.dynamicSubtitle && currentPlatform ? currentPlatform.title : item.subtitle}</span>
                   </span>
                   <ChevronRight aria-hidden="true" />
                 </button>
@@ -5164,17 +5230,24 @@ function UseGuide({
               </span>
               <span className="portal-start-step-detail">{activeGuideStep.detail}</span>
               {activeGuideStep.action === "download" ? (
-                <a
-                  className="portal-primary-button compact portal-v2-download-link"
-                  href={selectedGuide.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={selectedGuide.downloadText}
-                >
-                  <Download aria-hidden="true" />
-                  {selectedGuide.downloadText}
-                  <ExternalLink aria-hidden="true" />
-                </a>
+                <>
+                  <a
+                    className="portal-primary-button compact portal-v2-download-link"
+                    href={selectedGuide.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={selectedGuide.downloadText}
+                  >
+                    <Download aria-hidden="true" />
+                    {selectedGuide.downloadText}
+                    <ExternalLink aria-hidden="true" />
+                  </a>
+                  {selectedGuide.downloadHint
+                    && (!selectedGuide.downloadHintPlatforms
+                      || (guidePlatform && selectedGuide.downloadHintPlatforms.includes(guidePlatform))) ? (
+                    <p className="portal-start-download-hint">{selectedGuide.downloadHint}</p>
+                  ) : null}
+                </>
               ) : null}
               {activeGuideStep.action === "copy" ? (
                 <div className="portal-start-link-panel">
@@ -5183,35 +5256,30 @@ function UseGuide({
                     <textarea
                       readOnly
                       rows={3}
-                      value={visibleSubscriptionUrl}
+                      value={displaySubscriptionUrl}
                       aria-label={uiText(locale, "订阅链接", "Subscription link")}
-                      placeholder={uiText(locale, "链接生成后会显示在这里。", "The link will appear here once generated.")}
+                      placeholder={uiText(locale, "链接会在这里显示。", "The link will appear here.")}
                     />
                   </label>
                   <div className="portal-start-copy-row">
-                    <button
-                      className="portal-secondary-button compact"
-                      type="button"
-                      disabled={pending}
-                      onClick={async () => {
-                        if (visibleSubscriptionUrl) {
-                          openResetDialog();
-                          return;
-                        }
-                        const readGeneration = currentSubscriptionReadGeneration();
-                        const link = await revealOrCreateSubscriptionLink(selectedGuide.clientTarget);
-                        if (link && readGeneration === currentSubscriptionReadGeneration()) {
-                          setVisibleSubscriptionUrl(link);
-                          setLocalLinkCopied(false);
-                        }
-                      }}
-                    >
-                      <RefreshCw aria-hidden="true" />
-                      {visibleSubscriptionUrl
-                        ? uiText(locale, "重置订阅", "Reset subscription")
-                        : uiText(locale, "生成订阅链接", "Generate link")}
-                    </button>
-                    {visibleSubscriptionUrl ? (
+                    {!visibleSubscriptionUrl ? (
+                      <button
+                        className="portal-secondary-button compact"
+                        type="button"
+                        disabled={pending}
+                        onClick={async () => {
+                          const readGeneration = currentSubscriptionReadGeneration();
+                          const link = await revealOrCreateSubscriptionLink(selectedGuide.clientTarget);
+                          if (link && readGeneration === currentSubscriptionReadGeneration()) {
+                            setVisibleSubscriptionUrl(link);
+                            setLocalLinkCopied(false);
+                          }
+                        }}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        {uiText(locale, "生成订阅链接", "Generate link")}
+                      </button>
+                    ) : (
                       <button
                         className="portal-secondary-button compact"
                         type="button"
@@ -5221,7 +5289,7 @@ function UseGuide({
                       >
                         {uiText(locale, "重新获取", "Read again")}
                       </button>
-                    ) : null}
+                    )}
                     <button
                       className="portal-primary-button compact"
                       type="button"
@@ -5239,8 +5307,20 @@ function UseGuide({
                     </button>
                   </div>
                   {visibleSubscriptionUrl ? (
+                    <div className="portal-start-reset-row">
+                      <button
+                        className="portal-link-button danger"
+                        type="button"
+                        disabled={pending}
+                        onClick={openResetDialog}
+                      >
+                        {uiText(locale, "重置订阅", "Reset subscription")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {visibleSubscriptionUrl ? (
                     <p className="portal-start-link-help">
-                      {uiText(locale, "如果复制按钮不可用，请直接选中上方链接手动复制。", "If copy is unavailable, select the link above and copy it manually.")}
+                      {uiText(locale, "上方只显示链接的一部分；请用复制按钮复制完整链接，不要把链接发给别人。", "Only part of the link is shown above. Use the copy button for the full link and do not share it.")}
                     </p>
                   ) : null}
                   {!hasSetupAccess && !visibleSubscriptionUrl ? (
@@ -5284,7 +5364,11 @@ function UseGuide({
                           <i />
                           <i />
                         </span>
-                        <SelectedGuideClientIcon aria-hidden="true" />
+                        {selectedGuide.iconSrc ? (
+                          <img src={selectedGuide.iconSrc} alt="" aria-hidden="true" />
+                        ) : (
+                          <SelectedGuideClientIcon aria-hidden="true" />
+                        )}
                         <strong><NoTranslateText>{selectedGuide.name}</NoTranslateText></strong>
                         <em><NoTranslateText>{activeImportTutorial.screenTitle}</NoTranslateText></em>
                       </div>
@@ -5311,7 +5395,7 @@ function UseGuide({
                             <label>{activeImportTutorial.inputLabel}</label>
                             <div className="portal-start-import-input">
                               <Copy aria-hidden="true" />
-                              <span><NoTranslateText>{visibleSubscriptionUrl || activeImportTutorial.inputPlaceholder}</NoTranslateText></span>
+                              <span><NoTranslateText>{displaySubscriptionUrl || activeImportTutorial.inputPlaceholder}</NoTranslateText></span>
                             </div>
                           </div>
                           <div className="portal-start-import-confirm-row">
@@ -5359,7 +5443,7 @@ function UseGuide({
                               <label>{activeImportTutorial.inputLabel}</label>
                               <div className="portal-start-import-input">
                                 <Copy aria-hidden="true" />
-                                <span><NoTranslateText>{visibleSubscriptionUrl || activeImportTutorial.inputPlaceholder}</NoTranslateText></span>
+                                <span><NoTranslateText>{displaySubscriptionUrl || activeImportTutorial.inputPlaceholder}</NoTranslateText></span>
                               </div>
                             </div>
                             <div className="portal-start-import-confirm-row">
@@ -5405,7 +5489,11 @@ function UseGuide({
                   ) : (
                   <div className="portal-start-client-mock connected">
                     <div className="portal-start-client-mock-top">
-                      <SelectedGuideClientIcon aria-hidden="true" />
+                      {selectedGuide.iconSrc ? (
+                        <img src={selectedGuide.iconSrc} alt="" aria-hidden="true" />
+                      ) : (
+                        <SelectedGuideClientIcon aria-hidden="true" />
+                      )}
                       <strong><NoTranslateText>{selectedGuide.name}</NoTranslateText></strong>
                       <span className="portal-start-client-mock-status">{uiText(locale, "连接", "Connect")}</span>
                     </div>
@@ -5423,17 +5511,19 @@ function UseGuide({
                   {guideClient !== "clash" && connectGuide?.caption ? (
                     <p className="portal-start-platform-note">{connectGuide.caption}</p>
                   ) : null}
-                  <div className="portal-start-visual-guide">
-                    {connectGuideSteps.map((step, index) => (
-                      <Fragment key={step}>
-                        <span className="portal-start-visual-step">
-                          <span>{index + 1}</span>
-                          <strong>{step}</strong>
-                        </span>
-                        {index < connectGuideSteps.length - 1 ? <ChevronRight aria-hidden="true" /> : null}
-                      </Fragment>
-                    ))}
-                  </div>
+                  {guideClient === "clash" ? (
+                    <div className="portal-start-visual-guide">
+                      {connectGuideSteps.map((step, index) => (
+                        <Fragment key={step}>
+                          <span className="portal-start-visual-step">
+                            <span>{index + 1}</span>
+                            <strong>{step}</strong>
+                          </span>
+                          {index < connectGuideSteps.length - 1 ? <ChevronRight aria-hidden="true" /> : null}
+                        </Fragment>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               {activeGuideStep.action === "verify" ? (
@@ -5456,22 +5546,15 @@ function UseGuide({
                       {uiText(locale, "仍不可用，联系支持", "Still not working? Contact support")}
                     </button>
                   </div>
-                  <div className="portal-start-visual-guide">
-                    {verifyGuideSteps.map((step, index) => (
-                      <Fragment key={step}>
-                        <span className="portal-start-visual-step">
-                          <span>{index + 1}</span>
-                          <strong>{step}</strong>
-                        </span>
-                        {index < verifyGuideSteps.length - 1 ? <ChevronRight aria-hidden="true" /> : null}
-                      </Fragment>
-                    ))}
-                  </div>
                 </div>
               ) : null}
             </article>
           ) : null}
           <div className="portal-start-actions">
+            <button className="portal-secondary-button compact" type="button" onClick={goPrevInGuide}>
+              <ArrowLeft aria-hidden="true" />
+              {uiText(locale, "上一步", "Previous step")}
+            </button>
             {tutorialStepIndex < selectedGuide.steps.length - 1 ? (
               <button
                 className="portal-primary-button compact"

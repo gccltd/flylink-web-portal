@@ -23,10 +23,9 @@ type Props = {
 };
 
 const clients = [
-  { id: "shadowrocket", name: "Shadowrocket", icon: "/clients/shadowrocket.png" },
-  { id: "clash", name: "Clash", icon: "/clients/clash.png" },
-  { id: "v2rayng", name: "v2rayNG", icon: "/clients/v2rayng.png" },
-  { id: "clash-meta", name: "Clash Meta", icon: "/clients/clash-meta.png" }
+  { id: "clash-verge-rev", name: "Clash Verge Rev", icon: "/clients/clash-verge-rev.png" },
+  { id: "clash-mi", name: "Clash Mi", icon: "/clients/clash-mi.png" },
+  { id: "hiddify", name: "Hiddify", icon: "/clients/hiddify.svg" }
 ] as const;
 
 /** No automatic credential POST: only explicit user interaction may reveal or reset. */
