@@ -25,7 +25,7 @@ function label(locale: Props["locale"], zh: string, en: string) {
 // React state and DOM; it is never persisted in storage or embedded in a URL.
 export function PortalDataPackSubscription({
   commerceClient, sessionRef, sessionGeneration, orderRef, locale, onSessionInvalid,
-  autoLoad = true, theme = "dark"
+  autoLoad = true, theme = "light"
 }: Props) {
   const [delivery, setDelivery] = useState<PortalCoinDataPackSubscription | null>(null);
   const [busy, setBusy] = useState(false);
