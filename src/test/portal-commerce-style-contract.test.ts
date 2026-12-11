@@ -179,13 +179,13 @@ describe("Portal commerce desktop style contract", () => {
     )).toBe("40px");
   });
 
-  test("centers Marketplace, Wallet, and Orders in the same 1200px content frame", () => {
+  test("centers Marketplace, Wallet, and Orders in the same 1320px content frame", () => {
     [
       ".portal-v2-shell .portal-commerce-layout--marketplace",
       ".portal-v2-shell .portal-commerce-layout--wallet",
       ".portal-v2-shell .portal-orders-panel"
     ].forEach((selector) => {
-      expect(desktopDeclaration(commerceStyles, selector, "max-width")).toBe("1200px");
+      expect(desktopDeclaration(commerceStyles, selector, "max-width")).toBe("1320px");
       expect(desktopDeclaration(commerceStyles, selector, "margin-inline")).toBe("auto");
     });
   });
@@ -216,10 +216,10 @@ describe("Portal commerce desktop style contract", () => {
   });
 
   test("rebuilds the mall banner, info boxes and owned-packs empty state to the concept geometry", () => {
-    // Pending-downgrade banner: 100px tall at desktop widths (the
-    // 100-112px band), with a 48px icon tile.
-    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch", "min-height")).toBe("100px");
-    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch__icon", "width")).toBe("48px");
+    // Pending-downgrade banner: compact at desktop widths (the 64px
+    // min-height + 12px padding band), with a 40px icon tile.
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch", "min-height")).toBe("64px");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-plan-switch__icon", "width")).toBe("40px");
     // Info box: two lines at 14px/1.65 plus 12px padding is 70px, so
     // every card's box is the same height.
     expect(baseDeclaration(
@@ -233,10 +233,50 @@ describe("Portal commerce desktop style contract", () => {
       ".portal-v2-shell.portal-v2-shell--web[data-portal-theme=\"light\"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article",
       "border-color"
     )).toBe("#0ea5b7");
-    // Owned packs empty state: 22 + 25 (heading) + 12 (gap) + 48 (row)
-    // + 22 = 129px, inside the 120-145px band.
-    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-owned-data-packs__empty", "min-height")).toBe("48px");
+    // Owned packs empty state: stacked icon above the text with tight
+    // spacing, ~120px tall in total (14 + 25 heading + 12 gap + 55
+    // empty + 14), down from the 129px one-line row.
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-owned-data-packs__empty", "flex-direction")).toBe("column");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-owned-data-packs__empty", "min-height")).toBe("0");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-owned-data-packs__empty svg", "width")).toBe("28px");
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-card__amount", "font-size")).toBe("48px");
+  });
+
+  test("drives the mall grid off the layout container, not the viewport", () => {
+    // The 232px rail + 64px main padding leave ~984px for the grid at
+    // a 1280px viewport, so viewport breakpoints wrap the third card.
+    // The marketplace layout is a named container; the grid goes three
+    // across at >= 900px of container width and one column below 560px.
+    // jsdom's CSS parser does not expose @container rules, so these
+    // are source assertions, in the same style as the existing
+    // not.toContain checks in this file.
+    expect(commerceStyles).toContain("container-type: inline-size");
+    expect(commerceStyles).toContain("container-name: marketplace");
+    expect(commerceStyles).toContain("@container marketplace (min-width: 900px)");
+    expect(commerceStyles).toContain("@container marketplace (max-width: 559px)");
+    // The viewport rules stay as fallbacks for browsers without
+    // container queries.
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-grid", "grid-template-columns")).toBe("repeat(2, minmax(0, 1fr))");
+    expect(mediaDeclaration(commerceStyles, WIDE_MARKETPLACE_MEDIA, ".portal-v2-shell .portal-marketplace-grid", "grid-template-columns")).toBe("repeat(3, minmax(0, 1fr))");
+    // The desktop-shell layer (imported last) mirrors the queries with
+    // the glass layer's long selector so they beat its viewport rules.
+    const shellStyles = readFileSync(
+      resolve("src/styles/portal-static-preserve/user-portal-desktop-shell.css"),
+      "utf8"
+    );
+    expect(shellStyles).toContain("@container marketplace (min-width: 900px)");
+    expect(shellStyles).toContain("@container marketplace (max-width: 559px)");
+    expect(shellStyles).toContain("white-space: normal");
+    // The card-head title wraps instead of truncating to "100 GB 月度…"
+    // (glass layer nowrap, visible at 1280px where cards are ~315px).
+    expect(shellStyles).toContain(".portal-marketplace-card__head h3");
+  });
+
+  test("gives the mall a compact header with a cyan rule and a muted subtitle", () => {
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-header h2", "border-left")).toBe("4px solid #0891b2");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-header h2", "font-size")).toBe("22px");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-header > p", "color")).toBe("#64748b");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-header__current", "display")).toBe("flex");
   });
 
   test("reduces card whitespace without shrinking the price or purchase target", () => {

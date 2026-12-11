@@ -16,6 +16,7 @@ import type {
 } from "./commerce/api-contract";
 import { portalCoinCommerceErrorText } from "./commerce/commerce-error-presentation";
 import {
+  formatPortalDate,
   formatPortalDateTime,
   type PortalCommercePresentationLocale
 } from "./portal-commerce-presentation";
@@ -33,6 +34,10 @@ export type MarketplaceOfferCardProps = {
   busy: boolean;
   dashboardAccent?: boolean;
   dashboardVariant?: 0 | 1 | 2;
+  // Marketplace view only: the current-plan name + expiry is shown once
+  // in the page header above the grid, so the per-card line is hidden
+  // there. The dashboard card keeps it (default false).
+  hideCurrentContext?: boolean;
   locale: PortalCommercePresentationLocale;
   mode: "purchase" | "reserve";
   offer: PortalCoinOffer;
@@ -53,14 +58,33 @@ function switchLabel(
       : `Upgrade, pay ${amount} Coins`;
   }
   if (planAction.action === "downgrade") {
+    // P2 (2026-12-11): the old label carried the full date + time
+    // ("期末降级（2027年9月5日 00:04 生效）", ~273px) and the glass
+    // layer's nowrap + ellipsis cut it off inside a ~233px button.
+    // Date-only keeps the day the user needs on one line; the exact
+    // time stays in the pending banner above the grid and in the
+    // button title (see downgradeTitle below).
     const date = planAction.effectiveAt
-      ? formatPortalDateTime(planAction.effectiveAt, locale)
+      ? formatPortalDate(planAction.effectiveAt, locale)
       : "";
     return zh
-      ? `期末降级（${date} 生效）`
-      : `Downgrade at period end (effective ${date})`;
+      ? `期末降级（${date}）`
+      : `Downgrade (${date})`;
   }
   return zh ? "暂不可切换" : "Plan change unavailable";
+}
+
+// Full-precision downgrade label for the button title attribute: the
+// exact effective time, as shown in the pending banner.
+function downgradeTitle(
+  planAction: MarketplacePlanAction,
+  locale: PortalCommercePresentationLocale
+) {
+  if (planAction.action !== "downgrade" || !planAction.effectiveAt) return undefined;
+  const date = formatPortalDateTime(planAction.effectiveAt, locale);
+  return locale === "zh"
+    ? `期末降级（${date} 生效）`
+    : `Downgrade at period end (effective ${date})`;
 }
 
 function unavailableReason(
@@ -83,6 +107,7 @@ export function MarketplaceOfferCard({
   busy,
   dashboardAccent = false,
   dashboardVariant = 0,
+  hideCurrentContext = false,
   locale,
   mode,
   offer,
@@ -104,11 +129,13 @@ export function MarketplaceOfferCard({
       : mode === "reserve"
         ? (zh ? "使用 Coins 预约" : "Reserve with Coins")
         : (zh ? "使用 Coins 购买" : "Buy with Coins");
-  const currentText = planAction?.currentTitle && planAction.currentValidUntil
-    ? (zh
-      ? `当前套餐：${planAction.currentTitle}，有效期至 ${formatPortalDateTime(planAction.currentValidUntil, locale)}`
-      : `Current plan: ${planAction.currentTitle}, expires ${formatPortalDateTime(planAction.currentValidUntil, locale)}`)
-    : null;
+  const currentText = hideCurrentContext
+    ? null
+    : planAction?.currentTitle && planAction.currentValidUntil
+      ? (zh
+        ? `当前套餐：${planAction.currentTitle}，有效期至 ${formatPortalDateTime(planAction.currentValidUntil, locale)}`
+        : `Current plan: ${planAction.currentTitle}, expires ${formatPortalDateTime(planAction.currentValidUntil, locale)}`)
+      : null;
   const unavailableReasonText = buyMore
     ? (zh
       ? "新卡将在当前套餐到期后排队生效，可叠加购买。"
@@ -235,6 +262,7 @@ export function MarketplaceOfferCard({
             type="button"
             disabled={busy || (planAction?.action === "unavailable" && !buyMore)}
             onClick={onPrimary}
+            title={planAction ? downgradeTitle(planAction, locale) : undefined}
           >
             {dashboardAccent && !planAction
               ? mode === "purchase"

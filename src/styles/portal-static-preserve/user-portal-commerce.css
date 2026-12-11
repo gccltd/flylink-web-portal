@@ -1232,7 +1232,7 @@
   .portal-v2-shell .portal-commerce-layout--marketplace,
   .portal-v2-shell .portal-commerce-layout--wallet,
   .portal-v2-shell .portal-orders-panel {
-    max-width: 1200px;
+    max-width: 1320px;
     margin-inline: auto;
   }
 
@@ -2226,6 +2226,14 @@
   --portal-notice-error-border: rgba(255, 123, 114, 0.38);
   --portal-notice-error-text: #ff7b72;
   align-content: start;
+  /* Container queries below key the card grid off this layout's real
+     width (after the 232px rail / 72px icon rail + main padding), not
+     the viewport: at a 1280px viewport the content is only ~984px, so
+     a viewport breakpoint would wrongly drop the third card to a
+     second row. Named so the later glass/desktop-shell layers can
+     mirror the same queries at higher specificity. */
+  container-type: inline-size;
+  container-name: marketplace;
 }
 
 .portal-v2-shell[data-portal-theme="light"]
@@ -4424,18 +4432,19 @@
    base, so the base values pinned by the style contract stay intact. */
 
 /* Pending-downgrade banner: the server-projected target plan name and
-   effective time, two lines, 100px tall at desktop widths
-   (min-height 100px + 18px padding + ~51px of text). */
+   effective time, two lines, compact at desktop widths (min-height
+   64px + 12px padding + ~46px of text). 2026-12-11 responsive round:
+   the 100px banner wasted a full card row of vertical space. */
 .portal-v2-shell .portal-marketplace-plan-switch {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   box-sizing: border-box;
-  min-height: 100px;
+  min-height: 64px;
   margin: 0;
-  padding: 18px 20px;
+  padding: 12px 16px;
   border: 1px solid color-mix(in srgb, #38bdf8 35%, var(--portal-commerce-border));
-  border-radius: 16px;
+  border-radius: 14px;
   background: color-mix(in srgb, #38bdf8 13%, var(--portal-commerce-surface));
   color: var(--portal-commerce-text);
 }
@@ -4444,16 +4453,16 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: #0284c7;
   color: #ffffff;
 }
 
 .portal-v2-shell .portal-marketplace-plan-switch__icon svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .portal-v2-shell .portal-marketplace-plan-switch__text {
@@ -4468,9 +4477,9 @@
 }
 
 .portal-v2-shell .portal-marketplace-plan-switch__text p:first-child {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .portal-v2-shell .portal-marketplace-plan-switch__text p:last-child {
@@ -4597,22 +4606,25 @@
   color: #0284c7;
 }
 
-/* Current plan: cyan highlight with a crown (the crown is the badge
-   icon and the illustration mark). The extra theme attribute in the
-   selector outranks the flat desktop-shell override, which otherwise
-   ties on specificity and loads later. */
+/* Current plan: cyan border + a very light cyan-green tint, no heavy
+   glow. The 2026-12-11 responsive round drops the 16px/40px coloured
+   shadow (the concept keeps the card flat) and keeps the #0ea5b7
+   border the style contract pins. The badge in the card's top-left
+   corner is the "当前套餐" label. */
 .portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
 .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
   border-color: #0ea5b7;
-  box-shadow: 0 0 0 1px #0ea5b7, 0 16px 40px rgba(14, 165, 183, 0.22), inset 0 0 0 100vmax rgba(14, 165, 183, 0.05);
+  background: linear-gradient(180deg, rgba(14, 165, 183, 0.07), rgba(14, 165, 183, 0.03));
+  box-shadow: 0 0 0 1px #0ea5b7, 0 4px 14px rgba(14, 165, 183, 0.10);
 }
 
-/* Owned data packs: compact empty state. In the web shell the group
-   carries 22px of padding, so 22 + 25 (heading) + 12 (gap) + 48 (empty
-   row) + 22 = 129px, inside the 120-145px band. Outside the web shell
-   the section's own 20px padding gives the same shape. */
+/* Owned data packs: compact empty state. 2026-12-11 responsive round:
+   the icon sits above the text (concept), centred, with tight
+   spacing: 14 + 25 (heading) + 12 (gap) + 55 (icon 28 + gap 6 + text
+   21) + 14 = ~120px, down from the 129px one-line row. With real
+   packs the list below is untouched. */
 .portal-v2-shell .portal-owned-data-packs {
-  padding: 20px 22px;
+  padding: 14px 20px;
 }
 
 .portal-v2-shell .portal-owned-data-packs > h2 {
@@ -4622,21 +4634,108 @@
 
 .portal-v2-shell .portal-owned-data-packs__empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 6px;
   box-sizing: border-box;
-  min-height: 48px;
+  min-height: 0;
   margin: 0;
-  padding: 0;
+  padding: 2px 0 0;
   color: var(--portal-commerce-muted);
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.5;
   text-align: center;
 }
 
 .portal-v2-shell .portal-owned-data-packs__empty svg {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
+}
+
+/* ---- Marketplace responsive layout (2026-12-11) ----
+   Concept: page header with a cyan rule, three equal plan cards that
+   stay three-across on laptops, a compact pending-downgrade banner,
+   and a short owned-packs empty state. Nothing here touches prices,
+   dates, purchase logic or the API contract: every name, price, date
+   and switch label still comes from the server catalog and
+   plan-switch state.
+
+   Column count is driven by CONTAINER queries on
+   .portal-commerce-layout--marketplace (container-type set on its
+   base rule above), because the viewport lies about the space the
+   grid has: the desktop shell takes a 232px rail (72px icon rail at
+   721-1100px viewports) plus 64px of main padding, so at a 1280px
+   viewport the grid is only ~984px wide and a viewport breakpoint
+   would wrongly wrap the third card. The older viewport rules
+   (@media 1101px in this file, 721-1180px in the glass layer) stay
+   as fallbacks for browsers without container queries; the container
+   rules below come later at equal specificity, so they win where
+   supported. The desktop-shell layer (imported last) mirrors these
+   queries with the longer glass selector to beat the glass
+   viewport rules. Breakpoints, in container width:
+   - >= 900px: three columns (cards ~280px+ each).
+   - 560-899px: two columns (tablet / narrow laptop).
+   - < 560px: one column (phone).
+   No browser zoom, transform or global font shrinking is used. */
+
+/* Page header: compact title row, no banner. The subtitle is a low
+   saturation grey-blue; the current-plan line names the plan once so
+   the cards do not repeat it. */
+.portal-v2-shell .portal-marketplace-header {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 2px 0;
+}
+
+.portal-v2-shell .portal-marketplace-header h2 {
+  margin: 0;
+  border-left: 4px solid #0891b2;
+  padding-left: 10px;
+  color: var(--portal-commerce-text);
+  font-family: var(--portal-font-display);
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.portal-v2-shell .portal-marketplace-header > p {
+  margin: 0;
+  padding-left: 14px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell[data-portal-theme="dark"] .portal-marketplace-header > p {
+  color: #94a3b8;
+}
+
+.portal-v2-shell .portal-marketplace-header__current {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--portal-commerce-text);
+  font-weight: 650;
+}
+
+.portal-v2-shell .portal-marketplace-header__current svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: #0891b2;
+}
+
+@container marketplace (min-width: 900px) {
+  .portal-v2-shell .portal-marketplace-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container marketplace (max-width: 559px) {
+  .portal-v2-shell .portal-marketplace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
