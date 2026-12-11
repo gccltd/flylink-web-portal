@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as recharge from "../features/user-portal/recharge";
@@ -87,35 +87,96 @@ describe("shared recharge offers", () => {
 });
 
 describe("compact recharge checkout", () => {
-  test("shows the payment amount, Coins product and exact handoff copy with the order reference collapsed", () => {
+  test("shows the payment amount, Coins capsule and exact handoff copy with order details collapsed", () => {
     const active = order(); const current = model(active);
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
-    expect(screen.getByText("CNY 30.00")).toHaveClass("portal-recharge-checkout__amount");
-    expect(screen.getByText("30 Coins")).toBeVisible();
-    expect(screen.getByText("请扫码付款，或点下方按钮继续")).toBeVisible();
+    expect(screen.getByText("¥30.00")).toHaveClass("portal-recharge-checkout__amount");
+    expect(screen.getByText("充值 30 Coins")).toBeVisible();
+    expect(screen.getByText("请使用支付宝扫描下方二维码完成支付")).toBeVisible();
     expect(screen.queryByText(/第三方收银台/)).toBeNull();
     expect(screen.queryByText(active.orderRef)).toBeNull();
-    const reveal = screen.getByRole("button", { name: "查看订单号" });
+    const reveal = screen.getByRole("button", { name: "订单详情" });
     expect(reveal).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(reveal);
     expect(screen.getByText(active.orderRef)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "收起订单号" }));
+    const details = document.getElementById("portal-recharge-order-details");
+    expect(details).not.toBeNull();
+    for (const label of ["支付金额", "充值 Coins", "支付方式", "创建时间", "订单有效期", "订单状态"]) {
+      expect(within(details!).getByText(label)).toBeVisible();
+    }
+    expect(within(details!).getByText("¥30.00")).toBeVisible();
+    expect(within(details!).getByText("30 Coins")).toBeVisible();
+    // No adapter or internal identifiers leak into the details.
+    expect(screen.queryByText("xsd_v1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
     expect(screen.queryByText(active.orderRef)).toBeNull();
+  });
+  test("copies the order number from the expanded order details", async () => {
+    const active = order(); const current = model(active);
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+    fireEvent.click(screen.getByRole("button", { name: "复制" }));
+    await screen.findByRole("button", { name: "已复制" });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(active.orderRef);
+    expect(current.createOrder).not.toHaveBeenCalled();
+  });
+  test("counts down the server expiry in the waiting card", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-09-06T00:00:00.000Z"));
+      const deadline = new Date(Date.now() + 899_000).toISOString();
+      const active = { ...order(), expiresAt: deadline,
+        nextAction: { ...order().nextAction!, expiresAt: deadline } };
+      render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+      expect(screen.getByText("14:59")).toBeVisible();
+      expect(screen.getByText("订单有效期")).toBeVisible();
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByText("14:58")).toBeVisible();
+      expect(screen.queryByText("14:59")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  test("shows the entry as expired once the server deadline passes without closing the order", () => {
+    const active = { ...order(), expiresAt: "2020-01-01T00:00:00.000Z",
+      nextAction: { ...order().nextAction!, expiresAt: "2020-01-01T00:00:00.000Z" } };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(screen.getByText("已过期")).toBeVisible();
+    expect(screen.getByText("支付入口已过期，正在确认订单状态，请勿重复支付。")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /打开支付宝支付|继续支付/ })).toBeNull();
+  });
+  test("shows the Coins capsule and the payment assurance footer in the checkout", () => {
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(order())} />);
+    expect(screen.getByText("充值 30 Coins")).toBeVisible();
+    expect(screen.getByText("支付安全保障")).toBeVisible();
+    expect(screen.getByText("实际支付结果及 Coins 到账状态以系统为准")).toBeVisible();
+  });
+  test("offers a Done action on the credited order that closes without cancelling", () => {
+    const current = model(order("credited"));
+    render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
+    expect(screen.getByText("充值已到账")).toBeVisible();
+    const done = screen.getByRole("button", { name: "完成" });
+    fireEvent.click(done);
+    expect(current.closeDialog).toHaveBeenCalledTimes(1);
+    expect(current.createOrder).not.toHaveBeenCalled();
   });
   test("shows the payment QR code directly in the dialog with the button as fallback", async () => {
     const active = order(); const current = model(active);
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
     const qr = await screen.findByRole("img", { name: "支付宝收款码" });
     expect(qr).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
-    expect(screen.getByText("请用支付宝扫码付款")).toBeVisible();
-    expect(screen.getByRole("button", { name: "支付宝支付，继续本次充值" })).toBeVisible();
+    expect(screen.getByText("支付宝扫码支付")).toBeVisible();
+    expect(screen.getByText("打开支付宝，使用「扫一扫」完成付款")).toBeVisible();
+    expect(screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" })).toBeVisible();
     expect(current.continueOrderPayment).not.toHaveBeenCalled();
   });
   test("continues the exact existing Alipay order without creating or settling an order", () => {
     const active = order(); const current = model(active);
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
-    const pay = screen.getByRole("button", { name: "支付宝支付，继续本次充值" });
-    expect(pay).toHaveTextContent("支付宝支付");
+    const pay = screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" });
+    expect(pay).toHaveTextContent("打开支付宝支付");
     expect(pay.querySelector("img")).toHaveAttribute("src", "/payment-alipay-icon.png");
     expect(current.continueOrderPayment).not.toHaveBeenCalled();
     fireEvent.click(pay);
@@ -125,7 +186,7 @@ describe("compact recharge checkout", () => {
   test("busy keeps both existing-order payment and close controls disabled", () => {
     const current = { ...model(order()), busy: true };
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
-    const pay = screen.getByRole("button", { name: "支付宝支付，继续本次充值" });
+    const pay = screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" });
     expect(pay).toBeDisabled();
     expect(pay).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "关闭" })).toBeDisabled();
@@ -150,7 +211,7 @@ describe("compact recharge checkout", () => {
     const selectedOffer = current.offers[1];
     render(<recharge.PortalRechargeDialog locale="zh" model={current} selectedOffer={selectedOffer} />);
     expect(screen.getByRole("dialog")).toHaveClass("portal-recharge-dialog--checkout");
-    expect(screen.getByText(`${selectedOffer.paidCoinUnits} Coins`)).toBeVisible();
+    expect(screen.getByText(`充值 ${selectedOffer.paidCoinUnits} Coins`)).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("正在创建充值订单");
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("button", { name: /支付宝支付|继续支付/ })).toBeNull();

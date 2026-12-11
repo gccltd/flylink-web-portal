@@ -17,6 +17,7 @@ import {
 } from "./portal-recharge-payment-handoff";
 
 const SETTLEMENT_POLL_INTERVAL_MS = 2_000;
+const SETTLEMENT_POLL_BACKGROUND_INTERVAL_MS = 10_000;
 const SETTLEMENT_POLL_WINDOW_MS = 120_000;
 const CREATE_REQUEST_WAIT_MS = 30_000;
 
@@ -511,6 +512,14 @@ export function usePortalRecharge({
     }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // A background tab needs no 2s cadence: slow the single settlement
+    // poll to 10s while hidden, and poll immediately on return so the
+    // visible dialog never waits out a stale background delay.
+    const pollDelayMs = () => (
+      typeof document !== "undefined" && document.visibilityState === "hidden"
+        ? SETTLEMENT_POLL_BACKGROUND_INTERVAL_MS
+        : SETTLEMENT_POLL_INTERVAL_MS
+    );
     const stillCurrent = () => {
       const current = identityRef.current;
       return !stopped
@@ -526,10 +535,10 @@ export function usePortalRecharge({
       }
       timer = setTimeout(
         () => void poll(),
-        Math.min(SETTLEMENT_POLL_INTERVAL_MS, remaining),
+        Math.min(pollDelayMs(), remaining),
       );
     };
-    const poll = async () => {
+    const runPoll = async () => {
       if (settlementRemainingMs(pollStartedAt) === 0) {
         if (stillCurrent()) markSettlementDelayed();
         return;
@@ -583,9 +592,31 @@ export function usePortalRecharge({
         applyFailure(caught);
       }
     };
+    // Exactly one settlement poll per order: a visibility-triggered poll
+    // must never run concurrently with the scheduled one.
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await runPoll();
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      void poll();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     scheduleNextPoll();
     return () => {
       stopped = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (timer !== null) clearTimeout(timer);
     };
   }, [

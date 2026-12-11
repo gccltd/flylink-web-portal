@@ -782,7 +782,7 @@ describe("Portal recharge interaction", () => {
     expect(within(dialog).getByRole("status", {
       name: "Waiting for payment",
     })).toBeInTheDocument();
-    expect(within(dialog).getByText("CNY 9.50")).toBeInTheDocument();
+    expect(within(dialog).getByText("¥9.50")).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(/PayPal|Sandbox|USD|chaojipay_v1/i);
   });
 
@@ -1476,6 +1476,56 @@ describe("Portal recharge interaction", () => {
     }
   });
 
+  test("slows settlement polling to ten seconds while the tab is hidden", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    try {
+      window.sessionStorage.setItem(
+        "gccwebos-portal-recharge-return-v1",
+        JSON.stringify({
+          version: 1,
+          orderRef: "payment_order_1",
+          captureIdempotencyKey: "portal_capture_return_hidden_1",
+        }),
+      );
+      const callbackOrder: PortalRechargeOrder = {
+        ...rechargeOrder("entry_ready"),
+        adapterKey: "xsd_v1",
+        paymentMethod: "alipay",
+        currency: "CNY",
+      };
+      const creditedOrder: PortalRechargeOrder = {
+        ...rechargeOrder("credited"),
+        adapterKey: "xsd_v1",
+        paymentMethod: "alipay",
+        currency: "CNY",
+      };
+      const client: PortalRechargeClient = {
+        listOffers: vi.fn(async () => [OFFER]),
+        listOrders: vi.fn(async () => [callbackOrder]),
+        createOrder: vi.fn(async () => callbackOrder),
+        getOrder: vi.fn(async () => creditedOrder),
+        captureOrder: vi.fn(async () => rechargeOrder("credited")),
+      };
+
+      render(createElement(RechargeHarness, {
+        client,
+        paymentRedirect: vi.fn(),
+        refreshWallet: vi.fn(),
+      }));
+
+      await act(async () => { await Promise.resolve(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+      expect(client.getOrder).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+      expect(client.getOrder).toHaveBeenCalledTimes(1);
+      expect(client.captureOrder).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+      vi.useRealTimers();
+    }
+  });
+
   test("retries PayPal capture with the staged idempotency key after a transient failure", async () => {
     vi.useFakeTimers();
     try {
@@ -1774,7 +1824,7 @@ describe("Portal recharge interaction", () => {
       }));
       await act(async () => { await Promise.resolve(); });
       expect(screen.getByRole("button", {
-        name: "Pay with Alipay, continue this recharge",
+        name: "Open Alipay to pay, continue this recharge",
       })).toBeInTheDocument();
 
       await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
@@ -1784,7 +1834,7 @@ describe("Portal recharge interaction", () => {
       // The QR code is gated on the same canPay entry; it must not
       // vanish (or degrade to "start a new recharge") after polling.
       expect(screen.getByRole("button", {
-        name: "Pay with Alipay, continue this recharge",
+        name: "Open Alipay to pay, continue this recharge",
       })).toBeInTheDocument();
       expect(screen.queryByRole("button", {
         name: "Start a new recharge",
@@ -2029,7 +2079,7 @@ describe("Portal recharge interaction", () => {
       expect(client.captureOrder).not.toHaveBeenCalled();
       expect(paymentRedirect).not.toHaveBeenCalled();
       expect(screen.getByRole("button", {
-        name: "Pay with Alipay, continue this recharge",
+        name: "Open Alipay to pay, continue this recharge",
       })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
