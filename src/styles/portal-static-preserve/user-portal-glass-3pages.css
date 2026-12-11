@@ -110,12 +110,30 @@
   .portal-v2-shell.portal-v2-shell--web .portal-order-search-field {
     display: flex; align-items: center; gap: 8px; padding: 0 14px;
   }
+  /* The search field is a <span> inside its <label>, so the label > span rule
+     above (display:block; margin-bottom:7px) outranks this field's display:flex
+     on specificity (0,3,2) vs (0,3,0): the icon stacked above the input, the
+     input overflowed the 44px field, and the field sat 7px above the selects.
+     Restore the flex row and drop the stray bottom margin (0,4,0 wins). */
+  .portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-search-field {
+    display: flex; margin-bottom: 0;
+  }
+  /* Keep the search label's text and row gap identical to the sibling labels:
+     the shared rule pins it to 12px/16px with an 8px grid gap, while the other
+     labels are 13px/19px with a 7px gap, so its baseline sat ~5px high. */
+  .portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-search-control {
+    gap: 7px;
+  }
+  .portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-search-control > span:first-child {
+    font-size: 13px; line-height: 19px;
+  }
   .portal-v2-shell.portal-v2-shell--web .portal-order-search-input {
     border: 0; background: transparent; outline: none; width: 100%;
     color: var(--glass-ink); font: inherit;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .portal-v2-shell.portal-v2-shell--web .portal-order-toolbar .portal-toolbar-create {
-    min-height: 48px; padding: 0 26px; border: 0; border-radius: 12px;
+    min-height: 44px; padding: 0 26px; border: 0; border-radius: 12px;
     background: var(--glass-gradient); color: #fff; font-weight: 750;
     box-shadow: 0 8px 20px rgba(99,82,230,.30);
     cursor: pointer; white-space: nowrap;
