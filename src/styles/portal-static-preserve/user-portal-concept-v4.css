@@ -549,12 +549,9 @@
   }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-marketplace
-    .portal-marketplace-card article.portal-marketplace-card__dashboard-layout:hover {
-    transform:translateY(-2px);
-    border-color:rgba(100,169,254,.73);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 10px 24px rgba(97,98,219,.15);
-  }
+  /* Card touch feedback (Yi 2026-12-11): the plan article is a display-only
+     container, so it stays static on hover; only its purchase button keeps
+     hover feedback. */
   .portal-v2-shell.portal-v2-shell--web .portal-marketplace-card__dashboard-layout .portal-marketplace-card__purchase:hover:not(:disabled) {
     filter:brightness(1.08);
     box-shadow:0 7px 19px rgba(93,98,219,.31);
@@ -1247,14 +1244,12 @@
     transition: border-color 100ms ease, transform 90ms ease;
   }
 
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-marketplace .portal-marketplace-card article:hover {
-    border-color: rgba(170,220,255,.66);
-    transform: translateY(-1px);
-  }
-
+  /* Card touch feedback (Yi 2026-12-11): the plan article is a display-only
+     container, so it has no hover rule here; the order row keeps only its
+     radius on hover (background/border feedback lives in the v3 sheet and
+     the desktop shell) and never shifts sideways. */
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:hover {
     border-radius: var(--web-radius-row);
-    transform: translateX(1px);
   }
 
   .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action:hover,
