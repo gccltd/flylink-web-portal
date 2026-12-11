@@ -199,10 +199,17 @@ test("browser authentication never falls back to a returned legacy credential", 
 });
 
 test("location persists only allowlisted non-sensitive navigation", () => {
-  writePortalLocation({ view: "orders", orderFilter: "coin_recharge", profileSubview: "profile" });
+  writePortalLocation({ view: "orders", orderFilter: "coin_recharge" });
   expect(readPortalLocation()).toMatchObject({ view: "orders", orderFilter: "coin_recharge" });
   window.location.hash = "#portal=wallet&orderRef=private&sessionRef=secret";
-  expect(readPortalLocation()).toEqual({ view: "start", orderFilter: "all", profileSubview: "profile" });
+  expect(readPortalLocation()).toEqual({ view: "start", orderFilter: "all" });
+});
+
+test("legacy profile subview hash still lands on the merged profile view", () => {
+  window.location.hash = "#portal=profile&profile=security";
+  expect(readPortalLocation()).toEqual({ view: "profile", orderFilter: "all" });
+  window.location.hash = "#portal=profile&profile=unknown";
+  expect(readPortalLocation()).toEqual({ view: "start", orderFilter: "all" });
 });
 
 test("explicit portal hash is distinguishable from the default start location", () => {
