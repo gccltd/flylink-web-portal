@@ -14,6 +14,10 @@ const commerceStyles = readFileSync(
   resolve("src/styles/portal-static-preserve/user-portal-commerce.css"),
   "utf8"
 );
+const glassStyles = readFileSync(
+  resolve("src/styles/portal-static-preserve/user-portal-glass-3pages.css"),
+  "utf8"
+);
 
 function normalizedSelectors(rule: CSSStyleRule) {
   return rule.selectorText
@@ -750,5 +754,21 @@ describe("Portal commerce desktop style contract", () => {
     // Frozen declarations still reference the tokens, not literal values.
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-card__actions button.portal-marketplace-card__purchase", "background")).toBe("var(--portal-commerce-primary)");
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-marketplace-card article", "background")).toBe("var(--portal-commerce-surface-raised)");
+  });
+
+  test("gives the four wallet balance cards stronger blur with a more transparent panel", () => {
+    const walletCards = [
+      ".portal-wallet-balance-card",
+      ".portal-wallet-recharge",
+      ".portal-wallet-recent-activity",
+      ".portal-wallet-guide",
+    ];
+    for (const card of walletCards) {
+      const selector = `.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet ${card}`;
+      expect(desktopDeclaration(glassStyles, selector, "backdrop-filter")).toBe("blur(16px) saturate(150%)");
+      expect(desktopDeclaration(glassStyles, selector, "background")).toBe(
+        "linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(240, 244, 255, 0.38) 55%, rgba(232, 226, 255, 0.44))"
+      );
+    }
   });
 });
