@@ -60,10 +60,9 @@ test('P1-02: hung payments/current no longer stalls hydration past 25 s', async 
   await page.route('**/api/portal/payments/current*', () => new Promise(() => {}));
   const started = Date.now();
   await page.goto('/#portal=orders', { waitUntil: 'load' });
-  // "订单记录" is the orders view heading — the login shell shown while
-  // hydration is pending does not contain it, so this proves hydration
-  // finished instead of stalling on the hung orders read.
-  await expect(page.getByText('订单记录').first()).toBeVisible({ timeout: 25000 });
+  // "订单记录" is the orders section's aria-label (the visible h1 is
+  // "订单"), so match the region by accessible name, not by text.
+  await expect(page.getByRole('region', { name: '订单记录' }).first()).toBeVisible({ timeout: 25000 });
   const elapsedMs = Date.now() - started;
   // eslint-disable-next-line no-console
   console.log(`P1-02 orders hang: orders view visible after ${elapsedMs} ms`);
