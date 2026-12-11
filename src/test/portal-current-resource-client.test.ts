@@ -46,13 +46,16 @@ describe("Portal current-resource HTTP client", () => {
       setupAvailable: false
     });
 
+    // LOAD-P1-02: every GET business read now carries a real AbortSignal
+    // (15 s bound, same as the auth reads) — it was undefined before.
     expect(fetchFn).toHaveBeenCalledWith("/api/portal/resources/current", {
       method: "GET",
       credentials: "omit", cache: "no-store", redirect: "error",
       headers: new Headers({
         "Content-Type": "application/json",
         "X-Portal-Session": "portal_resource_session_001"
-      })
+      }),
+      signal: expect.any(AbortSignal)
     });
   });
 

@@ -82,15 +82,19 @@ function endpoint(baseUrl: string, path: string) {
 
 async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit = {}) {
   const path = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.origin).pathname;
-  const bounded = new Set([
+  const method = (init.method ?? "GET").toUpperCase();
+  // LOAD-P1-02: every GET business read is bounded to 15 s — the same bound
+  // the auth reads and the wallet/referral clients already have. (LOAD-P1-04
+  // first bounded /api/portal/security/current by path; the GET rule now
+  // covers it along with access-requests/current, resources/current and
+  // payments/current.) Non-GET requests stay bounded only for the auth
+  // flows below (30 s): business writes are NOT bounded until each
+  // endpoint's retry safety is audited, because aborting a mutation
+  // mid-flight can leave its commit ambiguous.
+  const bounded = method === "GET" || new Set([
     "/api/portal/session", "/api/portal/password/session", "/api/portal/password/second-factor",
-    "/api/portal/registration", "/api/portal/browser-session", "/api/portal/browser-session/logout",
-    "/api/portal/access-requests/reset-link",
-    // LOAD-P1-04: the security read sits on the hydration critical path
-    // (serial in fetchCurrentState, one branch of Promise.all in the
-    // walletFirst path). Bound it like the auth reads so a hung endpoint
-    // fails fast instead of stalling hydration forever.
-    "/api/portal/security/current"
+    "/api/portal/registration", "/api/portal/browser-session/logout",
+    "/api/portal/access-requests/reset-link"
   ]).has(path);
   const controller = bounded ? new AbortController() : null;
   const forwardAbort = () => controller?.abort(init.signal?.reason);
@@ -120,7 +124,7 @@ async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit
           const error = new Error("Portal request timed out.");
           controller.abort(error);
           reject(error);
-        }, init.method === "GET" ? 15_000 : 30_000);
+        }, method === "GET" ? 15_000 : 30_000);
       })
     ]);
   } finally {
