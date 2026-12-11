@@ -3280,12 +3280,27 @@
 }
 
 .portal-v2-shell .portal-orders-scope-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 10px 0 0;
   border-left: 3px solid var(--portal-orders-accent);
   color: var(--portal-orders-muted);
   font-size: 12px;
   line-height: 1.5;
   padding: 2px 0 2px 10px;
+}
+
+.portal-v2-shell .portal-orders-scope-note > svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--portal-orders-accent);
+}
+
+.portal-v2-shell .portal-orders-scope-note > span {
+  min-width: 0;
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-search-input::placeholder {
@@ -3347,6 +3362,16 @@
   min-width: 1080px;
 }
 
+/* Narrow desktop (1280/1366): the content column is ~920-1010px, so the
+   1080px floor pushed the action column out of view inside the wrap.
+   The base 1080px floor above is contract-pinned and stays; this
+   breakpoint only lowers the floor where the panel is narrower. */
+@media (max-width: 1500px) {
+  .portal-v2-shell .portal-orders-panel .portal-order-table {
+    min-width: 920px;
+  }
+}
+
 .portal-v2-shell .portal-orders-panel .portal-order-table thead {
   display: table-header-group;
 }
@@ -3389,7 +3414,7 @@
 
 .portal-v2-shell .portal-orders-panel .portal-order-summary-row > td {
   box-sizing: border-box;
-  height: 64px;
+  height: 56px;
   white-space: nowrap;
   overflow-wrap: normal;
   word-break: normal;
@@ -3444,9 +3469,52 @@
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 92px;
+  border: 1px solid var(--portal-orders-accent);
+  border-radius: 9px;
+  background: var(--portal-orders-surface);
+  color: var(--portal-orders-accent);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+/* The collapsed hover tint must never restyle an expanded button: the
+   expanded state keeps its filled background with white text (on mobile
+   the glass layer does not apply, so this rule would otherwise paint the
+   expanded button pale while its text stays white). */
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view:hover:not(:disabled):not([data-expanded="true"]) {
+  background: color-mix(in srgb, var(--portal-orders-accent) 10%, var(--portal-orders-surface));
+  border-color: var(--portal-orders-accent);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view[data-expanded="true"] {
   border-color: var(--portal-orders-accent);
   background: var(--portal-orders-accent);
   color: var(--portal-orders-on-accent);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view[data-expanded="true"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view__chevron {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  transition: transform 0.2s ease;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view[data-expanded="true"] .portal-order-view__chevron {
+  transform: rotate(180deg);
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-table th:last-child {
@@ -3465,8 +3533,50 @@
   width: min(100%, 100cqw);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  padding: 24px;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--portal-orders-border);
+  border-radius: 14px;
+}
+
+/* Compact detail open/close: height eases via the 0fr -> 1fr grid trick
+   (driven by PortalOrderDetailExpand); the card itself only fades in, so
+   the list never jumps and nothing shifts sideways. */
+.portal-v2-shell .portal-orders-panel .portal-order-detail-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail-expand[data-expanded="true"] {
+  grid-template-rows: 1fr;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail-expand__inner {
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail-expand[data-expanded="true"] .portal-order-detail {
+  animation: portal-order-detail-enter 0.22s ease-out both;
+}
+
+@keyframes portal-order-detail-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-v2-shell .portal-orders-panel .portal-order-detail-expand {
+    transition: none;
+  }
+  .portal-v2-shell .portal-orders-panel .portal-order-detail-expand[data-expanded="true"] .portal-order-detail {
+    animation: none;
+  }
+  .portal-v2-shell .portal-orders-panel .portal-order-view__chevron {
+    transition: none;
+  }
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-detail__title {
@@ -3475,7 +3585,10 @@
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-detail-grid {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 32px;
+  margin: 0;
 }
 
 .portal-v2-shell .portal-data-pack-subscription {
@@ -3569,26 +3682,123 @@
   min-height: 44px;
 }
 
-.portal-v2-shell .portal-orders-panel .portal-order-detail-meta {
+/* Compact detail card (Orders rebuild 2026-12-11): two columns of labelled
+   fields with thin row dividers. Labels are secondary, values are bold;
+   the order ref wraps instead of breaking the layout, and the copy button
+   is the only interactive element inside the card. */
+.portal-v2-shell .portal-orders-panel .portal-order-detail__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__header > svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  color: var(--portal-orders-accent);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__column {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px 32px;
-  margin: 0;
-  padding-bottom: 18px;
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--portal-orders-border);
 }
 
-.portal-v2-shell .portal-orders-panel .portal-order-detail-meta dt {
-  margin-bottom: 6px;
-  color: var(--portal-orders-muted);
-  font-size: 12px;
+.portal-v2-shell .portal-orders-panel .portal-order-detail__column > .portal-order-detail__field:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 
-.portal-v2-shell .portal-orders-panel .portal-order-detail-meta dd {
+.portal-v2-shell .portal-orders-panel .portal-order-detail__field dt {
+  color: var(--portal-orders-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__field dd {
   margin: 0;
+  min-width: 0;
   color: var(--portal-orders-text);
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__field dd strong {
+  font-weight: 700;
+  color: var(--portal-orders-text);
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__ref-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__ref-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  /* user-portal-desktop.css paints .portal-order-detail-grid span as
+     11px uppercase grey; the order ref must keep its exact case and
+     read at body size, so these are set explicitly here. */
+  color: var(--portal-orders-text);
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__copy {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid var(--portal-orders-border);
+  border-radius: 8px;
+  background: var(--portal-orders-surface);
+  color: var(--portal-orders-muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__copy:hover:not(:disabled) {
+  background: var(--portal-orders-subtle);
+  border-color: var(--portal-orders-accent);
+  color: var(--portal-orders-accent);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__copy:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__copy > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-detail__copied {
+  flex: 0 0 auto;
+  color: var(--portal-orders-accent);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .portal-v2-shell .portal-orders-panel .portal-order-detail-grid strong {
@@ -3868,11 +4078,13 @@
 
   .portal-v2-shell .portal-orders-panel .portal-order-detail {
     display: grid;
-    gap: 14px;
+    gap: 12px;
   }
 
   .portal-v2-shell .portal-orders-panel .portal-order-toolbar select:focus-visible,
   .portal-v2-shell .portal-orders-panel .portal-order-actions button:focus-visible,
+  .portal-v2-shell .portal-orders-panel .portal-order-detail__copy:focus-visible,
+  .portal-v2-shell .portal-orders-panel .portal-toolbar-create:focus-visible,
   .portal-v2-shell .portal-orders-load-more:focus-visible {
     outline: 3px solid var(--portal-orders-focus);
     outline-offset: 2px;
@@ -3897,7 +4109,6 @@
     display: none;
   }
 
-  .portal-v2-shell .portal-orders-panel .portal-order-detail-meta,
   .portal-v2-shell .portal-orders-panel .portal-order-detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }

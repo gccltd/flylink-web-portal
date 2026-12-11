@@ -703,7 +703,7 @@ describe("Portal commerce desktop style contract", () => {
     expect(baseDeclaration(commerceStyles, `${table} td`, "display")).toBe("table-cell");
     expect(baseDeclaration(commerceStyles, `${table} td::before`, "content")).toBe("none");
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-summary-row > td`, "white-space")).toBe("nowrap");
-    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-summary-row > td`, "height")).toBe("64px");
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-summary-row > td`, "height")).toBe("56px");
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-summary-text`, "text-overflow")).toBe("ellipsis");
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-summary-text`, "overflow")).toBe("hidden");
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-actions`, "flex-wrap")).toBe("nowrap");
@@ -719,8 +719,19 @@ describe("Portal commerce desktop style contract", () => {
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail`, "grid-template-columns")).toBe("minmax(0, 1fr)");
     expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail__title`, "overflow-wrap")).toBe("anywhere");
     expect(mediaDeclaration(commerceStyles, "(max-width: 720px)", `${panel} .portal-order-detail-grid`, "grid-template-columns")).toBe("minmax(0, 1fr)");
-    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail-meta dd`, "overflow-wrap")).toBe("anywhere");
-    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail-meta`, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    // Orders rebuild 2026-12-11: the old meta strip (ref + type) is folded
+    // into the two-column grid; the ref value still wraps anywhere, and
+    // the grid keeps its two columns with per-column field stacks.
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail__field dd`, "overflow-wrap")).toBe("anywhere");
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail__field`, "border-bottom")).toBe("1px solid var(--portal-orders-border)");
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-detail__ref-text`, "overflow-wrap")).toBe("anywhere");
+    expect(commerceStyles).not.toContain("portal-order-detail-meta");
+    // Orders rebuild 2026-12-11: the collapsed hover tint must not restyle
+    // an expanded button — on mobile the glass layer does not apply, so the
+    // old greedy :hover painted the expanded button pale while its text
+    // stayed white. The expanded button keeps its filled background.
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-actions .portal-order-view:hover:not(:disabled):not([data-expanded="true"])`, "background")).toBe("color-mix(in srgb, var(--portal-orders-accent) 10%, var(--portal-orders-surface))");
+    expect(baseDeclaration(commerceStyles, `${panel} .portal-order-actions .portal-order-view[data-expanded="true"]`, "background")).toBe("var(--portal-orders-accent)");
   });
 
   test("keeps empty content and opened details inside the horizontal scroll viewport", () => {
