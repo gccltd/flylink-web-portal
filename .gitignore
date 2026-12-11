@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-portal-web/
 coverage/
+test-results/
 
 # Environment files (never commit real values)
 .env

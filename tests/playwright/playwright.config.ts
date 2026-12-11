@@ -1,0 +1,40 @@
+// Playwright config for FlyLink Web Portal load-test Phase 2 (track B).
+// Local build only: http://127.0.0.1:4173 served by ./serve.mjs (../../dist-portal-web).
+// No real accounts, no login as Yi, no payments. Logged-out / public flows only,
+// plus network-mocked scenarios (page.route) and a synthetic mocked-session probe.
+import { defineConfig, devices } from '@playwright/test';
+
+export const CHROMIUM_EXE = '/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome';
+export const BASE_URL = process.env.PW_BASE_URL || 'http://127.0.0.1:4173';
+
+export default defineConfig({
+  testDir: './tests',
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [['list'], ['json', { outputFile: 'test-results.json' }]],
+  // Install-time addition (not in the audited work copy): start the static
+  // server automatically so `npm run test:playwright` works after a build.
+  // Reuses an already-running server on :4173 when present.
+  webServer: {
+    command: 'node serve.mjs',
+    url: 'http://127.0.0.1:4173',
+    reuseExistingServer: true,
+    timeout: 30_000,
+  },
+  use: {
+    baseURL: BASE_URL,
+    launchOptions: {
+      executablePath: CHROMIUM_EXE,
+      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+    },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
+  ],
+});
