@@ -365,7 +365,8 @@ describe("Portal Coins Commerce HTTP client", () => {
         {
           method: "GET",
           credentials: "omit", cache: "no-store", redirect: "error",
-          headers: new Headers({ "X-Portal-Session": "session_alpha" })
+          headers: new Headers({ "X-Portal-Session": "session_alpha" }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -373,7 +374,8 @@ describe("Portal Coins Commerce HTTP client", () => {
         {
           method: "GET",
           credentials: "omit", cache: "no-store", redirect: "error",
-          headers: new Headers({ "X-Portal-Session": "session_alpha" })
+          headers: new Headers({ "X-Portal-Session": "session_alpha" }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -385,7 +387,8 @@ describe("Portal Coins Commerce HTTP client", () => {
             "Content-Type": "application/json",
             "X-Portal-Session": "session_alpha"
           }),
-          body: "{\"offerRef\":\"offer_monthly_50gb\"}"
+          body: "{\"offerRef\":\"offer_monthly_50gb\"}",
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -398,7 +401,8 @@ describe("Portal Coins Commerce HTTP client", () => {
             "X-Portal-Session": "session_alpha",
             "Idempotency-Key": "checkout-attempt-1"
           }),
-          body: "{\"quoteRef\":\"quote_monthly_50gb_1\"}"
+          body: "{\"quoteRef\":\"quote_monthly_50gb_1\"}",
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -406,7 +410,8 @@ describe("Portal Coins Commerce HTTP client", () => {
         {
           method: "GET",
           credentials: "omit", cache: "no-store", redirect: "error",
-          headers: new Headers({ "X-Portal-Session": "session_alpha" })
+          headers: new Headers({ "X-Portal-Session": "session_alpha" }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -419,7 +424,8 @@ describe("Portal Coins Commerce HTTP client", () => {
             "X-Portal-Session": "session_alpha",
             "Idempotency-Key": "cancel-attempt-1"
           }),
-          body: "{}"
+          body: "{}",
+          signal: expect.any(AbortSignal)
         }
       ]
     ]);
@@ -840,7 +846,8 @@ describe("Portal Coins Commerce HTTP client", () => {
         {
           method: "GET",
           credentials: "omit", cache: "no-store", redirect: "error",
-          headers: new Headers({ "X-Portal-Session": "session_alpha" })
+          headers: new Headers({ "X-Portal-Session": "session_alpha" }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -848,7 +855,8 @@ describe("Portal Coins Commerce HTTP client", () => {
         {
           method: "GET",
           credentials: "omit", cache: "no-store", redirect: "error",
-          headers: new Headers({ "X-Portal-Session": "session_alpha" })
+          headers: new Headers({ "X-Portal-Session": "session_alpha" }),
+          signal: expect.any(AbortSignal)
         }
       ]
     ]);

@@ -143,18 +143,21 @@ describe("Portal wallet-first Commerce HTTP client", () => {
       idempotencyKey: "cancel_annual_1"
     })).resolves.toMatchObject({ state: "cancelled" });
 
+    // Every call now carries a real AbortSignal since P1-02: GETs get
+    // the 15 s read bound; POST writes carry a fresh signal that nothing
+    // aborts on its own (a caller signal still forwards through it).
     expect(fetchFn.mock.calls).toEqual([
       [
         "/api/portal/commerce/model",
-        { method: "GET", headers: { "X-Portal-Session": "session_alpha" } }
+        { method: "GET", headers: { "X-Portal-Session": "session_alpha" }, signal: expect.any(AbortSignal) }
       ],
       [
         "/api/portal/commerce/deferred/offers",
-        { method: "GET", headers: { "X-Portal-Session": "session_alpha" } }
+        { method: "GET", headers: { "X-Portal-Session": "session_alpha" }, signal: expect.any(AbortSignal) }
       ],
       [
         `/api/portal/commerce/deferred/offers/${OFFER.offerRef}`,
-        { method: "GET", headers: { "X-Portal-Session": "session_alpha" } }
+        { method: "GET", headers: { "X-Portal-Session": "session_alpha" }, signal: expect.any(AbortSignal) }
       ],
       [
         "/api/portal/commerce/deferred/checkout-preview",
@@ -164,16 +167,17 @@ describe("Portal wallet-first Commerce HTTP client", () => {
             "Content-Type": "application/json",
             "X-Portal-Session": "session_alpha"
           },
-          body: JSON.stringify({ offerRef: OFFER.offerRef })
+          body: JSON.stringify({ offerRef: OFFER.offerRef }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
         "/api/portal/commerce/deferred/transitions",
-        { method: "GET", headers: { "X-Portal-Session": "session_alpha" } }
+        { method: "GET", headers: { "X-Portal-Session": "session_alpha" }, signal: expect.any(AbortSignal) }
       ],
       [
         `/api/portal/commerce/deferred/transitions/${TRANSITION.transitionRef}`,
-        { method: "GET", headers: { "X-Portal-Session": "session_alpha" } }
+        { method: "GET", headers: { "X-Portal-Session": "session_alpha" }, signal: expect.any(AbortSignal) }
       ],
       [
         "/api/portal/commerce/deferred/transitions",
@@ -184,7 +188,8 @@ describe("Portal wallet-first Commerce HTTP client", () => {
             "X-Portal-Session": "session_alpha",
             "Idempotency-Key": "reserve_annual_1"
           },
-          body: JSON.stringify({ quoteRef: QUOTE.quoteRef })
+          body: JSON.stringify({ quoteRef: QUOTE.quoteRef }),
+          signal: expect.any(AbortSignal)
         }
       ],
       [
@@ -196,7 +201,8 @@ describe("Portal wallet-first Commerce HTTP client", () => {
             "X-Portal-Session": "session_alpha",
             "Idempotency-Key": "cancel_annual_1"
           },
-          body: "{}"
+          body: "{}",
+          signal: expect.any(AbortSignal)
         }
       ]
     ]);
