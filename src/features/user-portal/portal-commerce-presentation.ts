@@ -73,3 +73,18 @@ export function formatPortalDateTime(
     timeStyle: "short"
   }).format(date);
 }
+
+// Date-only twin of formatPortalDateTime: button labels that also carry
+// the action name (e.g. the period-end downgrade) stay on one line at
+// narrow card widths. The full date + time stays visible in the pending
+// banner above the grid and in the button's title attribute.
+export function formatPortalDate(
+  value: string,
+  locale: PortalCommercePresentationLocale
+) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+    dateStyle: "medium"
+  }).format(date);
+}
