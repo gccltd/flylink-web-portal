@@ -5,7 +5,7 @@ import {
   useRef,
   useState
 } from "react";
-import { ArrowDownToLine, Circle, Layers, LoaderCircle } from "lucide-react";
+import { ArrowDownToLine, Circle, Crown, Layers, LoaderCircle } from "lucide-react";
 import {
   CoinsPurchaseDialog,
   isPortalCoinOrderTerminal,
@@ -408,6 +408,19 @@ function LegacyMarketplacePanel({
   const pendingOffer = pendingSwitch
     ? catalog.offers.find((item) => item.offerRef === pendingSwitch.toOfferRef)
     : null;
+  // The current plan is named once, in the page header above the grid.
+  // Per-card "当前套餐：…" lines are hidden in this view (see
+  // hideCurrentContext on MarketplaceOfferCard) so the name and expiry
+  // are not repeated on every card. Shown only once the catalog is
+  // ready, so the title resolves to the server plan name, never a bare
+  // offer ref.
+  const currentOffer = planSwitchState?.current && catalog.status === "ready"
+    ? catalog.offers.find((item) => item.offerRef === planSwitchState.current?.offerRef) ?? null
+    : null;
+  const currentPlanTitle = currentOffer
+    ? currentOffer.title[locale]
+    : null;
+  const currentPlanValidUntil = planSwitchState?.current?.validUntil ?? null;
   const productBusy = purchaseFlow.phase === "loading_detail"
     || purchaseFlow.phase === "loading_preview"
     || purchaseFlow.phase === "submitting";
@@ -540,6 +553,18 @@ function LegacyMarketplacePanel({
       aria-label={zh ? "商城目录" : "Marketplace catalog"}
       aria-busy={catalog.status === "loading" || productBusy || undefined}
     >
+      <header className="portal-marketplace-header">
+        <h2>{zh ? "套餐商城" : "Marketplace"}</h2>
+        <p>{zh ? "管理当前套餐，选购适合你的流量方案。" : "Manage your current plan and pick the data plan that fits you."}</p>
+        {currentPlanTitle && currentPlanValidUntil ? (
+          <p className="portal-marketplace-header__current">
+            <Crown aria-hidden="true" />
+            {zh
+              ? `当前套餐：${currentPlanTitle}，有效期至 ${formatPortalDateTime(currentPlanValidUntil, locale)}`
+              : `Current plan: ${currentPlanTitle}, expires ${formatPortalDateTime(currentPlanValidUntil, locale)}`}
+          </p>
+        ) : null}
+      </header>
       {catalog.status === "unavailable" ? (
         <div
           aria-live="polite"
@@ -623,6 +648,7 @@ function LegacyMarketplacePanel({
             {planOffers.map((offer) => (
               <MarketplaceOfferCard
                 busy={productBusy}
+                hideCurrentContext
                 key={offer.offerRef}
                 locale={locale}
                 mode="purchase"

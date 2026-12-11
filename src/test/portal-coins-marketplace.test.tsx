@@ -437,7 +437,7 @@ describe("Portal server-backed Marketplace", () => {
     expect(readPlanSwitchState).toHaveBeenCalledTimes(2);
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(await screen.findByRole("button", { name: "Renew: Plus monthly" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Downgrade at period end.*Basic monthly/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Downgrade \(.*Basic monthly/ })).toBeInTheDocument();
     expect(commerce.createOrder).toHaveBeenCalledTimes(1);
   });
 
@@ -467,7 +467,7 @@ describe("Portal server-backed Marketplace", () => {
     render(createElement(MarketplacePanel, {
       commerceClient: commerce, locale: "en", sessionRef: session.sessionRef!, theme: "light"
     }));
-    await screen.findByRole("button", { name: /Downgrade at period end.*Basic monthly/ });
+    await screen.findByRole("button", { name: /Downgrade \(.*Basic monthly/ });
     const firstDialog = await confirmSwitch(switchBasic, 20);
     await act(async () => fireEvent.click(within(firstDialog).getByRole("button", { name: "Refresh Order" })));
     await waitFor(() => expect(readPlanSwitchState).toHaveBeenCalledTimes(2));
@@ -485,9 +485,14 @@ describe("Portal server-backed Marketplace", () => {
     await waitFor(() => expect(readPlanSwitchState).toHaveBeenCalledTimes(3));
     fireEvent.click(within(secondDialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByText(/Pending downgrade:/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Current plan: Plus monthly/)).toHaveLength(2);
-    expect(plusCard).toHaveTextContent(formatPortalDateTime(renewedUntil, "en"));
-    expect(plusCard).not.toHaveTextContent(formatPortalDateTime(switchExpiry, "en"));
+    // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    // The renewed expiry therefore lives on the header line, not the card.
+    expect(screen.getAllByText(/Current plan: Plus monthly/)).toHaveLength(1);
+    const headerCurrent = screen.getByText(/Current plan: Plus monthly, expires/);
+    expect(headerCurrent).toHaveTextContent(formatPortalDateTime(renewedUntil, "en"));
+    expect(headerCurrent).not.toHaveTextContent(formatPortalDateTime(switchExpiry, "en"));
+    expect(plusCard).not.toHaveTextContent(formatPortalDateTime(renewedUntil, "en"));
     expect(commerce.createOrder).toHaveBeenCalledTimes(2);
   });
 
@@ -694,7 +699,9 @@ describe("Portal server-backed Marketplace", () => {
       for (let step = 0; step < 8; step += 1) await Promise.resolve();
     });
     expect(readPlanSwitchState).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(2);
+    // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(1);
     expect(screen.queryByText(/Pending downgrade:/)).not.toBeInTheDocument();
     expect(commerce.createOrder).not.toHaveBeenCalled();
     expect(commerce.listOffers).toHaveBeenCalledTimes(1);
@@ -755,7 +762,9 @@ describe("Portal server-backed Marketplace", () => {
     });
     expect(readPlanSwitchState).toHaveBeenCalledTimes(3);
     await act(async () => laterRead.resolve(switchState(switchBasic)));
-    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(2);
+    // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(1);
     await advanceSwitchClock(60_000);
     expect(readPlanSwitchState).toHaveBeenCalledTimes(3);
     expect(commerce.createOrder).not.toHaveBeenCalled();
@@ -783,7 +792,9 @@ describe("Portal server-backed Marketplace", () => {
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     await settleSwitchRead();
     expect(readPlanSwitchState).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(2);
+    // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(1);
     view.unmount();
     act(() => window.dispatchEvent(new Event("focus")));
     await advanceSwitchClock(60_000);
@@ -818,7 +829,9 @@ describe("Portal server-backed Marketplace", () => {
       await settleSwitchRead();
       await act(async () => oldRead.resolve(switchState(switchPlus, true)));
       expect(screen.queryByText(/Pending downgrade:/)).not.toBeInTheDocument();
-      expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(2);
+      // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(1);
       await advanceSwitchClock(60_000);
       expect(readPlanSwitchState).toHaveBeenCalledTimes(replacement === "client" ? 2 : 3);
       if (replacement === "client") expect(nextClient.readPlanSwitchState).toHaveBeenCalledTimes(1);
@@ -861,7 +874,9 @@ describe("Portal server-backed Marketplace", () => {
     expect(readPlanSwitchState).toHaveBeenCalledTimes(1);
     await advanceSwitchClock(1);
     expect(readPlanSwitchState).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(2);
+    // Mall responsive (2026-12-11): the current plan is named once, in
+    // the page header; the per-card copy is hidden in the marketplace view.
+    expect(screen.getAllByText(/Current plan: Basic monthly/)).toHaveLength(1);
   });
 
   test.each(["quote_expired", "quote_stale"] as const)(
