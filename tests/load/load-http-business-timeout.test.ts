@@ -13,12 +13,18 @@
 //   fetchCurrentResource GET /api/portal/resources/current
 //   fetchPaymentOrders   GET /api/portal/payments/current
 //   fetchCurrentState    GET /api/portal/access-requests/current, then
-//                        GET /api/portal/security/current (serial — the
-//                        second call blocks hydration; Phase-1 LOAD-P1-04)
+//                        GET /api/portal/security/current (serial)
 //
-// The "still pending after 60 s" tests are the unit-level evidence for
-// Phase-1 LOAD-P1-02. They use fake timers + a never-resolving fetch; if
-// a timeout is ever added, they must be updated deliberately.
+// LOAD-P1-02 (fixed 2026-12-11): every GET business read through
+// jsonRequest is now bounded to 15 s — the same bound the auth reads and
+// the wallet/referral clients already have. The "still pending after 60 s"
+// pins below for fetchCurrentResource / fetchPaymentOrders were updated
+// deliberately for that fix. Business POST writes through jsonRequest stay
+// UNBOUNDED on purpose: aborting a mutation mid-flight needs a
+// per-endpoint retry-safety audit first (pinned at the bottom of this file).
+//
+// The "still pending after 60 s" tests use fake timers + a never-resolving
+// fetch; if a timeout is ever added, they must be updated deliberately.
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createHttpUserPortalClient } from "../../src/features/user-portal/user-portal-client";
@@ -99,11 +105,47 @@ describe("portal HTTP business reads: success / mapping", () => {
     });
   });
 
-  test("fetchSecurityState rejects on a 500 with the server error text", async () => {
+  test("fetchSecurityState degrades to marked fallback on a 500 instead of rejecting (P1-04)", async () => {
     const client = createHttpUserPortalClient({
       fetchFn: vi.fn(async () => jsonResponse({ error: "portal request failed" }, 500))
     });
-    await expect(client.fetchSecurityState({ sessionRef: SESSION })).rejects.toThrow();
+    await expect(client.fetchSecurityState({ sessionRef: SESSION })).resolves.toEqual({
+      authenticatorBound: false,
+      initialAccount: false,
+      passkeyEnabled: false,
+      passkeyExported: false,
+      setupRequired: false,
+      securityDegraded: true
+    });
+  });
+
+  test("fetchSecurityState degrades to marked fallback on a 503 (P1-04)", async () => {
+    const client = createHttpUserPortalClient({
+      fetchFn: vi.fn(async () => jsonResponse({ error: "portal request failed" }, 503))
+    });
+    await expect(client.fetchSecurityState({ sessionRef: SESSION })).resolves.toEqual({
+      authenticatorBound: false,
+      initialAccount: false,
+      passkeyEnabled: false,
+      passkeyExported: false,
+      setupRequired: false,
+      securityDegraded: true
+    });
+  });
+
+  test("fetchSecurityState success carries no degraded marker (no false positive)", async () => {
+    const client = createHttpUserPortalClient({
+      fetchFn: vi.fn(async () => jsonResponse(SECURITY))
+    });
+    const state = await client.fetchSecurityState({ sessionRef: SESSION });
+    expect(state.securityDegraded).toBeUndefined();
+  });
+
+  test("fetchSecurityState still rejects on a missing sessionRef (input validation, not a read failure)", async () => {
+    const client = createHttpUserPortalClient({
+      fetchFn: vi.fn(async () => jsonResponse(SECURITY))
+    });
+    await expect(client.fetchSecurityState({ sessionRef: "  " })).rejects.toThrow();
   });
 
   test("fetchCurrentResource maps the available state", async () => {
@@ -156,42 +198,75 @@ describe("portal HTTP business reads: success / mapping", () => {
   });
 });
 
-describe("portal HTTP business reads: NO TIMEOUT (P1-02)", () => {
-  test("fetchSecurityState stays pending past 60 s when the network hangs", async () => {
+describe("portal HTTP business reads: 15 s bound (P1-02)", () => {
+  test("fetchSecurityState degrades at the 15 s bound when the network hangs (P1-04)", async () => {
     vi.useFakeTimers();
     const fetchFn = neverFetch();
     const client = createHttpUserPortalClient({ fetchFn });
-    const isSettled = track(client.fetchSecurityState({ sessionRef: SESSION }));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(isSettled()).toBe(false);
+    const promise = client.fetchSecurityState({ sessionRef: SESSION });
+    const isSettled = track(promise);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isSettled()).toBe(true);
+    await expect(promise).resolves.toEqual({
+      authenticatorBound: false,
+      initialAccount: false,
+      passkeyEnabled: false,
+      passkeyExported: false,
+      setupRequired: false,
+      securityDegraded: true
+    });
     expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/portal/security/current");
   });
 
-  test("fetchCurrentResource stays pending past 60 s when the network hangs", async () => {
+  test("fetchCurrentResource rejects at the 15 s bound when the network hangs (P1-02)", async () => {
     vi.useFakeTimers();
     const fetchFn = neverFetch();
     const client = createHttpUserPortalClient({ fetchFn });
-    const isSettled = track(client.fetchCurrentResource({ sessionRef: SESSION }));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(isSettled()).toBe(false);
+    const promise = client.fetchCurrentResource({ sessionRef: SESSION });
+    const isSettled = track(promise);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isSettled()).toBe(true);
+    await expect(promise).rejects.toThrow("Portal request timed out.");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/portal/resources/current");
   });
 
-  test("fetchPaymentOrders stays pending past 60 s when the network hangs", async () => {
+  test("fetchPaymentOrders rejects at the 15 s bound when the network hangs (P1-02)", async () => {
     vi.useFakeTimers();
     const fetchFn = neverFetch();
     const client = createHttpUserPortalClient({ fetchFn });
-    const isSettled = track(client.fetchPaymentOrders({ userRef: USER, sessionRef: SESSION }));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(isSettled()).toBe(false);
+    const promise = client.fetchPaymentOrders({ userRef: USER, sessionRef: SESSION });
+    const isSettled = track(promise);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isSettled()).toBe(true);
+    await expect(promise).rejects.toThrow("Portal request timed out.");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     const [url] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/portal/payments/current");
   });
 
-  test("fetchCurrentState hydration stalls past 60 s when the serial security call hangs (P1-04 path)", async () => {
+  test("fetchCurrentState rejects at the 15 s bound when access-requests/current hangs (P1-02)", async () => {
+    // The first serial read of hydration is a GET, so it is bounded too —
+    // a hung access-requests call now fails fast (and the page's hydration
+    // catch shows the retryable unavailable state) instead of stalling
+    // hydration forever.
+    vi.useFakeTimers();
+    const fetchFn = neverFetch();
+    const client = createHttpUserPortalClient({ fetchFn });
+    const promise = client.fetchCurrentState({ userRef: USER, sessionRef: SESSION });
+    const isSettled = track(promise);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isSettled()).toBe(true);
+    await expect(promise).rejects.toThrow("Portal request timed out.");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(url)).toContain("/api/portal/access-requests/current");
+  });
+
+  test("fetchCurrentState hydration resolves with degraded security when the serial security call hangs (P1-04)", async () => {
     vi.useFakeTimers();
     const fetchFn = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
@@ -201,19 +276,29 @@ describe("portal HTTP business reads: NO TIMEOUT (P1-02)", () => {
       return new Promise<Response>(() => {});
     });
     const client = createHttpUserPortalClient({ fetchFn });
-    const isSettled = track(client.fetchCurrentState({ userRef: USER, sessionRef: SESSION }));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(isSettled()).toBe(false);
-    // The access-requests call completed; the serial security call is the
-    // one still hanging — hydration has no fallback past it.
+    const promise = client.fetchCurrentState({ userRef: USER, sessionRef: SESSION });
+    const isSettled = track(promise);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isSettled()).toBe(true);
+    const state = await promise;
+    // The access-requests call completed; the serial security call hit the
+    // 15 s bound and degraded instead of stalling hydration past 60 s.
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(String(fetchFn.mock.calls[1]?.[0])).toBe("/api/portal/security/current");
+    expect(state.security).toEqual({
+      authenticatorBound: false,
+      initialAccount: false,
+      passkeyEnabled: false,
+      passkeyExported: false,
+      setupRequired: false,
+      securityDegraded: true
+    });
+    expect(state.subscriptionRequests).toEqual([]);
   });
 
-  test("fetchCurrentState rejects outright when the security call returns 503 (no degraded hydration)", async () => {
-    // Honest behaviour pin for P1-04: in the legacy path the security read
-    // is awaited serially inside fetchCurrentState, so a 503 there fails
-    // the whole state load instead of degrading to the fallback flags.
+  test("fetchCurrentState resolves with degraded security when the security call returns 503 (P1-04)", async () => {
+    // Was: a 503 on the serial security read rejected the whole state
+    // load. Now hydration succeeds with fallback flags marked degraded.
     const fetchFn = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.includes("/api/portal/access-requests/current")) {
@@ -222,7 +307,61 @@ describe("portal HTTP business reads: NO TIMEOUT (P1-02)", () => {
       return jsonResponse({ error: "portal request failed" }, 503);
     });
     const client = createHttpUserPortalClient({ fetchFn });
-    await expect(client.fetchCurrentState({ userRef: USER, sessionRef: SESSION }))
-      .rejects.toThrow();
+    const state = await client.fetchCurrentState({ userRef: USER, sessionRef: SESSION });
+    expect(state.security).toEqual({
+      authenticatorBound: false,
+      initialAccount: false,
+      passkeyEnabled: false,
+      passkeyExported: false,
+      setupRequired: false,
+      securityDegraded: true
+    });
+    expect(state.subscriptionRequests).toEqual([]);
+  });
+
+  test("fetchCurrentState keeps real security flags when the security call succeeds (no false degrade)", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/portal/access-requests/current")) {
+        return jsonResponse({ items: [], accountEntitlements: [] });
+      }
+      return jsonResponse(SECURITY);
+    });
+    const client = createHttpUserPortalClient({ fetchFn });
+    const state = await client.fetchCurrentState({ userRef: USER, sessionRef: SESSION });
+    expect(state.security).toEqual({
+      authenticatorBound: true,
+      initialAccount: false,
+      passkeyEnabled: true,
+      passkeyExported: false,
+      setupRequired: false
+    });
+  });
+});
+
+describe("portal HTTP business writes: deliberately UNBOUNDED (P1-02 boundary)", () => {
+  test("createPaymentCheckout stays pending past 60 s when the network hangs", async () => {
+    // Deliberate scope boundary, not an oversight: bounding a POST means
+    // aborting a mutation mid-flight, and each business write needs its
+    // own retry-safety audit (idempotency / server dedupe) before it gets
+    // a timeout. If a bound is ever added here, update this test with it.
+    vi.useFakeTimers();
+    const fetchFn = neverFetch();
+    const client = createHttpUserPortalClient({ fetchFn });
+    const isSettled = track(client.createPaymentCheckout({
+      userRef: USER,
+      sessionRef: SESSION,
+      planId: "monthly_basic",
+      clientTarget: "clash",
+      channel: "alipay",
+      device: "web"
+    }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isSettled()).toBe(false);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/portal/payments/checkout");
+    expect(init.method).toBe("POST");
+    expect(init.signal).toBeUndefined();
   });
 });

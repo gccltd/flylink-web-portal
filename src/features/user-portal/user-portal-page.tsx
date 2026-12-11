@@ -1592,6 +1592,10 @@ export function UserPortalPage({
   const [passkeyPending, setPasskeyPending] = useState(false);
   const [passkeyError, setPasskeyError] = useState("");
   const [securitySetupRequired, setSecuritySetupRequired] = useState(false);
+  // LOAD-P1-04: true when hydration degraded the security read (the
+  // /api/portal/security/current call failed). The profile panel renders
+  // that as temporarily unavailable instead of a false "not bound".
+  const [securityDegraded, setSecurityDegraded] = useState(false);
   const [secondFactorChallenge, setSecondFactorChallenge] = useState<PortalSecondFactorChallenge | null>(null);
   const [secondFactorCode, setSecondFactorCode] = useState("");
   const [passkeyProof, setPasskeyProof] = useState("");
@@ -1856,6 +1860,7 @@ export function UserPortalPage({
       setAuthenticatorBound(portalState.security?.authenticatorBound ?? false);
       setPasskeyExported(portalState.security?.passkeyExported ?? false);
       setSecuritySetupRequired(portalState.security?.setupRequired ?? false);
+      setSecurityDegraded(portalState.security?.securityDegraded ?? false);
       setAccountEntitlements(accountEntitlementRows);
       setPaymentOrders([...hydratedPaymentOrders].sort((left, right) => right.createdAt.localeCompare(left.createdAt)));
       setLastPaymentOrderRef(hydratedPaymentOrders[0]?.orderRef ?? null);
@@ -3151,6 +3156,9 @@ export function UserPortalPage({
                 authenticatorBound,
                 authenticatorPending,
                 authenticatorError: authenticatorError || undefined,
+                // LOAD-P1-04: degraded hydration — the security read failed,
+                // so the panel must not present a false "not bound".
+                securityUnavailable: securityDegraded,
                 // Only a password sign-in proves a password is set. There
                 // is no password-last-changed source, so none is shown.
                 passwordSet: portalSession.authMode === "password",

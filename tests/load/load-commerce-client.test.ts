@@ -2,12 +2,16 @@
 //
 // Commerce client (src/features/user-portal/commerce/commerce-client.ts):
 // this is the load path for the marketplace/offers view AND the coin-order
-// half of the orders view. Its internal `request()` does a plain
-// `await fetchFn(url, init)` — NO timeout, NO AbortController, NO signal
-// at all. That is the concrete unit-level evidence for Phase-1 LOAD-P1-02
-// (business fetches unbounded). The "no timeout" tests below pin the
-// current behaviour honestly: a hung request stays pending past 60 s.
-// If a timeout is ever added, these tests must be updated deliberately.
+// half of the orders view.
+//
+// LOAD-P1-02 (fixed 2026-12-11): its internal `request()` now bounds every
+// GET read to 15 s with an AbortController (same bound the wallet/referral
+// clients already have); `readPlanSwitchState`, which bypasses `request()`,
+// got the same inline bound. The "no timeout" tests below that pinned a
+// hung request staying pending past 60 s were updated deliberately for
+// that fix. Business POST writes stay UNBOUNDED on purpose — aborting a
+// mutation mid-flight needs a per-endpoint retry-safety audit first
+// (pinned at the bottom of this file).
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -74,6 +78,18 @@ function jsonResponse(body: unknown, status = 200) {
     status,
     headers: { "Content-Type": "application/json" }
   });
+}
+
+/** A fetch that hangs until its AbortSignal fires, like a real hung request. */
+function hangingFetch() {
+  const fetchFn = vi.fn<typeof fetch>(async (_url, init) => {
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(new DOMException("The operation was aborted.", "AbortError"));
+      });
+    });
+  });
+  return fetchFn;
 }
 
 afterEach(() => {
@@ -210,31 +226,94 @@ describe("commerce client load states (marketplace + coin orders)", () => {
       .rejects.toMatchObject({ code: "commerce_request_failed", retryable: true });
   });
 
-  test("NO TIMEOUT (P1-02): a hung listOffers stays pending past 60 s and is sent with no signal", async () => {
+  test("TIMEOUT (P1-02): a hung listOffers rejects at the 15 s bound with a retryable failure", async () => {
+    vi.useFakeTimers();
+    const fetchFn = hangingFetch();
+    const client = createPortalCoinCommerceClient({ fetchFn });
+    const pending = client.listOffers({ sessionRef: SESSION });
+    let settled = false;
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    await expect(pending).rejects.toMatchObject({
+      code: "commerce_request_failed",
+      retryable: true
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/portal/catalog/offers");
+    // The read is now sent with a real AbortSignal (it was undefined before).
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.signal?.aborted).toBe(true);
+  });
+
+  test("TIMEOUT (P1-02): a hung listOrders rejects at the 15 s bound", async () => {
+    vi.useFakeTimers();
+    const fetchFn = hangingFetch();
+    const client = createPortalCoinCommerceClient({ fetchFn });
+    const pending = client.listOrders({ sessionRef: SESSION, limit: 25 });
+    let settled = false;
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(settled).toBe(true);
+    await expect(pending).rejects.toMatchObject({
+      code: "commerce_request_failed",
+      retryable: true
+    });
+  });
+
+  test("TIMEOUT (P1-02): a hung getOffer rejects at the 15 s bound", async () => {
+    vi.useFakeTimers();
+    const fetchFn = hangingFetch();
+    const client = createPortalCoinCommerceClient({ fetchFn });
+    const pending = client.getOffer({ sessionRef: SESSION, offerRef: "offer_monthly_50gb" });
+    let settled = false;
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(settled).toBe(true);
+    await expect(pending).rejects.toMatchObject({ code: "commerce_request_failed" });
+  });
+
+  test("TIMEOUT (P1-02): a hung readPlanSwitchState rejects at the 15 s bound", async () => {
+    vi.useFakeTimers();
+    const fetchFn = hangingFetch();
+    const client = createPortalCoinCommerceClient({ fetchFn });
+    const pending = client.readPlanSwitchState({ sessionRef: SESSION });
+    let settled = false;
+    void pending.then(() => { settled = true; }, () => { settled = true; });
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(settled).toBe(true);
+    await expect(pending).rejects.toMatchObject({ code: "commerce_request_failed" });
+  });
+
+  test("TIMEOUT (P1-02): a hung createOrder POST stays pending past 60 s (writes deliberately unbounded)", async () => {
+    // Deliberate scope boundary, not an oversight: bounding a POST means
+    // aborting a mutation mid-flight. createOrder carries an idempotency
+    // key, but the per-endpoint retry-safety audit is a separate decision.
     vi.useFakeTimers();
     const fetchFn = vi.fn<typeof fetch>(async () => new Promise<Response>(() => {}));
     const client = createPortalCoinCommerceClient({ fetchFn });
-    const pending = client.listOffers({ sessionRef: SESSION });
+    const pending = client.createOrder({
+      sessionRef: SESSION,
+      quoteRef: "quote_001",
+      idempotencyKey: "idem_001_1234567890"
+    });
     let settled = false;
     void pending.then(() => { settled = true; }, () => { settled = true; });
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(settled).toBe(false);
     expect(fetchFn).toHaveBeenCalledTimes(1);
-    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(init.signal).toBeUndefined();
-  });
-
-  test("NO TIMEOUT (P1-02): a hung listOrders stays pending past 60 s", async () => {
-    vi.useFakeTimers();
-    const fetchFn = vi.fn<typeof fetch>(async () => new Promise<Response>(() => {}));
-    const client = createPortalCoinCommerceClient({ fetchFn });
-    const pending = client.listOrders({ sessionRef: SESSION, limit: 25 });
-    let settled = false;
-    void pending.then(() => { settled = true; }, () => { settled = true; });
-
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(settled).toBe(false);
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/portal/commerce/orders");
+    expect(init.method).toBe("POST");
   });
 
   test("duplicate requests: the client has NO in-flight merge — two concurrent listOffers fetch twice", async () => {

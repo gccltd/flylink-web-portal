@@ -490,3 +490,40 @@ The right-hand Dashboard Start card is restyled as a client recommendation card 
 **Credential safety:** rendering the Dashboard never invokes subscription delivery or reveal. An already session-owned active legacy link can be displayed immediately; otherwise the user expressly requests viewing through More. Legacy reset is a confirmed action with scoped recovery key and reuse of owner/state validation. Wallet-first account credentials remain in the original explicit Start delivery/acknowledgement flow, and reset is unavailable from this new panel. QR generation happens locally from the currently visible link; no URL/QR is persisted. Client cards copy the link and open the actual guide instead of inventing incompatible automatic deep links. UI does not claim one-click configuration completed.
 
 QA gates: exact-head Lint, Vitest, Build, Verify, then protected Preview pixel checks and independent review; Draft PR #17 only.
+
+## Card touch feedback — Yi 2026-12-11 (hover/press split by clickability)
+
+- Yi ruled that hover/press feedback follows clickability, not the card
+  shape: display-only container cards stay static; clickable order rows get
+  light hover; buttons and icons inside cards keep light hover, press
+  scale and a visible focus ring.
+- Static now: the four dashboard panels (marketplace/subscription,
+  orders, wallet, start) — the v3 `@media (hover: hover) and (pointer:
+  fine) and (min-width: 1024px)` rule that lifted them `translateY(-1px)`
+  with a border/shadow change is deleted — and the plan article inside
+  the marketplace panel (its `translateY(-2px)` / `translateY(-1px)`
+  hovers in the concept-v4 sheet are deleted). The subscription /
+  connection-management panel shares the marketplace panel class, so it
+  goes static with it and no longer shifts while its copy/reset/QR/client
+  buttons are clicked. The hero card (current plan / remaining traffic /
+  wallet balance) never had a container hover rule.
+- Order rows kept: brighter background + inset accent + slightly deeper
+  bottom border on hover, `cursor: pointer`, the existing 3px focus
+  outline, and the existing press `scale(.985)`; the sideways
+  `translateX` on hover is removed in both the v3 and concept-v4 sheets.
+- Buttons kept: hero actions, wallet/start primary buttons, marketplace
+  purchase buttons, subscription actions/clients/QR download and the
+  "查看全部" / "去商城" link buttons keep light hover, press scale
+  (~0.985) and a visible focus ring. Only the hover lift
+  (`translateY(-1px)`) was removed from the v3 button hover group; no
+  button logic, copy, layout size or colour was changed.
+- History note: the 2026-11-20 "remove all hover/press" change (commit
+  084c25b) never landed on main, so at this base there was no
+  "no :hover / :active anywhere" test to update. The reduced-motion
+  blocks still list the panel `:hover` selectors as a neutralising guard
+  only. The new guard is the allowlist contract test
+  `src/test/portal-dashboard-card-feedback.test.ts`.
+- Out of scope, left untouched: the standalone Marketplace page article
+  lift (`.portal-commerce-layout--marketplace`, glass-3pages sheet),
+  referral/commerce surfaces, and gccwebos-mobile, whose only `:hover`
+  rules are already button-level (no container-card hover exists there).

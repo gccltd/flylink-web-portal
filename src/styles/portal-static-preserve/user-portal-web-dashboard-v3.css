@@ -789,28 +789,18 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-marketplace:hover,
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders:hover,
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-wallet:hover,
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start:hover {
-    border-color: rgba(172, 210, 255, 0.73);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34),
-      0 15px 32px rgba(29, 45, 110, 0.17),
-      0 0 0 1px rgba(126, 167, 250, 0.11);
-    transform: translateY(-1px);
-  }
-
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-marketplace .portal-marketplace-card article:hover {
-    border-color: rgba(170, 220, 255, 0.66);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.19),
-      0 5px 14px rgba(24, 48, 112, 0.12);
-  }
-
+  /* Card touch feedback (Yi 2026-12-11): the four dashboard panels
+     (marketplace/subscription, orders, wallet, start) are display-only
+     containers, so they stay static — no hover lift, border or shadow
+     change — and the plan article inside the marketplace panel is static
+     too. Only the clickable order rows and the buttons inside the cards
+     get hover feedback. The reduced-motion block below still lists the
+     panel :hover selectors as a guard; it neutralises, not creates,
+     feedback. */
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:hover {
     border-radius: 9px;
     background: rgba(165, 192, 255, 0.13);
     box-shadow: inset 2px 0 0 rgba(66, 218, 247, 0.70);
-    transform: translateX(2px);
   }
 
   .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action:hover,
@@ -819,7 +809,6 @@
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-start > .portal-primary-button:hover:not(:disabled) {
     filter: brightness(1.07);
     box-shadow: 0 7px 19px rgba(62, 97, 221, 0.19);
-    transform: translateY(-1px);
   }
 
   .portal-v2-shell.portal-v2-shell--web .portal-v2-hero-action:active,

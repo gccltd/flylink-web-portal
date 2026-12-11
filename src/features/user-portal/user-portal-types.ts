@@ -493,6 +493,12 @@ export type PortalUserSecurityState = {
   passkeyEnabled: boolean;
   passkeyExported: boolean;
   setupRequired: boolean;
+  // LOAD-P1-04: true when the flags below are fallback values because the
+  // /api/portal/security/current read itself failed (503 / timeout / hang),
+  // not because the server reported them. Absent/false means the server
+  // actually returned these flags. The profile page renders a degraded
+  // state as temporarily unavailable instead of a false "not bound".
+  securityDegraded?: boolean;
 };
 
 export type PortalAuthenticatorEnrollment = {

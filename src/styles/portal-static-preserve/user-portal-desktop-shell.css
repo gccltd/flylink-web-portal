@@ -760,6 +760,18 @@
     color: #0b93b8;
   }
 
+  /* Card touch feedback (Yi 2026-12-11): the text buttons inside the
+     dashboard cards ("查看全部", "去商城") get the same light treatment as
+     the other card buttons — underline on hover, visible focus ring. */
+  .portal-v2-shell.portal-v2-shell--web .portal-link-button:hover {
+    text-decoration: underline;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-link-button:focus-visible {
+    outline: 3px solid #48baf0;
+    outline-offset: 2px;
+  }
+
   /* ---- Two-column dashboard grid (wide) / single column (narrow) ---- */
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-grid:not(.usage) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -897,6 +909,9 @@
     border-radius: 0;
     background: transparent;
     padding: 10px 2px;
+    /* Card touch feedback (Yi 2026-12-11): the whole row is a button, so
+       the pointer cursor says so. */
+    cursor: pointer;
   }
 
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:last-child {
@@ -904,7 +919,9 @@
   }
 
   .portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:hover {
-    border-color: #e3ebf3;
+    /* Light feedback only: slightly deeper bottom border + brighter
+       background. No translate — the row never shifts under the pointer. */
+    border-color: #d5e0ec;
     background: #f8fbfe;
   }
 
@@ -980,7 +997,7 @@
 
   .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-list button:hover {
     background: #1a2c42;
-    border-color: #1e2f47;
+    border-color: #35506a;
   }
 
   .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-main strong,
@@ -1341,5 +1358,81 @@
 
   .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-orders-panel .portal-order-table-wrap {
     background: #16273f;
+  }
+}
+
+/* ---- Marketplace responsive overrides (2026-12-11) ----
+   This file loads last, so these rules beat the glass layer where it
+   keys the card grid off the viewport (3 columns >= 721px, forced
+   back to 2 at 721-1180px) and where it truncates purchase buttons
+   with nowrap + ellipsis. The grid mirrors the container queries in
+   user-portal-commerce.css with the glass layer's own long selector;
+   equal specificity, later source order, so the container width wins.
+   The button rule is the P2 fix's second half: the downgrade label
+   is now date-only, and any long label wraps instead of being cut
+   off — buttons stay bottom-aligned because the card is a flex
+   column with margin-top: auto on the actions row. */
+
+@container marketplace (min-width: 900px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container marketplace (max-width: 559px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Long purchase labels wrap instead of truncating (P2). The glass
+   layer also bumps these buttons to 16px; the flat shell keeps the
+   commerce base 14px so the date-carrying downgrade label fits on
+   one line at two-column widths instead of wrapping. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__purchase {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
+  font-size: 14px;
+}
+
+/* Plan names wrap instead of truncating: at 1280px the three cards
+   are ~315px wide and "100 GB 月度套餐" at 20px does not fit beside
+   the 64px mark, so the glass layer's nowrap cut it to "100 GB 月度…".
+   The head grows to two lines where needed; the grid keeps the three
+   cards equal height and the buttons bottom-aligned. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card .portal-marketplace-card__head h3 {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  /* Balance the two lines instead of stranding one character ("餐")
+     on the second line at 1280px. */
+  text-wrap: balance;
+}
+
+/* Owned packs panel: tighter than the glass group's 22px/24px so the
+   empty state lands near 120px tall in total. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-owned-data-packs {
+  padding: 14px 20px;
+  margin-bottom: 12px;
+}
+
+/* Narrow containers: compress card padding and the illustration tile
+   so the price, benefits and rules stay readable at two columns. */
+@container marketplace (max-width: 899px) {
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article {
+    padding: 20px 16px 18px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__mark {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__mark svg {
+    width: 26px;
+    height: 26px;
   }
 }

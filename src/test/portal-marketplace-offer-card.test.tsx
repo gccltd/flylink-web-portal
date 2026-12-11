@@ -312,4 +312,61 @@ describe("Shared marketplace offer-card presentation", () => {
     fireEvent.click(button);
     expect(onPrimary).toHaveBeenCalledTimes(1);
   });
+
+  test.each([
+    ["zh", "期末降级（2027年9月5日）", "2027年9月5日", "00:04"],
+    ["en", "Downgrade (Sep 5, 2027)", "Sep 5, 2027", "12:04 AM"],
+  ] as const)("the %s downgrade label keeps the day on one line and the exact time in the title", (locale, label, date, time) => {
+    // P2 (2026-12-11): "期末降级（2027年9月5日 00:04 生效）" is ~273px
+    // and was cut off inside the ~233px button by the glass layer's
+    // nowrap + ellipsis. The label now carries the date only; the full
+    // date + time stays in the pending banner and the button title.
+    const offer = offerFor("plan", 20);
+    render(<ul>
+      <MarketplaceOfferCard
+        busy={false} locale={locale} mode="purchase" offer={offer}
+        onPrimary={vi.fn()}
+        planAction={{
+          action: "downgrade",
+          chargeUnits: null,
+          currentTitle: "200 GB 年度套餐",
+          currentValidUntil: "2027-09-05T00:04:00.000Z",
+          effectiveAt: "2027-09-05T00:04:00.000Z",
+          reasonCode: null
+        }}
+      />
+    </ul>);
+    const button = screen.getByRole("button", { name: new RegExp(label.replace(/[()]/g, "\\$&")) });
+    expect(button).toBeEnabled();
+    expect(button).toHaveTextContent(label);
+    expect(button).not.toHaveTextContent(time);
+    expect(button.getAttribute("title")).toContain(date);
+    expect(button.getAttribute("title")).toContain(time);
+  });
+
+  test("hiding the current-plan context keeps the card usable without repeating it", () => {
+    // The Marketplace view shows the current plan once in the page
+    // header; the per-card line is hidden there (default keeps it for
+    // the dashboard card).
+    const offer = offerFor("plan", 20);
+    const { container } = render(<ul>
+      <MarketplaceOfferCard
+        busy={false} locale="zh" mode="purchase" offer={offer}
+        hideCurrentContext
+        onPrimary={vi.fn()}
+        planAction={{
+          action: "unavailable",
+          chargeUnits: null,
+          currentTitle: "200 GB 年度套餐",
+          currentValidUntil: "2027-09-05T00:04:00.000Z",
+          effectiveAt: null,
+          reasonCode: null
+        }}
+      />
+    </ul>);
+    expect(container.querySelector(".portal-marketplace-card__context")).toBeNull();
+    expect(screen.queryByText(/当前套餐：200 GB 年度套餐/)).toBeNull();
+    expect(screen.getByRole("button", { name: /继续购买/ })).toBeEnabled();
+    expect(screen.getByText(/排队生效/)).toBeInTheDocument();
+  });
 });

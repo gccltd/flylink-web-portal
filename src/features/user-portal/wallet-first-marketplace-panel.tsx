@@ -616,6 +616,10 @@ export function WalletFirstMarketplacePanel({
       className="portal-commerce-layout portal-commerce-layout--marketplace"
       data-commerce-model="wallet_first_unique_v1"
     >
+      <header className="portal-marketplace-header">
+        <h2>{zh ? "套餐商城" : "Marketplace"}</h2>
+        <p>{zh ? "管理当前套餐，选购适合你的流量方案。" : "Manage your current plan and pick the data plan that fits you."}</p>
+      </header>
       {load.status === "unavailable" ? (
         <div aria-live="polite" className="portal-marketplace-state" data-state="unavailable" role="status">
           <MarketplaceNotice state="unavailable" />

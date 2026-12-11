@@ -82,9 +82,18 @@ function endpoint(baseUrl: string, path: string) {
 
 async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit = {}) {
   const path = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.origin).pathname;
-  const bounded = new Set([
+  const method = (init.method ?? "GET").toUpperCase();
+  // LOAD-P1-02: every GET business read is bounded to 15 s — the same bound
+  // the auth reads and the wallet/referral clients already have. (LOAD-P1-04
+  // first bounded /api/portal/security/current by path; the GET rule now
+  // covers it along with access-requests/current, resources/current and
+  // payments/current.) Non-GET requests stay bounded only for the auth
+  // flows below (30 s): business writes are NOT bounded until each
+  // endpoint's retry safety is audited, because aborting a mutation
+  // mid-flight can leave its commit ambiguous.
+  const bounded = method === "GET" || new Set([
     "/api/portal/session", "/api/portal/password/session", "/api/portal/password/second-factor",
-    "/api/portal/registration", "/api/portal/browser-session", "/api/portal/browser-session/logout",
+    "/api/portal/registration", "/api/portal/browser-session/logout",
     "/api/portal/access-requests/reset-link"
   ]).has(path);
   const controller = bounded ? new AbortController() : null;
@@ -115,7 +124,7 @@ async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit
           const error = new Error("Portal request timed out.");
           controller.abort(error);
           reject(error);
-        }, init.method === "GET" ? 15_000 : 30_000);
+        }, method === "GET" ? 15_000 : 30_000);
       })
     ]);
   } finally {
@@ -163,6 +172,14 @@ function fallbackHttpSecurityState(): PortalUserSecurityState {
     passkeyExported: false,
     setupRequired: false
   };
+}
+
+// LOAD-P1-04: the fallback flags above, marked so the UI can tell "the
+// security read failed" apart from "the server says nothing is bound".
+// Hydration degrades to this instead of failing outright; the profile page
+// shows the state as temporarily unavailable rather than a false "not bound".
+function degradedHttpSecurityState(): PortalUserSecurityState {
+  return { ...fallbackHttpSecurityState(), securityDegraded: true };
 }
 
 function mapSecurityState(raw: Record<string, unknown> | undefined): PortalUserSecurityState {
@@ -1164,12 +1181,25 @@ export function createHttpUserPortalClient(
         ? (body.accountEntitlements as Record<string, unknown>[]).map((item) => mapAccountEntitlement(item))
         : [];
       const latest = subscriptionRequests[subscriptionRequests.length - 1] ?? null;
-      const security = input.sessionRef
-        ? mapSecurityState((await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
-          method: "GET",
-          headers: portalSessionHeaders(input.sessionRef)
-        })).security)
-        : fallbackHttpSecurityState();
+      // LOAD-P1-04: the security read is advisory for hydration — the
+      // entitlements and orders above are the page. A 503 / timeout / hang
+      // here used to throw out of fetchCurrentState and drop the whole
+      // portal to the "unavailable" screen (or stall it on "restoring"
+      // forever). Degrade to fallback flags marked degraded instead; the
+      // profile page renders that as temporarily unavailable.
+      let security: PortalUserSecurityState;
+      if (!input.sessionRef) {
+        security = fallbackHttpSecurityState();
+      } else {
+        try {
+          security = mapSecurityState((await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
+            method: "GET",
+            headers: portalSessionHeaders(input.sessionRef)
+          })).security);
+        } catch {
+          security = degradedHttpSecurityState();
+        }
+      }
       return {
         userRef: input.userRef,
         subscriptionRequest: latest,
@@ -1224,11 +1254,20 @@ export function createHttpUserPortalClient(
         };
       }
       const sessionRef = requiredText(input.sessionRef, "用户会话无效。");
-      const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
-        method: "GET",
-        headers: portalSessionHeaders(sessionRef)
-      });
-      return mapSecurityState(body.security);
+      // LOAD-P1-04: same degradation as fetchCurrentState — the walletFirst
+      // hydration awaits this inside Promise.all, so a failure here used
+      // to fail the whole hydration. Return degraded fallback flags
+      // instead; the caller keeps the page and the profile panel shows the
+      // security state as temporarily unavailable.
+      try {
+        const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
+          method: "GET",
+          headers: portalSessionHeaders(sessionRef)
+        });
+        return mapSecurityState(body.security);
+      } catch {
+        return degradedHttpSecurityState();
+      }
     },
 
     async requestPasswordReset(input) {

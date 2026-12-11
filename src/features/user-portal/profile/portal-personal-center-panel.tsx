@@ -23,6 +23,11 @@ export type PortalPersonalCenterSecurity = {
   authenticatorBound: boolean;
   authenticatorPending: boolean;
   authenticatorError?: string;
+  // LOAD-P1-04: the security read failed during hydration, so the flags
+  // above are fallback values, not server-reported state. The panel shows
+  // the authenticator / 2FA rows as temporarily unavailable and disables
+  // enrollment instead of presenting a false "not bound".
+  securityUnavailable?: boolean;
   passwordSet: boolean;
   onStartAuthenticatorEnrollment: () => Promise<void>;
   onChangePassword?: (input: { currentPassword: string; newPassword: string }) => Promise<void>;
@@ -138,7 +143,9 @@ export function PortalPersonalCenterPanel({
                 <h3 id="portal-account-authenticator-heading">{text(locale, "身份验证器", "Authenticator")}</h3>
               </div>
               <span className={`portal-security-status${security.authenticatorBound ? " enabled" : ""}`}>
-                {security.authenticatorBound ? text(locale, "已绑定", "Bound") : text(locale, "未绑定", "Not bound")}
+                {security.securityUnavailable
+                  ? text(locale, "暂不可用", "Unavailable")
+                  : security.authenticatorBound ? text(locale, "已绑定", "Bound") : text(locale, "未绑定", "Not bound")}
               </span>
             </div>
             <div className="portal-account-authenticator-body">
@@ -156,13 +163,18 @@ export function PortalPersonalCenterPanel({
             <button
               className="portal-account-primary"
               type="button"
-              disabled={security.authenticatorPending || security.authenticatorBound}
+              disabled={security.authenticatorPending || security.authenticatorBound || security.securityUnavailable}
               onClick={() => void security.onStartAuthenticatorEnrollment()}
             >
               {security.authenticatorBound
                 ? text(locale, "身份验证器已绑定", "Authenticator bound")
-                : text(locale, "立即绑定", "Bind now")}
+                : security.securityUnavailable
+                  ? text(locale, "暂不可用", "Unavailable")
+                  : text(locale, "立即绑定", "Bind now")}
             </button>
+            {security.securityUnavailable ? (
+              <div className="alert alert-error" role="alert">{text(locale, "安全状态暂不可用，请稍后重试。", "Security status is temporarily unavailable. Please try again later.")}</div>
+            ) : null}
             {security.authenticatorError ? (
               <div className="alert alert-error" role="alert">{security.authenticatorError}</div>
             ) : null}
@@ -194,7 +206,9 @@ export function PortalPersonalCenterPanel({
                   <small>{text(locale, "通过身份验证器进行二次验证。", "Second-factor verification via authenticator.")}</small>
                 </div>
                 <span className={`portal-security-status${security.authenticatorBound ? " enabled" : ""}`}>
-                  {security.authenticatorBound ? text(locale, "已绑定", "Bound") : text(locale, "未绑定", "Not bound")}
+                  {security.securityUnavailable
+                    ? text(locale, "暂不可用", "Unavailable")
+                    : security.authenticatorBound ? text(locale, "已绑定", "Bound") : text(locale, "未绑定", "Not bound")}
                 </span>
               </li>
             </ul>

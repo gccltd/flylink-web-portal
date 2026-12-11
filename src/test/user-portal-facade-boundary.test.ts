@@ -6,6 +6,10 @@ afterEach(() => {
 });
 
 describe("user portal production and preview facades", () => {
+  // This test dynamically imports the whole production facade graph; on
+  // the shared-CPU VM the transform alone exceeds the 5 s default and
+  // the test flakes (verified failing on the clean P1-04 base too).
+  // Timeout only — no behaviour change.
   test("loads the production facade without loading the local client module", async () => {
     vi.doMock("../features/user-portal/user-portal-local", () => {
       throw new Error("local preview module must not load through the production facade");
@@ -16,7 +20,7 @@ describe("user portal production and preview facades", () => {
     expect(Object.keys(productionFacade)).toContain("createHttpUserPortalClient");
     expect(productionFacade).not.toHaveProperty("createLocalUserPortalClient");
     expect(productionFacade).not.toHaveProperty("createLocalPreviewInitialAccounts");
-  });
+  }, 30_000);
 
   test("keeps preview account bounds, challenge generation, and explicit passwords in preview data", async () => {
     const {
