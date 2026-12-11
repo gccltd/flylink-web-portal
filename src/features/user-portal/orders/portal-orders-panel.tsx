@@ -379,7 +379,7 @@ const EMPTY_COIN_ORDERS: PortalCoinOrder[] = [];
 
 export function PortalOrdersPanel({
   locale,
-  theme = "dark",
+  theme = "light",
   filter = "all",
   onFilterChange = () => undefined,
   commerceClient,

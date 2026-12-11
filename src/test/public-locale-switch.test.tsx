@@ -43,11 +43,49 @@ describe("public portal preference switch", () => {
     expect(changes).toEqual(["dark"]);
   });
 
-  test("defaults to dark when nothing is stored", () => {
+  test("defaults to light when nothing is stored", () => {
+    render(<ThemeHarness />);
+
+    expect(screen.getByTestId("active-theme").textContent).toBe("light");
+    expect(document.documentElement.dataset.portalTheme).toBe("light");
+  });
+
+  test("respects a stored dark preference", () => {
+    window.localStorage.setItem("gccwebos-portal-theme", "dark");
+
     render(<ThemeHarness />);
 
     expect(screen.getByTestId("active-theme").textContent).toBe("dark");
     expect(document.documentElement.dataset.portalTheme).toBe("dark");
+  });
+
+  test("system dark preference does not override the light default", () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("prefers-color-scheme: dark"),
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false
+      })
+    });
+
+    try {
+      render(<ThemeHarness />);
+
+      expect(screen.getByTestId("active-theme").textContent).toBe("light");
+      expect(document.documentElement.dataset.portalTheme).toBe("light");
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia
+      });
+    }
   });
 
   test("persists selected theme and applies it to the document", () => {
