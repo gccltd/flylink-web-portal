@@ -3,12 +3,14 @@
 // Profile / account & security view (#portal=profile, the merged account
 // & security page). The panel itself is presentational: its security data
 // arrives from fetchSecurityState (see load-http-business-timeout.test.ts
-// for the wire behaviour, including the unbounded hang and the 503 that
-// fails hydration outright). These tests pin what the panel renders for
+// for the wire behaviour — since the P1-04 fix the security read is
+// bounded to 15 s and degrades to fallback flags marked degraded instead
+// of failing hydration). These tests pin what the panel renders for
 // each security state the fetch can produce — bound / unbound / pending /
-// error — and that the panel has NO loading state of its own: until the
-// page-level hydration resolves, this panel is not rendered at all (that
-// gap is a Playwright-track item, not a unit-testable state here).
+// error / degraded-unavailable — and that the panel has NO loading state
+// of its own: until the page-level hydration resolves, this panel is not
+// rendered at all (that gap is a Playwright-track item, not a
+// unit-testable state here).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -81,6 +83,17 @@ describe("profile / account & security panel states", () => {
     renderPanel(PROFILE, security({ authenticatorError: "绑定失败，请稍后重试。" }));
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("绑定失败，请稍后重试。");
+  });
+
+  test("security: degraded read shows 暂不可用, never a false 未绑定 + live bind button (P1-04)", () => {
+    const onStartAuthenticatorEnrollment = vi.fn(async () => {});
+    renderPanel(PROFILE, security({ securityUnavailable: true, onStartAuthenticatorEnrollment }));
+    expect(screen.getByText("安全状态暂不可用，请稍后重试。")).toBeInTheDocument();
+    expect(screen.getAllByText("暂不可用").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "立即绑定" })).toBeNull();
+    expect(screen.getByRole("button", { name: "暂不可用" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "暂不可用" }));
+    expect(onStartAuthenticatorEnrollment).not.toHaveBeenCalled();
   });
 
   test("security: clicking Bind now calls onStartAuthenticatorEnrollment", () => {
