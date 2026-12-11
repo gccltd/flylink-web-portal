@@ -27,3 +27,62 @@ jobs:
         run: npm run build:portal:web
       - name: Verify desktop portal build
         run: npm run verify:portal:web
+
+  # Playwright suite (tests/playwright): real-browser regression coverage
+  # for the portal build — logged-out views, routing, network-mock
+  # degradation, mocked-session flows, P1-02 timeout regressions, and the
+  # P1-01 code-split byte cap. Runs on every PR (same triggers as validate);
+  # a failure fails the PR check suite. Local build only: the plain
+  # `build:portal:web` (Cognito off), matching `npm run test:playwright` on
+  # the VM — NOT the production-profile build in load-audit.yml, whose
+  # Cognito-on shape the mocked-session specs are not written against.
+  # Separate job (not steps in validate) so the suite is its own check and
+  # can be re-run alone; cost is one extra `npm ci` + build (~2–3 min).
+  # No retries: the config runs retries: 0, so a flaky test fails loudly
+  # instead of being masked.
+  playwright:
+    # Pinned to 24.04, not ubuntu-latest: @playwright/test 1.57.0 has no
+    # chromium build for ubuntu 26.04 (the current ubuntu-latest) and
+    # `playwright install` refuses outright there, with or without
+    # --with-deps. Revisit the pin when @playwright/test is upgraded.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Build desktop portal
+        run: npm run build:portal:web
+      - name: Verify desktop portal build
+        run: npm run verify:portal:web
+      # The config pins a VM-local Chromium path only when it exists; on the
+      # runner it falls back to Playwright's own install, so install exactly
+      # what @playwright/test 1.57.0 expects (no version pin needed here).
+      # --with-deps is the documented CI install: on the pinned 24.04
+      # runner it resolves the system libraries headless Chromium needs.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      # Match the audit VM's font resolution: the VM resolves sans-serif
+      # to Noto Sans (+ Noto Sans CJK SC for CJK), while the runner's
+      # default DejaVu Sans is wider — the same text wraps a line earlier
+      # there, which breaks the marketplace banner-height caps (768px:
+      # 97.4 vs <=90; 390px: 120.6 vs <=115) even though the build is
+      # identical. Without these fonts the suite is testing the runner's
+      # font metrics, not the portal's layout.
+      - name: Install Noto fonts (match VM rendering)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-core fonts-noto-cjk
+      - name: Playwright suite
+        run: npm run test:playwright
+      - name: Upload Playwright results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ github.sha }}
+          path: |
+            tests/playwright/test-results.json
+            tests/playwright/test-results/
+          retention-days: 30

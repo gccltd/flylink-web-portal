@@ -318,6 +318,12 @@ test.describe('orders rebuild: mobile', () => {
     await waitForDetailSettled(page);
     // The expanded 收起 button must stay a filled button: the collapsed
     // hover tint used to repaint it pale while its text stayed white.
+    // Its color transitions 0.15s from accent to white on expand, so
+    // read the computed style only after that transition has settled:
+    // a fast runner reads it mid-flight (rgb(199,212,245) at ~90ms)
+    // while a slow one happens to read it after. This waits out the
+    // transition; the assertions below are unchanged.
+    await page.waitForTimeout(250);
     const expandedBtn = await page.evaluate(() => {
       const btn = document.querySelector('.portal-order-view[data-expanded="true"]') as HTMLElement | null;
       const cs = btn ? getComputedStyle(btn) : null;
