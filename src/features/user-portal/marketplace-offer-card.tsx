@@ -1,4 +1,13 @@
-import { ArrowUpRight, CalendarDays, Crown, Gem } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Crown,
+  Database,
+  Gem,
+  Info,
+  Infinity as InfinityIcon,
+  Layers
+} from "lucide-react";
 import type { MouseEvent } from "react";
 import type {
   PortalCoinCommerceClientErrorCode,
@@ -112,6 +121,19 @@ export function MarketplaceOfferCard({
     : buyMore
       ? (zh ? "可叠加购买" : "Stackable")
       : null;
+  const isCurrent = planAction?.action === "current_renew";
+  // The info box carries the rule that governs a further purchase while a
+  // plan is active: another plan queues after the current plan ends and
+  // stacking is supported. That wording comes from the server plan-switch
+  // state (an unavailable switch with no blocking reason code is exactly
+  // the queue case); when no current plan exists the box shows the server
+  // summary instead, and a blocked switch keeps its server reason.
+  const queueText = zh
+    ? "新套餐将在当前套餐到期后排队生效，可叠加购买。"
+    : "The new plan queues after your current plan ends. Stacking is supported.";
+  const infoText = unavailableReasonText
+    ?? (planAction?.currentValidUntil ? queueText : offer.summary[locale]);
+  const delivery = offer.delivery;
 
   return (
     <li
@@ -125,7 +147,10 @@ export function MarketplaceOfferCard({
         ? `portal-marketplace-card__dashboard-layout portal-marketplace-card__concept-${dashboardVariant}`
         : undefined}>
         {badgeText ? (
-          <span className="portal-marketplace-card__badge">{badgeText}</span>
+          <span className="portal-marketplace-card__badge">
+            {isCurrent ? <Crown aria-hidden="true" /> : null}
+            {badgeText}
+          </span>
         ) : null}
         {dashboardAccent ? (
           <div className="portal-marketplace-card__identity">
@@ -145,7 +170,16 @@ export function MarketplaceOfferCard({
             </div>
           </div>
         ) : (
-          <h3 title={title}>{title}</h3>
+          <div className="portal-marketplace-card__head">
+            <h3 title={title}>{title}</h3>
+            <span aria-hidden="true" className="portal-marketplace-card__mark">
+              {isCurrent
+                ? <Crown />
+                : delivery?.kind === "data_pack"
+                  ? <Database />
+                  : <Layers />}
+            </span>
+          </div>
         )}
         <dl className="portal-marketplace-card__price">
           <dt>{zh ? "价格" : "Price"}</dt>
@@ -154,9 +188,45 @@ export function MarketplaceOfferCard({
             <span className="portal-marketplace-card__unit">Coins</span>
           </dd>
         </dl>
-        {!dashboardAccent ? <p title={offer.summary[locale]}>{offer.summary[locale]}</p> : null}
+        {!dashboardAccent ? (
+          <>
+            {delivery ? (
+              <div className="portal-marketplace-card__benefits">
+                {delivery.kind === "subscription_plan" ? (
+                  <>
+                    <span>
+                      <CalendarDays aria-hidden="true" />
+                      {zh ? `有效期 ${delivery.durationDays} 天` : `${delivery.durationDays} days`}
+                    </span>
+                    <span aria-hidden="true" className="portal-marketplace-card__benefits-separator">|</span>
+                    <span>
+                      <Database aria-hidden="true" />
+                      {zh ? `每月 ${delivery.monthlyTrafficGb} GB` : `${delivery.monthlyTrafficGb} GB monthly`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      <Database aria-hidden="true" />
+                      {`${delivery.trafficGb} GB`}
+                    </span>
+                    <span aria-hidden="true" className="portal-marketplace-card__benefits-separator">|</span>
+                    <span>
+                      <InfinityIcon aria-hidden="true" />
+                      {zh ? "永不过期" : "Never expires"}
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : null}
+            <p className="portal-marketplace-card__info" title={infoText}>
+              <Info aria-hidden="true" />
+              {infoText}
+            </p>
+          </>
+        ) : null}
         {currentText ? (
-          <p className={dashboardAccent ? "portal-marketplace-card__context" : "portal-marketplace-card__context"} title={currentText}>{currentText}</p>
+          <p className="portal-marketplace-card__context" title={currentText}>{currentText}</p>
         ) : null}
         <div className="portal-marketplace-card__actions">
           <button
@@ -173,7 +243,6 @@ export function MarketplaceOfferCard({
               : primaryLabel}
             {dashboardAccent ? <ArrowUpRight aria-hidden="true" /> : null}
           </button>
-          {!dashboardAccent && unavailableReasonText ? <p className="portal-marketplace-card__reason" title={unavailableReasonText}>{unavailableReasonText}</p> : null}
         </div>
         {dashboardAccent && unavailableReasonText ? (
           <p className="portal-marketplace-card__reason" title={unavailableReasonText}>{unavailableReasonText}</p>
