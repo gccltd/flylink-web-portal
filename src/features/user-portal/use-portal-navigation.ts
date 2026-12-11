@@ -8,15 +8,11 @@ import type { PortalSession } from "./user-portal-types";
 
 export type PortalView = PortalLocation["view"];
 export type PortalOrderFilter = PortalLocation["orderFilter"];
-export type PortalProfileSubview = PortalLocation["profileSubview"];
 
 export function usePortalNavigation(session: PortalSession | null) {
   const [activeView, setActiveView] = useState<PortalView>(() => readPortalLocation().view);
   const [orderCenterFilter, setOrderCenterFilter] = useState<PortalOrderFilter>(
     () => readPortalLocation().orderFilter
-  );
-  const [personalCenterSubview, setPersonalCenterSubview] = useState<PortalProfileSubview>(
-    () => readPortalLocation().profileSubview
   );
   const [topbarUserMenuOpen, setTopbarUserMenuOpen] = useState(false);
 
@@ -24,17 +20,13 @@ export function usePortalNavigation(session: PortalSession | null) {
     if (session) {
       writePortalLocation({
         view: activeView,
-        orderFilter: orderCenterFilter,
-        profileSubview: personalCenterSubview
+        orderFilter: orderCenterFilter
       });
     }
-  }, [activeView, orderCenterFilter, personalCenterSubview, session]);
+  }, [activeView, orderCenterFilter, session]);
 
   const navigatePortalView = useCallback((view: PortalView) => {
     setOrderCenterFilter("all");
-    if (view === "profile") {
-      setPersonalCenterSubview("profile");
-    }
     setActiveView(view);
   }, []);
 
@@ -48,8 +40,6 @@ export function usePortalNavigation(session: PortalSession | null) {
     setActiveView,
     orderCenterFilter,
     setOrderCenterFilter,
-    personalCenterSubview,
-    setPersonalCenterSubview,
     topbarUserMenuOpen,
     setTopbarUserMenuOpen,
     navigatePortalView,

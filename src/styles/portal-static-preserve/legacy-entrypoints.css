@@ -3499,6 +3499,303 @@
   cursor: wait;
 }
 
+/* Merged account & security page: two columns on desktop, stacked below. */
+.portal-account-security-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.portal-account-security-column {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+
+.portal-account-security-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 18px;
+  min-width: 0;
+}
+
+.portal-account-security-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.portal-account-security-card-head > svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: #2563eb;
+  margin-top: 2px;
+}
+
+.portal-account-security-card-head > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.portal-account-security-card-head h3 {
+  margin: 0;
+  color: #111827;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.portal-account-security-card-head p {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.portal-account-security-card-head .portal-security-status {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.portal-account-security-card .portal-account-primary {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.portal-account-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.portal-account-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0ea5a4, #2563eb);
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 800;
+  flex: none;
+}
+
+.portal-account-rows {
+  display: grid;
+  margin: 0;
+  min-width: 0;
+}
+
+.portal-account-rows div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #f2f2f2;
+}
+
+.portal-account-rows div:last-child {
+  border-bottom: 0;
+}
+
+.portal-account-rows dt {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.portal-account-rows dd {
+  margin: 0;
+  min-width: 0;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.portal-account-user-id {
+  overflow-wrap: anywhere;
+}
+
+.portal-account-copy-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.portal-account-copy-wrap small {
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.portal-account-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #374151;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+}
+
+.portal-account-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.portal-account-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 12px 14px;
+  margin-top: 16px;
+}
+
+.portal-account-status-line strong {
+  color: #111827;
+  font-size: 14px;
+}
+
+.portal-account-status-line > span {
+  color: #374151;
+  font-size: 14px;
+}
+
+.portal-account-status-good {
+  width: 20px;
+  height: 20px;
+  color: #16a34a;
+}
+
+.portal-account-status-line .portal-account-primary {
+  width: auto;
+  margin: 0 0 0 auto;
+}
+
+.portal-account-primary {
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 18px;
+}
+
+.portal-account-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.portal-account-primary:disabled {
+  background: #d1d5db;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.portal-account-authenticator-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.portal-account-authenticator-body p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.portal-account-authenticator-visual {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.portal-account-authenticator-visual svg {
+  width: 30px;
+  height: 30px;
+}
+
+.portal-account-security-card .alert {
+  margin: 12px 0 0;
+}
+
+.portal-account-status-rows {
+  display: grid;
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.portal-account-status-rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #f2f2f2;
+}
+
+.portal-account-status-rows li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.portal-account-status-rows li:first-child {
+  padding-top: 0;
+}
+
+.portal-account-status-rows li > svg {
+  width: 18px;
+  height: 18px;
+  color: #2563eb;
+}
+
+.portal-account-status-rows strong,
+.portal-account-status-rows small {
+  display: block;
+}
+
+.portal-account-status-rows strong {
+  color: #111827;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.portal-account-status-rows small {
+  color: #6b7280;
+  font-size: 13px;
+}
+
 .portal-authenticator-form {
   display: grid;
   gap: 16px;

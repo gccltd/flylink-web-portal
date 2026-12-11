@@ -148,4 +148,19 @@ describe("password flow forms", () => {
     }));
     expect(await screen.findByText("密码已修改。")).toBeTruthy();
   });
+
+  it("change form toggles password visibility per field", () => {
+    const onChangePassword = vi.fn(async () => undefined);
+    render(<PortalChangePasswordForm locale="zh" onChangePassword={onChangePassword} />);
+    const newPassword = screen.getByLabelText("新密码", { exact: true }) as HTMLInputElement;
+    expect(newPassword.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "显示新密码" }));
+    expect(newPassword.type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "隐藏新密码" }));
+    expect(newPassword.type).toBe("password");
+    const currentPassword = screen.getByLabelText("当前密码", { exact: true }) as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: "显示当前密码" }));
+    expect(currentPassword.type).toBe("text");
+    expect(newPassword.type).toBe("password");
+  });
 });

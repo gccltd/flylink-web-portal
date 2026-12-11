@@ -623,7 +623,8 @@
   .portal-state-grid,
   .portal-support-grid,
   .portal-profile-module-grid,
-  .portal-profile-summary {
+  .portal-profile-summary,
+  .portal-account-security-grid {
     grid-template-columns: 1fr;
   }
 

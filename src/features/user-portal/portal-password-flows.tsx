@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Eye } from "lucide-react";
 
 export type PortalPasswordLocale = "zh" | "en";
 
@@ -116,6 +117,9 @@ export function PortalChangePasswordForm({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -143,15 +147,51 @@ export function PortalChangePasswordForm({
   return (
     <form className="portal-login-form portal-change-password-form" onSubmit={submit}>
       <label htmlFor="portal-current-password">{text(locale, "当前密码", "Current password")}</label>
-      <input id="portal-current-password" type="password" value={currentPassword}
-        onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" required />
+      <div className="portal-login-password-field">
+        <input id="portal-current-password" type={showCurrentPassword ? "text" : "password"} value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" required />
+        <button
+          type="button"
+          aria-label={showCurrentPassword
+            ? text(locale, "隐藏当前密码", "Hide current password")
+            : text(locale, "显示当前密码", "Show current password")}
+          aria-pressed={showCurrentPassword}
+          onClick={() => setShowCurrentPassword((visible) => !visible)}
+        >
+          <Eye aria-hidden="true" />
+        </button>
+      </div>
       <label htmlFor="portal-change-new-password">{text(locale, "新密码", "New password")}</label>
-      <input id="portal-change-new-password" type="password" value={newPassword}
-        onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" required />
+      <div className="portal-login-password-field">
+        <input id="portal-change-new-password" type={showNewPassword ? "text" : "password"} value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" required />
+        <button
+          type="button"
+          aria-label={showNewPassword
+            ? text(locale, "隐藏新密码", "Hide new password")
+            : text(locale, "显示新密码", "Show new password")}
+          aria-pressed={showNewPassword}
+          onClick={() => setShowNewPassword((visible) => !visible)}
+        >
+          <Eye aria-hidden="true" />
+        </button>
+      </div>
       <small>{PASSWORD_RULE[locale]}</small>
       <label htmlFor="portal-change-confirm-password">{text(locale, "确认新密码", "Confirm new password")}</label>
-      <input id="portal-change-confirm-password" type="password" value={confirmPassword}
-        onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" required />
+      <div className="portal-login-password-field">
+        <input id="portal-change-confirm-password" type={showConfirmPassword ? "text" : "password"} value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" required />
+        <button
+          type="button"
+          aria-label={showConfirmPassword
+            ? text(locale, "隐藏确认新密码", "Hide confirmed new password")
+            : text(locale, "显示确认新密码", "Show confirmed new password")}
+          aria-pressed={showConfirmPassword}
+          onClick={() => setShowConfirmPassword((visible) => !visible)}
+        >
+          <Eye aria-hidden="true" />
+        </button>
+      </div>
       {notice ? <div className="alert portal-login-notice" role="status">{notice}</div> : null}
       {error ? <div className="alert alert-error portal-login-error" role="alert">{error}</div> : null}
       <button className="portal-security-action" type="submit" disabled={pending}>

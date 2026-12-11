@@ -1656,8 +1656,6 @@ export function UserPortalPage({
     setTopbarUserMenuOpen,
     orderCenterFilter,
     setOrderCenterFilter,
-    personalCenterSubview,
-    setPersonalCenterSubview,
     navigatePortalView: updatePortalView
   } = usePortalNavigation(portalSession);
 
@@ -2498,7 +2496,6 @@ export function UserPortalPage({
     setHumanChallengeReady(false);
     setHumanChallengeLoading(true);
     setActiveView("dashboard");
-    setPersonalCenterSubview("profile");
     setSelectedPlanId("monthly_basic");
     setClientTarget("clash");
     setOrderRows([]);
@@ -3143,22 +3140,21 @@ export function UserPortalPage({
           ) : null}
           {activeView === "profile" ? (
             <PortalPersonalCenterPanel
-              activeSubview={personalCenterSubview}
               locale={locale}
-              onSubviewChange={setPersonalCenterSubview}
               profile={{
                 authModeLabel: authModeLabel(portalSession.authMode, locale),
                 userRef: portalSession.userRef,
+                displayName: userDisplayName,
                 registeredAtLabel: formatDateTime(registrationDate, locale)
               }}
               security={{
                 authenticatorBound,
                 authenticatorPending,
-                passkeyExported,
-                passkeyPending,
-                passkeyError,
+                authenticatorError: authenticatorError || undefined,
+                // Only a password sign-in proves a password is set. There
+                // is no password-last-changed source, so none is shown.
+                passwordSet: portalSession.authMode === "password",
                 onStartAuthenticatorEnrollment: startAuthenticatorEnrollment,
-                onExportPasskey: exportPasskey,
                 onChangePassword: portalClient.cognitoMode === true && portalClient.changePassword
                   ? (input) => portalClient.changePassword!(input)
                   : undefined
