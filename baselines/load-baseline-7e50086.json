@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "version": "7e50086",
+  "head": "7e50086",
+  "date": "2026-12-11T06:32:00.428Z",
+  "source": "lhci-local-preview-vm",
+  "environment": {
+    "node": "v24.22.1",
+    "lhci": "0.14.0"
+  },
+  "pages": {
+    "http://127.0.0.1:8933/web/": {
+      "preset": "desktop",
+      "runs": 2,
+      "fcpMs": 642.5337499999999,
+      "lcpMs": 702.8435625,
+      "cls": 0.0006511732772962088,
+      "tbtMs": 259.25,
+      "ttiMs": 1119.2283750000001,
+      "speedIndexMs": 1187.5709869974503,
+      "requests": 7,
+      "jsBytes": 235916,
+      "cssBytes": 96919,
+      "imageBytes": 0,
+      "totalBytes": 375355,
+      "loadTimeMs": 1119.2283750000001
+    },
+    "http://127.0.0.1:8933/web/?display=desktop": {
+      "preset": "mobile",
+      "runs": 2,
+      "fcpMs": 4021.393,
+      "lcpMs": 4021.393,
+      "cls": 0.0005998719671114783,
+      "tbtMs": 30.45799999999963,
+      "ttiMs": 4450.4505,
+      "speedIndexMs": 4050,
+      "requests": 7,
+      "jsBytes": 235916,
+      "cssBytes": 96919,
+      "imageBytes": 0,
+      "totalBytes": 375355,
+      "loadTimeMs": 4450.4505
+    }
+  },
+  "deltaVsPrevious": null,
+  "previousBaseline": null,
+  "warnings": []
+}
