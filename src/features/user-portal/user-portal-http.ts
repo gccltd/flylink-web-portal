@@ -85,7 +85,12 @@ async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit
   const bounded = new Set([
     "/api/portal/session", "/api/portal/password/session", "/api/portal/password/second-factor",
     "/api/portal/registration", "/api/portal/browser-session", "/api/portal/browser-session/logout",
-    "/api/portal/access-requests/reset-link"
+    "/api/portal/access-requests/reset-link",
+    // LOAD-P1-04: the security read sits on the hydration critical path
+    // (serial in fetchCurrentState, one branch of Promise.all in the
+    // walletFirst path). Bound it like the auth reads so a hung endpoint
+    // fails fast instead of stalling hydration forever.
+    "/api/portal/security/current"
   ]).has(path);
   const controller = bounded ? new AbortController() : null;
   const forwardAbort = () => controller?.abort(init.signal?.reason);
@@ -163,6 +168,14 @@ function fallbackHttpSecurityState(): PortalUserSecurityState {
     passkeyExported: false,
     setupRequired: false
   };
+}
+
+// LOAD-P1-04: the fallback flags above, marked so the UI can tell "the
+// security read failed" apart from "the server says nothing is bound".
+// Hydration degrades to this instead of failing outright; the profile page
+// shows the state as temporarily unavailable rather than a false "not bound".
+function degradedHttpSecurityState(): PortalUserSecurityState {
+  return { ...fallbackHttpSecurityState(), securityDegraded: true };
 }
 
 function mapSecurityState(raw: Record<string, unknown> | undefined): PortalUserSecurityState {
@@ -1164,12 +1177,25 @@ export function createHttpUserPortalClient(
         ? (body.accountEntitlements as Record<string, unknown>[]).map((item) => mapAccountEntitlement(item))
         : [];
       const latest = subscriptionRequests[subscriptionRequests.length - 1] ?? null;
-      const security = input.sessionRef
-        ? mapSecurityState((await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
-          method: "GET",
-          headers: portalSessionHeaders(input.sessionRef)
-        })).security)
-        : fallbackHttpSecurityState();
+      // LOAD-P1-04: the security read is advisory for hydration — the
+      // entitlements and orders above are the page. A 503 / timeout / hang
+      // here used to throw out of fetchCurrentState and drop the whole
+      // portal to the "unavailable" screen (or stall it on "restoring"
+      // forever). Degrade to fallback flags marked degraded instead; the
+      // profile page renders that as temporarily unavailable.
+      let security: PortalUserSecurityState;
+      if (!input.sessionRef) {
+        security = fallbackHttpSecurityState();
+      } else {
+        try {
+          security = mapSecurityState((await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
+            method: "GET",
+            headers: portalSessionHeaders(input.sessionRef)
+          })).security);
+        } catch {
+          security = degradedHttpSecurityState();
+        }
+      }
       return {
         userRef: input.userRef,
         subscriptionRequest: latest,
@@ -1224,11 +1250,20 @@ export function createHttpUserPortalClient(
         };
       }
       const sessionRef = requiredText(input.sessionRef, "用户会话无效。");
-      const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
-        method: "GET",
-        headers: portalSessionHeaders(sessionRef)
-      });
-      return mapSecurityState(body.security);
+      // LOAD-P1-04: same degradation as fetchCurrentState — the walletFirst
+      // hydration awaits this inside Promise.all, so a failure here used
+      // to fail the whole hydration. Return degraded fallback flags
+      // instead; the caller keeps the page and the profile panel shows the
+      // security state as temporarily unavailable.
+      try {
+        const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/security/current"), {
+          method: "GET",
+          headers: portalSessionHeaders(sessionRef)
+        });
+        return mapSecurityState(body.security);
+      } catch {
+        return degradedHttpSecurityState();
+      }
     },
 
     async requestPasswordReset(input) {
