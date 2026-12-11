@@ -354,6 +354,13 @@ function endpoint(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/+$/u, "")}${path}`;
 }
 
+// LOAD-P1-02: every GET recharge read (offers / orders / order status) is
+// bounded to 15 s — the same bound the wallet/referral clients already
+// have. POST writes are NOT bounded here: createOrder already carries a
+// caller signal with a 30 s deadline at the hook level, and aborting a
+// money mutation mid-flight needs a per-endpoint retry-safety audit first.
+const RECHARGE_READ_TIMEOUT_MS = 15_000;
+
 async function request<T>(
   fetchFn: typeof fetch,
   url: string,
@@ -362,8 +369,21 @@ async function request<T>(
   project: (value: unknown) => T,
 ) {
   let response: Response;
-  try { response = await fetchFn(url, init); } catch {
+  const isRead = (init.method ?? "GET").toUpperCase() === "GET";
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort(init.signal?.reason);
+  if (init.signal?.aborted) forwardAbort();
+  else init.signal?.addEventListener("abort", forwardAbort, { once: true });
+  const timeout = isRead
+    ? setTimeout(() => controller.abort(), RECHARGE_READ_TIMEOUT_MS)
+    : undefined;
+  try {
+    response = await fetchFn(url, { ...init, signal: controller.signal });
+  } catch {
     throw new PortalRechargeClientError("payment_recharge_request_failed", true);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", forwardAbort);
   }
   if (!(Array.isArray(status) ? status : [status]).includes(response.status)) {
     if (response.status === 401) {

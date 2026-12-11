@@ -118,6 +118,13 @@ const RETRYABLE_COMMERCE_ERROR_CODES = new Set<PortalCoinCommerceErrorCode>([
   "commerce_unavailable"
 ]);
 
+// LOAD-P1-02: every GET commerce read is bounded to 15 s — the same bound
+// the wallet/referral clients already have. Business POST writes are NOT
+// bounded here: aborting a mutation mid-flight needs a per-endpoint
+// retry-safety audit first (createOrder/cancelOrder carry idempotency keys,
+// but that audit is a separate decision, not this fix).
+const COMMERCE_READ_TIMEOUT_MS = 15_000;
+
 export class PortalCoinCommerceClientError extends Error {
   readonly code: PortalCoinCommerceClientErrorCode;
   readonly retryable: boolean;
@@ -1200,8 +1207,19 @@ async function request<T>(
   let body: unknown;
   let ok: boolean;
   let status: number;
+  // LOAD-P1-02: bound GET reads to 15 s (AbortController aborts the real
+  // fetch, so no orphaned request is left behind the timeout). A caller
+  // signal, if one is ever passed, still aborts through the same controller.
+  const isRead = (init.method ?? "GET").toUpperCase() === "GET";
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort(init.signal?.reason);
+  if (init.signal?.aborted) forwardAbort();
+  else init.signal?.addEventListener("abort", forwardAbort, { once: true });
+  const timeout = isRead
+    ? setTimeout(() => controller.abort(), COMMERCE_READ_TIMEOUT_MS)
+    : undefined;
   try {
-    const response = await fetchFn(url, init);
+    const response = await fetchFn(url, { ...init, signal: controller.signal });
     ok = response.ok;
     status = response.status;
     if (typeof ok !== "boolean") throw requestFailed();
@@ -1211,6 +1229,9 @@ async function request<T>(
     body = JSON.parse(text) as unknown;
   } catch {
     throw requestFailed();
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", forwardAbort);
   }
   if (!ok) {
     if (
@@ -1357,14 +1378,20 @@ export function createPortalCoinCommerceClient(
     async readPlanSwitchState(input) {
       const value = exactInput(input, ["sessionRef"]);
       const sessionRef = sessionReference(value.sessionRef);
+      // LOAD-P1-02: this read bypasses the shared request() helper, so it
+      // gets the same 15 s bound inline instead of hanging unbounded.
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), COMMERCE_READ_TIMEOUT_MS);
       let response: Response;
       try {
         response = await fetchFn(
           "/api/portal/commerce/plan-switch/state",
-          getInit(sessionRef)
+          { ...getInit(sessionRef), signal: controller.signal }
         );
       } catch {
         throw requestFailed();
+      } finally {
+        clearTimeout(timeout);
       }
       if (response.status === 404) return null;
       let body: unknown;
