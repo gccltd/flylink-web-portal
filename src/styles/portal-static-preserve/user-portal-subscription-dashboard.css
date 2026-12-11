@@ -15,7 +15,7 @@
 .portal-v2-shell--web .portal-subscription-link-header strong {font-size:14px}
 .portal-v2-shell--web .portal-subscription-link-status {display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#477098}
 .portal-v2-shell--web .portal-subscription-link-status svg {width:15px;height:15px;color:#23a898}
-.portal-v2-shell--web .portal-subscription-link-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.portal-v2-shell--web .portal-subscription-link-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;position:relative}
 .portal-v2-shell--web .portal-subscription-url-field {display:flex;flex:1 1 215px;align-items:center;gap:7px;min-width:0;padding:0 11px;border:1px solid rgba(163,190,249,.7);border-radius:10px;background:rgba(255,255,255,.68);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
 .portal-v2-shell--web .portal-subscription-url-field svg {width:16px;height:16px;flex:0 0 16px;color:#326dec}
 .portal-v2-shell--web .portal-subscription-url-field input {flex:1;min-width:0;width:100%;color:#20366e;border:0;background:transparent;font-size:12px;min-height:42px;text-overflow:ellipsis;outline:none}
@@ -32,8 +32,13 @@
 .portal-v2-shell--web .portal-subscription-action.primary {border-color:rgba(130,208,255,.72);background:linear-gradient(108deg,#14b6ef,#4776fb 52%,#8a40df);color:white}
 .portal-v2-shell--web .portal-subscription-action:disabled,
 .portal-v2-shell--web .portal-subscription-client:disabled {opacity:.52;cursor:not-allowed}
-.portal-v2-shell--web .portal-subscription-more {position:relative}
-.portal-v2-shell--web .portal-subscription-menu {position:absolute;z-index:90;right:0;top:calc(100% + 6px);width:190px;padding:6px;border:1px solid rgba(160,189,252,.7);border-radius:12px;background:rgba(234,240,255,.97);box-shadow:0 14px 28px rgba(49,62,146,.24);backdrop-filter:blur(10px)}
+/* The menu is anchored to the actions row (left-aligned), not to the "更多"
+   button: the row wraps, so the button can sit near the link box's left edge,
+   and a right-aligned 190px menu would overhang the card and be clipped by
+   .portal-v2-main's overflow-x:hidden. The button is always on the row's last
+   line, so the menu still opens directly below it. */
+.portal-v2-shell--web .portal-subscription-more {position:static}
+.portal-v2-shell--web .portal-subscription-menu {position:absolute;z-index:90;left:0;right:auto;top:calc(100% + 6px);width:190px;padding:6px;border:1px solid rgba(160,189,252,.7);border-radius:12px;background:rgba(234,240,255,.97);box-shadow:0 14px 28px rgba(49,62,146,.24);backdrop-filter:blur(10px)}
 .portal-v2-shell--web .portal-subscription-menu button {display:flex;width:100%;gap:9px;align-items:center;min-height:39px;text-align:left;border:0;border-radius:8px;background:transparent;color:#254177;padding:8px 10px;cursor:pointer;font-size:12px}
 .portal-v2-shell--web .portal-subscription-menu button:hover:not(:disabled) {background:rgba(122,159,247,.2)}
 .portal-v2-shell--web .portal-subscription-menu button svg {width:17px;height:17px}
