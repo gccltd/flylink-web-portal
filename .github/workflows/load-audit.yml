@@ -1,0 +1,162 @@
+# FlyLink Web Portal — load audit (Lighthouse CI)
+#
+# STATUS: installed in the repo as .github/workflows/load-audit.yml.
+# Budgets remain DRAFT — see docs/load-audit/REPORT.md §4; lock them only
+# with Yi's nod (REPORT.md §7, D-2).
+#
+# What it does:
+#   - builds the portal exactly like production (same build command and env
+#     as vercel.json / ci.yml), serves the built output locally with
+#     `vite preview` (base /web/), and runs Lighthouse CI desktop + mobile
+#     against the LOCAL preview build — never against production, and never
+#     with a login (all URLs are the logged-out public shell).
+#   - fails the PR only on error-level budget breaches (see the DRAFT budget
+#     table in work-lhci/REPORT.md §4). Warn-level breaches are reported in
+#     the job log and in the uploaded assertion results, but do not fail.
+#   - writes a versioned baseline JSON (scripts/load-baseline.mjs) and
+#     uploads it plus the full Lighthouse HTML/JSON reports as artifacts.
+#
+# Deliberate choices (see REPORT.md §5 for the reasoning):
+#   - @lhci/cli is installed with `npm install --no-save` inside the job so
+#     this draft needs NO package.json change. If Yi prefers a pinned
+#     devDependency instead, add "@lhci/cli": "0.14.0" to devDependencies
+#     and drop the install step.
+#   - The job does NOT run `lhci upload` (the configs' `upload.target` is
+#     temporary-public-storage). Reports stay in GitHub artifacts; nothing
+#     is published to a third-party store by default.
+#   - LHCI `collect` wipes its output directory (.lighthouseci) on every
+#     invocation, so the desktop LHRs are copied aside before the mobile
+#     run starts. Do not remove that copy step.
+#   - Mobile URLs carry ?display=desktop: on a mobile UA the portal's
+#     device routing (portal-entry.ts portalDeviceRedirectTarget) would
+#     otherwise redirect /web/ to the mobile entry / (which the local
+#     preview server does not serve) and the run fails with NO_FCP.
+#   - Chrome on ubuntu-latest runners is preinstalled; LHCI finds it via
+#     chrome-launcher. --no-sandbox is required on runners.
+#
+# Runtime cost (measured on this VM, 2026-12-11): desktop 1 run ≈ 30–45 s,
+# mobile 1 run ≈ 30–35 s. Config is 3 runs x 7 URLs x 2 presets = 42 runs;
+# expect ~15–25 min on ubuntu-latest. If that is too slow, drop
+# numberOfRuns to 1 for PRs and keep 3 for the nightly baseline run —
+# that trade-off is an open decision for Yi (REPORT.md §6).
+
+name: web load audit
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "portal-web/**"
+      - "public/**"
+      - "vite.portal-web.config.ts"
+      - "vite.portal.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "lighthouserc.json"
+      - "lighthouserc.mobile.json"
+      - "scripts/load-baseline.mjs"
+      - ".github/workflows/load-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No package.json change in this draft: install the audit CLI ad hoc.
+      # Pinned to the version verified on the VM (0.14.0, 2026-12-11).
+      - name: Install Lighthouse CI (ad hoc, no-save)
+        run: npm install --no-save @lhci/cli@0.14.0
+
+      - name: Build desktop portal (production profile)
+        run: PORTAL_BUILD_PROFILE=production VITE_PORTAL_COGNITO_LOGIN_ENABLED=true npm run build:portal:web
+
+      - name: Verify desktop portal build
+        run: npm run verify:portal:web
+
+      - name: Serve preview build
+        run: |
+          npx vite preview --config vite.portal-web.config.ts --host 127.0.0.1 --port 4173 > /tmp/vite-preview.log 2>&1 &
+          echo $! > /tmp/vite-preview.pid
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null http://127.0.0.1:4173/web/; then echo "preview up"; exit 0; fi
+            sleep 2
+          done
+          echo "preview server did not come up"; cat /tmp/vite-preview.log; exit 1
+
+      # --- Desktop preset -------------------------------------------------
+      # Assert runs straight after collect, while the reports are still in
+      # .lighthouseci: `lhci assert --lhr <other-folder>` is broken in
+      # 0.14 (it only matches files named lhr-<digits>.json AND reads them
+      # from .lighthouseci regardless of the folder given — see
+      # @lhci/utils/src/saved-reports.js loadSavedLHRs). The copy-aside
+      # below is only for the baseline step and artifacts, never for assert.
+      - name: Lighthouse CI — desktop collect + assert
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npx lhci collect --config=lighthouserc.json
+          npx lhci assert --config=lighthouserc.json
+          mkdir -p .lhci-keep/desktop
+          cp .lighthouseci/lhr-*.json .lhci-keep/desktop/ 2>/dev/null || true
+          cp .lighthouseci/*.html .lhci-keep/desktop/ 2>/dev/null || true
+
+      # --- Mobile preset --------------------------------------------------
+      # (collect wipes .lighthouseci, so the desktop reports are already
+      # safely copied aside above.)
+      - name: Lighthouse CI — mobile collect + assert
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npx lhci collect --config=lighthouserc.mobile.json
+          npx lhci assert --config=lighthouserc.mobile.json
+          mkdir -p .lhci-keep/mobile
+          cp .lighthouseci/lhr-*.json .lhci-keep/mobile/ 2>/dev/null || true
+          cp .lighthouseci/*.html .lhci-keep/mobile/ 2>/dev/null || true
+
+      # --- Baseline -------------------------------------------------------
+      - name: Build versioned baseline JSON
+        run: |
+          mkdir -p .lhci-all baselines
+          cp .lhci-keep/desktop/lhr-*.json .lhci-all/ 2>/dev/null || true
+          cp .lhci-keep/mobile/lhr-*.json .lhci-all/ 2>/dev/null || true
+          node scripts/load-baseline.mjs \
+            --lhr-dir .lhci-all \
+            --out "baselines/load-baseline-${GITHUB_SHA::7}.json" \
+            --head "${GITHUB_SHA}" \
+            --source lhci-ci
+
+      - name: Stop preview server
+        if: always()
+        run: kill "$(cat /tmp/vite-preview.pid)" 2>/dev/null || true
+
+      - name: Upload Lighthouse reports + baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-audit-${{ github.sha }}
+          path: |
+            .lhci-keep/
+            baselines/
+          retention-days: 30
+          include-hidden-files: true
+          # .lhci-keep is a dot-directory: upload-artifact v4 skips hidden
+          # files by default, so without this the artifact would contain
+          # only baselines/ (verified on the first two CI runs of this PR).
