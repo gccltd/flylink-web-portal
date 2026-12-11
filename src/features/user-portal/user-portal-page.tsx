@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type SVGProps } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type SVGProps } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -42,9 +42,7 @@ import {
   usePublicThemePreference
 } from "./public-locale-switch";
 import {
-  DashboardMarketplaceCard,
-  MarketplacePanel,
-  ReferralRewardsPanel
+  DashboardMarketplaceCard
 } from "./portal-commerce-panels";
 import {
   PORTAL_COIN_ORDER_STORAGE_KEY,
@@ -53,14 +51,9 @@ import {
   type PortalCommerceModelClient,
   type PortalWalletFirstCommerceClient
 } from "./commerce";
-import { PortalOrdersPanel } from "./orders/portal-orders-panel";
-import { PortalWalletFirstOrdersPanel } from "./orders/portal-wallet-first-orders-panel";
 import { DataPackRotationProvider } from "./commerce/data-pack-rotation-context";
 import type { PortalServiceOrder } from "./orders/portal-order-center-model";
-import { PortalPersonalCenterPanel } from "./profile/portal-personal-center-panel";
-import { PortalForgotPasswordForm } from "./portal-password-flows";
 import {
-  PortalWalletPanel,
   usePortalWalletReadModel
 } from "./wallet";
 import {
@@ -109,6 +102,21 @@ import type {
   PortalUserState,
   UserPortalClient
 } from "./user-portal-client";
+
+// LOAD-P1-01: code-split the portal by hash view. The first screen is the
+// login shell plus the start/dashboard views, which all live in this file;
+// the marketplace, orders, wallet, referrals, profile views and the
+// forgot-password form are only rendered after navigation, so they load on
+// demand as separate chunks. The fallback renders nothing: these panels
+// already own their loading/error states once mounted, and no new copy or
+// visual is introduced while a chunk loads.
+const MarketplacePanel = lazy(() => import("./portal-marketplace-panel").then((module) => ({ default: module.MarketplacePanel })));
+const ReferralRewardsPanel = lazy(() => import("./referrals/portal-referral-panel").then((module) => ({ default: module.ReferralRewardsPanel })));
+const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then((module) => ({ default: module.PortalOrdersPanel })));
+const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-first-orders-panel").then((module) => ({ default: module.PortalWalletFirstOrdersPanel })));
+const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
+const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
+const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
 
 type DisplayAuthMode = PortalSession["authMode"];
 
@@ -2730,6 +2738,7 @@ export function UserPortalPage({
             </div>
 
             {forgotPasswordOpen && portalClient.requestPasswordReset && portalClient.confirmPasswordReset ? (
+              <Suspense fallback={null}>
               <PortalForgotPasswordForm
                 locale={locale}
                 initialEmail={accountId}
@@ -2737,6 +2746,7 @@ export function UserPortalPage({
                 onConfirmReset={(input) => portalClient.confirmPasswordReset!(input)}
                 onBackToLogin={() => setForgotPasswordOpen(false)}
               />
+              </Suspense>
             ) : (
             <form className="portal-login-form" onSubmit={submitAuth}>
               {sessionPhase === "unavailable" ? (
@@ -2986,6 +2996,7 @@ export function UserPortalPage({
             )
           ) : null}
           {activeView === "marketplace" ? (
+            <Suspense fallback={null}>
             <MarketplacePanel
               commerceClient={portalClient.commerce ?? null}
               commerceModelClient={portalClient.commerceModel ?? null}
@@ -2999,22 +3010,25 @@ export function UserPortalPage({
               theme={theme}
               walletFirstCommerceClient={portalClient.walletFirstCommerce ?? null}
             />
+            </Suspense>
           ) : null}
           {activeView === "wallet" ? (
+            <Suspense fallback={null}>
             <PortalWalletPanel
               locale={locale}
               model={walletModel}
               rechargeModel={rechargeModel}
             />
+            </Suspense>
           ) : null}
-          {activeView === "referrals" ? <ReferralRewardsPanel
+          {activeView === "referrals" ? <Suspense fallback={null}><ReferralRewardsPanel
             locale={locale}
             referralClient={portalClient.referral ?? null}
             sessionRef={portalSession.sessionRef ?? null}
             sessionGeneration={sessionGeneration}
             onSessionInvalid={invalidateSession}
             onOpenWallet={() => setActiveView("wallet")}
-          /> : null}
+          /></Suspense> : null}
           {activeView === "start" ? (
             <UseGuide
               key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}`}
@@ -3071,6 +3085,7 @@ export function UserPortalPage({
                   onOpenMarketplace={openMarketplace}
                 />
               )}
+              <Suspense fallback={null}>
               <PortalWalletFirstOrdersPanel
                 commerceClient={portalClient.walletFirstCommerce ?? null}
                 locale={locale}
@@ -3078,9 +3093,11 @@ export function UserPortalPage({
                 sessionRef={portalSession.sessionRef ?? null}
                 onSessionInvalid={invalidateSession}
               />
+              </Suspense>
             </>
           ) : activeView === "orders" && paymentFlowActive ? renderLegacyPaymentFlow() : null}
           {activeView === "orders" && commerceModel !== "wallet_first_unique_v1" && !paymentFlowActive ? (
+            <Suspense fallback={null}>
             <PortalOrdersPanel
               theme={theme}
               filter={orderCenterFilter}
@@ -3100,6 +3117,7 @@ export function UserPortalPage({
               sessionGeneration={sessionGeneration}
               sessionRef={portalSession.sessionRef ?? null}
             />
+            </Suspense>
           ) : null}
           {activeView === "settings" ? (
             <section
@@ -3151,6 +3169,7 @@ export function UserPortalPage({
             </section>
           ) : null}
           {activeView === "profile" ? (
+            <Suspense fallback={null}>
             <PortalPersonalCenterPanel
               locale={locale}
               profile={{
@@ -3175,6 +3194,7 @@ export function UserPortalPage({
                   : undefined
               }}
             />
+            </Suspense>
           ) : null}
       </PortalAppShell>
       {shouldShowSecuritySetup ? (

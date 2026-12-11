@@ -27,7 +27,7 @@ import type {
   PortalWalletFirstCommerceClient
 } from "../features/user-portal/commerce";
 import { PortalCoinCommerceClientError } from "../features/user-portal/commerce";
-import { MarketplacePanel } from "../features/user-portal/portal-commerce-panels";
+import { MarketplacePanel } from "../features/user-portal/portal-marketplace-panel";
 import { WalletFirstMarketplacePanel } from "../features/user-portal/wallet-first-marketplace-panel";
 import { clearAdsClickData, clearPortalAdsServerConsent, PORTAL_ADS_CLICK_STORAGE_KEY, setAdsUserDataConsent, setPortalAdsServerConsent } from "../features/ads-attribution";
 

@@ -1,6 +1,5 @@
-import { StrictMode, useMemo } from "react";
+import { lazy, StrictMode, Suspense, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { UserRegistrationPage } from "./features/user-portal/user-registration-page";
 import { UserPortalPage } from "./features/user-portal/user-portal-page";
 import { AdsConsentPreferencePanel } from "./features/ads-consent-preference-panel";
 import { consumePortalAdsClickHandoff } from "./features/ads-attribution";
@@ -48,6 +47,13 @@ const {
 );
 
 
+// LOAD-P1-01: the registration page is a separate route (`/register`) and
+// never renders on the portal first screen, so it loads on demand instead
+// of riding along with the portal bundle. The portal page itself stays
+// statically imported: it is the first screen.
+// eslint-disable-next-line react-refresh/only-export-components -- entry-point bootstrap; the lazy registration page is not a Fast Refresh target
+const UserRegistrationPage = lazy(() => import("./features/user-portal/user-registration-page").then((module) => ({ default: module.UserRegistrationPage })));
+
 // eslint-disable-next-line react-refresh/only-export-components -- portal entry-point bootstrap; component is mounted once and not a Fast Refresh target
 function PortalOnlyApp() {
   const portalClient = useMemo(() => createHttpUserPortalClient({
@@ -56,7 +62,7 @@ function PortalOnlyApp() {
   return (
     <>
       {isPortalRegistrationPath(window.location.pathname)
-        ? <UserRegistrationPage portalClient={portalClient} />
+        ? <Suspense fallback={null}><UserRegistrationPage portalClient={portalClient} /></Suspense>
         : <UserPortalPage portalClient={portalClient} AdsConsentPanel={AdsConsentPreferencePanel} />}
     </>
   );

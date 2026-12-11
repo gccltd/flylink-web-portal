@@ -7,7 +7,7 @@ import type {
   PortalCoinOffer
 } from "../features/user-portal/commerce";
 import type { PortalPlanSwitchState } from "../features/user-portal/commerce/api-contract";
-import { MarketplacePanel } from "../features/user-portal/portal-commerce-panels";
+import { MarketplacePanel } from "../features/user-portal/portal-marketplace-panel";
 
 const sessionRef = "portal_session_marketplace_responsive";
 

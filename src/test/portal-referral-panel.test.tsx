@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
-import { ReferralRewardsPanel } from "../features/user-portal/portal-commerce-panels";
+import { ReferralRewardsPanel } from "../features/user-portal/referrals/portal-referral-panel";
 import { copyText } from "../shared/public/clipboard";
 import { PortalReferralClientError } from "../features/user-portal/referrals/referral-client";
 
