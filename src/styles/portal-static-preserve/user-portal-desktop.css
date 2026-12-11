@@ -5544,22 +5544,29 @@
   .portal-v2-shell {
     display: block;
     min-height: 100dvh;
+    /* overflow-x: clip, not hidden: hidden computes overflow-y to auto,
+       which turns the shell into a scroll container and silently breaks
+       the sticky topbar below (it scrolls away with the page instead of
+       sticking). clip still clips horizontal overflow but creates no
+       scroll container, so sticky works against the viewport again.
+       The hidden line stays as a fallback for browsers without clip. */
     overflow-x: hidden;
+    overflow-x: clip;
     background: #0d1117;
   }
 
   .portal-v2-main {
     min-height: 100dvh;
-    padding: 0 20px calc(106px + env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) 20px calc(106px + env(safe-area-inset-bottom));
   }
 
   .portal-v2-main-payment {
-    padding-top: 16px;
+    padding-top: calc(16px + env(safe-area-inset-top));
   }
 
   .portal-v2-topbar {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     z-index: 30;
     flex-direction: row;
     align-items: center;
@@ -5780,6 +5787,11 @@
     border: 0;
     border-top: 1px solid #30363d;
     background: #0d1117;
+    /* The base sidebar rule leaves backdrop-filter: blur(14px) on; the
+       mobile bar's background is opaque, so the blur is invisible but
+       still forces backdrop compositing on every scroll frame. */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     padding: 10px 16px calc(8px + env(safe-area-inset-bottom));
   }
 
@@ -5791,7 +5803,11 @@
 
   .portal-v2-shell .portal-use-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* Six nav items (the groups are display: contents, so the items are
+       the grid's direct children). Five columns wrapped the sixth item
+       ("使用指南") onto a second row below the fixed bar's viewport edge,
+       leaving only an ~11px sliver visible. */
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0;
     width: 100%;
   }
