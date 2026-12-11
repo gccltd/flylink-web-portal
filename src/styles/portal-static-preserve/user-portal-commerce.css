@@ -4411,3 +4411,232 @@
   min-height: 48px;
   border-radius: 24px;
 }
+
+/* ---- Web mall rebuild (2026-12-11) ----
+   Concept: pending-downgrade banner, three equal plan cards with the
+   price at 48px, a horizontal benefits row, the description as a
+   light-blue info box of equal height, a cyan current-plan highlight
+   with a crown, and a compact owned-data-packs empty state. All names,
+   prices, dates and switch labels still come from the server catalog
+   and plan-switch state; nothing here hardcodes a price or a plan.
+   These rules are appended after the base card rules and use longer
+   selectors where the later glass/desktop-shell sheets override the
+   base, so the base values pinned by the style contract stay intact. */
+
+/* Pending-downgrade banner: the server-projected target plan name and
+   effective time, two lines, 100px tall at desktop widths
+   (min-height 100px + 18px padding + ~51px of text). */
+.portal-v2-shell .portal-marketplace-plan-switch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 100px;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, #38bdf8 35%, var(--portal-commerce-border));
+  border-radius: 16px;
+  background: color-mix(in srgb, #38bdf8 13%, var(--portal-commerce-surface));
+  color: var(--portal-commerce-text);
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__text p:first-child {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.portal-v2-shell .portal-marketplace-plan-switch__text p:last-child {
+  color: var(--portal-commerce-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Card badge: teal pill, top-left. The crown rides inside the badge on
+   the current plan card. */
+.portal-v2-shell .portal-marketplace-card__badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: #0891b2;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.portal-v2-shell .portal-marketplace-card__badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Card head: title left, illustration tile right. The title keeps one
+   line of height so the three cards stay aligned. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card .portal-marketplace-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card .portal-marketplace-card__head h3 {
+  margin: 0;
+  min-height: 28px;
+  text-align: left;
+}
+
+.portal-v2-shell .portal-marketplace-card__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+  color: #0284c7;
+}
+
+.portal-v2-shell .portal-marketplace-card__mark svg {
+  width: 34px;
+  height: 34px;
+}
+
+.portal-v2-shell .portal-marketplace-card--current .portal-marketplace-card__mark {
+  background: linear-gradient(180deg, #cffafe, #a5f3fc);
+  color: #0891b2;
+}
+
+/* Benefits row: validity and traffic side by side, from the server
+   delivery (durationDays / monthlyTrafficGb, or trafficGb for packs). */
+.portal-v2-shell .portal-marketplace-card__benefits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--portal-commerce-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.portal-v2-shell .portal-marketplace-card__benefits > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-marketplace-card__benefits svg {
+  width: 16px;
+  height: 16px;
+}
+
+.portal-v2-shell .portal-marketplace-card__benefits-separator {
+  color: var(--portal-commerce-muted);
+  opacity: 0.6;
+}
+
+/* Description as an independent light-blue info box. Two lines at
+   14px/1.65 plus 12px padding is 70px, so every card's box is the same
+   height while the text stays server-driven. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article > p.portal-marketplace-card__info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 70px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #38bdf8 13%, var(--portal-commerce-surface));
+  color: var(--portal-commerce-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article > p.portal-marketplace-card__info svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: #0284c7;
+}
+
+/* Current plan: cyan highlight with a crown (the crown is the badge
+   icon and the illustration mark). The extra theme attribute in the
+   selector outranks the flat desktop-shell override, which otherwise
+   ties on specificity and loads later. */
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
+  border-color: #0ea5b7;
+  box-shadow: 0 0 0 1px #0ea5b7, 0 16px 40px rgba(14, 165, 183, 0.22), inset 0 0 0 100vmax rgba(14, 165, 183, 0.05);
+}
+
+/* Owned data packs: compact empty state. In the web shell the group
+   carries 22px of padding, so 22 + 25 (heading) + 12 (gap) + 48 (empty
+   row) + 22 = 129px, inside the 120-145px band. Outside the web shell
+   the section's own 20px padding gives the same shape. */
+.portal-v2-shell .portal-owned-data-packs {
+  padding: 20px 22px;
+}
+
+.portal-v2-shell .portal-owned-data-packs > h2 {
+  border-left: 4px solid #0891b2;
+  padding-left: 10px;
+}
+
+.portal-v2-shell .portal-owned-data-packs__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  color: var(--portal-commerce-muted);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.portal-v2-shell .portal-owned-data-packs__empty svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}

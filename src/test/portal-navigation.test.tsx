@@ -44,9 +44,10 @@ test("restores allowlisted navigation and writes URL state only for an authentic
 
   act(() => {
     result.current.setActiveView("profile");
-    result.current.setPersonalCenterSubview("security");
   });
-  expect(window.location.hash).toBe("#portal=profile&profile=security");
+  // The merged account & security page has no subviews, so the profile
+  // hash carries no profile parameter.
+  expect(window.location.hash).toBe("#portal=profile");
 });
 
 test("view changes reset the scroll position to the top", () => {
@@ -88,10 +89,7 @@ test("navigation helpers reset dependent state and keep the topbar menu local", 
   act(() => result.current.navigatePortalView("profile"));
   expect(result.current.activeView).toBe("profile");
   expect(result.current.orderCenterFilter).toBe("all");
-  expect(result.current.personalCenterSubview).toBe("profile");
-
-  act(() => result.current.setPersonalCenterSubview("security"));
-  expect(window.location.hash).toBe("#portal=profile&profile=security");
+  expect(window.location.hash).toBe("#portal=profile");
 
   act(() => result.current.setTopbarUserMenuOpen(true));
   expect(result.current.topbarUserMenuOpen).toBe(true);

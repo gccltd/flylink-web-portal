@@ -8,7 +8,6 @@ import type { PortalSession } from "./user-portal-types";
 
 export type PortalView = PortalLocation["view"];
 export type PortalOrderFilter = PortalLocation["orderFilter"];
-export type PortalProfileSubview = PortalLocation["profileSubview"];
 
 /**
  * Every view change lands at the top of the new view. Without this, the
@@ -35,20 +34,16 @@ export function usePortalNavigation(session: PortalSession | null) {
   const [orderCenterFilter, setOrderCenterFilter] = useState<PortalOrderFilter>(
     () => readPortalLocation().orderFilter
   );
-  const [personalCenterSubview, setPersonalCenterSubview] = useState<PortalProfileSubview>(
-    () => readPortalLocation().profileSubview
-  );
   const [topbarUserMenuOpen, setTopbarUserMenuOpen] = useState(false);
 
   useEffect(() => {
     if (session) {
       writePortalLocation({
         view: activeView,
-        orderFilter: orderCenterFilter,
-        profileSubview: personalCenterSubview
+        orderFilter: orderCenterFilter
       });
     }
-  }, [activeView, orderCenterFilter, personalCenterSubview, session]);
+  }, [activeView, orderCenterFilter, session]);
 
   // Direct setActiveView calls from panels (e.g. dashboard shortcut
   // buttons) also change views, so the reset lives on the view itself,
@@ -59,9 +54,6 @@ export function usePortalNavigation(session: PortalSession | null) {
 
   const navigatePortalView = useCallback((view: PortalView) => {
     setOrderCenterFilter("all");
-    if (view === "profile") {
-      setPersonalCenterSubview("profile");
-    }
     setActiveView(view);
     // Reset synchronously so the outgoing page is already at the top when
     // React swaps the content; the effect above covers the same change.
@@ -79,8 +71,6 @@ export function usePortalNavigation(session: PortalSession | null) {
     setActiveView,
     orderCenterFilter,
     setOrderCenterFilter,
-    personalCenterSubview,
-    setPersonalCenterSubview,
     topbarUserMenuOpen,
     setTopbarUserMenuOpen,
     navigatePortalView,

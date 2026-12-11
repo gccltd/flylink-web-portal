@@ -5,7 +5,7 @@ import {
   useRef,
   useState
 } from "react";
-import { Circle, Layers, LoaderCircle } from "lucide-react";
+import { ArrowDownToLine, Circle, Layers, LoaderCircle } from "lucide-react";
 import {
   CoinsPurchaseDialog,
   isPortalCoinOrderTerminal,
@@ -603,11 +603,21 @@ function LegacyMarketplacePanel({
           aria-label={zh ? "套餐" : "Plans"}
         >
           {pendingSwitch ? (
-            <p className="portal-marketplace-plan-switch" role="status">
-              {zh
-                ? `待生效降级：${pendingOffer?.title.zh ?? pendingSwitch.toOfferRef}，${formatPortalDateTime(pendingSwitch.effectiveAt, locale)} 生效。续费或升级会取消该降级。`
-                : `Pending downgrade: ${pendingOffer?.title.en ?? pendingSwitch.toOfferRef}, effective ${formatPortalDateTime(pendingSwitch.effectiveAt, locale)}. Renewing or upgrading cancels it.`}
-            </p>
+            <div className="portal-marketplace-plan-switch" role="status">
+              <span aria-hidden="true" className="portal-marketplace-plan-switch__icon">
+                <ArrowDownToLine />
+              </span>
+              <div className="portal-marketplace-plan-switch__text">
+                <p>
+                  {zh
+                    ? `待生效降级：${pendingOffer?.title.zh ?? pendingSwitch.toOfferRef}，${formatPortalDateTime(pendingSwitch.effectiveAt, locale)} 生效。`
+                    : `Pending downgrade: ${pendingOffer?.title.en ?? pendingSwitch.toOfferRef}, effective ${formatPortalDateTime(pendingSwitch.effectiveAt, locale)}.`}
+                </p>
+                <p>
+                  {zh ? "续费或升级会取消该降级。" : "Renewing or upgrading cancels it."}
+                </p>
+              </div>
+            </div>
           ) : null}
           <ul className="portal-marketplace-grid">
             {planOffers.map((offer) => (

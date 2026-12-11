@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PackageOpen } from "lucide-react";
 import type { PortalCoinCommerceClient, PortalCoinOrderPage } from "../api-contract";
 import { PortalCoinCommerceClientError } from "../commerce-client";
 import { CoinsDialogFrame } from "./product-detail-dialog";
@@ -100,7 +101,10 @@ export function PortalOwnedDataPacks({
     </ul> : null}
     {!current || current.busy ? <p role="status">{zh ? "正在读取已拥有的流量包…" : "Loading owned data packs…"}</p> : null}
     {current && !current.busy && !current.error && current.packs.length === 0 && !current.cursor
-      ? <p>{zh ? "暂无已拥有的流量包。" : "No owned data packs yet."}</p> : null}
+      ? <p className="portal-owned-data-packs__empty">
+        <PackageOpen aria-hidden="true" />
+        {zh ? "暂无已拥有的流量包。" : "No owned data packs yet."}
+      </p> : null}
     {current?.cursor ? <p role="status">{zh ? "还有订单未加载，可继续查找更早的流量包。" : "More orders remain. Load more to find earlier data packs."}</p> : null}
     {current?.error ? <p role="alert">{zh ? "流量包列表读取失败，请重试。" : "Could not read owned packs. Please retry."}</p> : null}
     {current && (current.error || current.cursor) ? <button type="button" disabled={current.busy}

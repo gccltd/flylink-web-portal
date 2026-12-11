@@ -102,10 +102,14 @@ describe("Shared marketplace offer-card presentation", () => {
     const offer = offerFor(category);
     const { card, primary } = mountCard({ offer, locale });
     const heading = within(card).getByRole("heading", { name: offer.title[locale], level: 3 });
+    const head = heading.closest(".portal-marketplace-card__head") as HTMLElement;
     const price = within(card).getByText(locale === "zh" ? "价格" : "Price").closest("dl");
-    const summary = within(card).getByText(offer.summary[locale]);
-    expect(summary.tagName).toBe("P");
-    expect(Array.from(card.children)).toEqual([heading, price, summary, primary.parentElement]);
+    const benefits = card.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
+    const info = within(card).getByText(offer.summary[locale]);
+    expect(info.tagName).toBe("P");
+    expect(info).toHaveClass("portal-marketplace-card__info");
+    expect(Array.from(card.children)).toEqual([head, price, benefits, info, primary.parentElement]);
+    expect(card.lastElementChild).toBe(primary.parentElement);
     expect(within(card).getAllByRole("button")).toEqual([primary]);
     expect(within(card).queryByRole("button", { name: /查看详情|Details/ })).toBeNull();
     expect(within(card).queryByRole("list")).toBeNull();
@@ -115,6 +119,28 @@ describe("Shared marketplace offer-card presentation", () => {
       expect(within(card).queryByText(notice)).toBeNull();
     }
     expect(primary).toHaveClass("portal-marketplace-card__purchase");
+  });
+
+  test.each([
+    ["zh", "plan"], ["en", "plan"],
+  ] as const)("%s %s shows validity and monthly traffic side by side from the delivery", (locale, category) => {
+    const offer = offerFor(category);
+    const { card } = mountCard({ offer, locale });
+    const benefits = card.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
+    expect(benefits).toBeInTheDocument();
+    expect(benefits).toHaveTextContent(locale === "zh" ? "有效期 45 天" : "45 days");
+    expect(benefits).toHaveTextContent(locale === "zh" ? "每月 123 GB" : "123 GB monthly");
+  });
+
+  test.each([
+    ["zh"], ["en"],
+  ] as const)("%s data pack shows its traffic and never-expires benefit side by side", (locale) => {
+    const offer = offerFor("data_pack");
+    const { card } = mountCard({ offer, locale });
+    const benefits = card.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
+    expect(benefits).toBeInTheDocument();
+    expect(benefits).toHaveTextContent("57 GB");
+    expect(benefits).toHaveTextContent(locale === "zh" ? "永不过期" : "Never expires");
   });
 
   test.each([
@@ -184,6 +210,10 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(price?.textContent).toContain("Coins");
     expect(within(card).getByRole("button", { name: /升级，补差价 5 Coins/ })).toBeEnabled();
     expect(within(card).getByText(/当前套餐：50 GB 月度套餐/)).toBeInTheDocument();
+    // The info box states the queue rule while a current plan is in
+    // force; the upgrade itself is confirmed as immediate by the server
+    // quote at purchase time.
+    expect(within(card).getByText(/新套餐将在当前套餐到期后排队生效/)).toBeInTheDocument();
   });
 
   test("an unsupported plan change is disabled with the specific reason", () => {
@@ -235,6 +265,9 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(container.querySelector("li.portal-marketplace-card--current"))
       .not.toBeNull();
     expect(screen.getByRole("button", { name: /续费/ })).toBeEnabled();
+    expect(screen.getByText("当前套餐")).toBeInTheDocument();
+    expect(container.querySelector(".portal-marketplace-card__mark")).not.toBeNull();
+    expect(within(screen.getByRole("article")).getByText(/新套餐将在当前套餐到期后排队生效/)).toBeInTheDocument();
   });
 
   test("a non-current plan card carries no selected-state hook", () => {
@@ -273,6 +306,9 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(button).toBeEnabled();
     expect(screen.getByText("可叠加购买")).toBeInTheDocument();
     expect(screen.getByText(/排队生效/)).toBeInTheDocument();
+    const benefits = document.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
+    expect(benefits).toHaveTextContent("有效期 45 天");
+    expect(benefits).toHaveTextContent("每月 123 GB");
     fireEvent.click(button);
     expect(onPrimary).toHaveBeenCalledTimes(1);
   });
