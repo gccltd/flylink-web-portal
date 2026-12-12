@@ -108,7 +108,13 @@ describe("Shared marketplace offer-card presentation", () => {
     const info = within(card).getByText(offer.summary[locale]);
     expect(info.tagName).toBe("P");
     expect(info).toHaveClass("portal-marketplace-card__info");
-    expect(Array.from(card.children)).toEqual([head, price, benefits, info, primary.parentElement]);
+    const regions = card.querySelector(".portal-marketplace-card__regions") as HTMLElement;
+    expect(regions).toBeInTheDocument();
+    expect(Array.from(regions.querySelectorAll("img")).map((img) => img.getAttribute("title")))
+      .toEqual(locale === "zh"
+        ? ["中国香港", "中国台湾", "新加坡", "韩国", "美国"]
+        : ["Hong Kong", "Taiwan", "Singapore", "South Korea", "United States"]);
+    expect(Array.from(card.children)).toEqual([head, price, benefits, info, regions, primary.parentElement]);
     expect(card.lastElementChild).toBe(primary.parentElement);
     expect(within(card).getAllByRole("button")).toEqual([primary]);
     expect(within(card).queryByRole("button", { name: /查看详情|Details/ })).toBeNull();
