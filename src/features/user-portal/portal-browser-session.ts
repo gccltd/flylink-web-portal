@@ -165,6 +165,15 @@ export function readPortalLocation(): PortalLocation {
   if (code !== null && GIFTCARD_CODE.test(code)) location.redeemCode = code;
   return location;
 }
+// Return-to hash for the register/login round-trip: a visitor who
+// arrived on a gift card link keeps the redeem view and prefilled code
+// through registration, then writePortalLocation strips the code once
+// a session exists. Empty for every other location.
+export function redeemReturnHash(): string {
+  const location = readPortalLocation();
+  if (location.view !== "redeem" || !location.redeemCode) return "";
+  return `#portal=redeem&code=${location.redeemCode}`;
+}
 export function hasExplicitPortalView(): boolean {
   if (typeof window === "undefined") return false;
   return new URLSearchParams(window.location.hash.slice(1)).has("portal");

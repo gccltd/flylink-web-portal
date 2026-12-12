@@ -3,7 +3,7 @@ import {
   createPortalGiftcardClient,
   PortalGiftcardClientError,
 } from "../features/user-portal/giftcard/giftcard-client";
-import { readPortalLocation, writePortalLocation } from "../features/user-portal/portal-browser-session";
+import { readPortalLocation, redeemReturnHash, writePortalLocation } from "../features/user-portal/portal-browser-session";
 
 const CODE = "A".repeat(32);
 const SESSION = "cognito_read_only";
@@ -143,6 +143,15 @@ test("redeem hash captures a whitelisted code and write strips it from the URL",
   writePortalLocation({ view: "redeem", orderFilter: "all", redeemCode: CODE });
   expect(window.location.hash).toBe("#portal=redeem");
   expect(readPortalLocation()).toEqual({ view: "redeem", orderFilter: "all" });
+});
+
+test("redeem return hash survives the register/login round-trip only for gift card links", () => {
+  window.location.hash = `#portal=redeem&code=${CODE}`;
+  expect(redeemReturnHash()).toBe(`#portal=redeem&code=${CODE}`);
+  window.location.hash = "#portal=redeem";
+  expect(redeemReturnHash()).toBe("");
+  window.location.hash = "#portal=wallet";
+  expect(redeemReturnHash()).toBe("");
 });
 
 test("code parameter is rejected outside the redeem view and malformed codes are dropped", () => {

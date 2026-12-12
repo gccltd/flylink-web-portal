@@ -9,7 +9,7 @@ import {
   type UserPortalClient
 } from "./user-portal-client";
 import { PublicLocaleSwitch, usePublicLocalePreference } from "./public-locale-switch";
-import { broadcastPortalSessionChange } from "./portal-browser-session";
+import { broadcastPortalSessionChange, redeemReturnHash } from "./portal-browser-session";
 import { portalRoutePath } from "./portal-entry";
 
 type UserRegistrationPageProps = {
@@ -161,7 +161,7 @@ const registrationCopy = {
 } as const;
 
 function redirectToPortal() {
-  window.history.pushState(null, "", portalRoutePath("login"));
+  window.history.pushState(null, "", portalRoutePath("login") + redeemReturnHash());
   const event = typeof PopStateEvent === "function"
     ? new PopStateEvent("popstate")
     : new Event("popstate");
@@ -309,7 +309,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       setStep("complete");
       if (nextResult.session.transport === "cookie") {
         broadcastPortalSessionChange();
-        window.location.assign(portalRoutePath("login"));
+        window.location.assign(portalRoutePath("login") + redeemReturnHash());
       } else redirectToPortal();
     } catch (caughtError) {
       setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : errorMessage(caughtError, copy.submitError));
@@ -373,7 +373,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
           ? copy.welcomeBonusDescription(welcomeBonus.amountUnits)
           : copy.legacyTrialDescription}</p>
         <div className="portal-registration-success-actions">
-          <a className="portal-auth-submit portal-registration-login-link" href={portalRoutePath("login")}>
+          <a className="portal-auth-submit portal-registration-login-link" href={portalRoutePath("login") + redeemReturnHash()}>
             {copy.loginLink}
           </a>
           <a className="portal-registration-secondary-link" href="#/site/download">
@@ -565,7 +565,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       />
       {error ? <p className="portal-inline-error" role="alert">{error}</p> : null}
       <p className="portal-registration-signin">
-        {copy.existingAccountPrefix} <a href={portalRoutePath("login")}>{copy.existingAccountAction} →</a>
+        {copy.existingAccountPrefix} <a href={portalRoutePath("login") + redeemReturnHash()}>{copy.existingAccountAction} →</a>
       </p>
     </form>
   );

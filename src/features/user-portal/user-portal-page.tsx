@@ -2859,7 +2859,7 @@ export function UserPortalPage({
               </button>
               <p className="portal-login-register">
                 <span>{authCopy.noAccount}</span>
-                <a href={portalRoutePath("register")}>{authCopy.registerAccount}</a>
+                <a href={portalRoutePath("register") + (redeemCode ? `#portal=redeem&code=${redeemCode}` : "")}>{authCopy.registerAccount}</a>
               </p>
             </form>
             )}
