@@ -77,6 +77,33 @@ test('unified skeleton -> single READY swap, parallel core, no duplicates, CLS',
   for (const text of ['当前套餐', '流量额度', '钱包余额', '330 Coins', '订阅链接', '一键导入', 'Clash Verge Rev', 'Clash Mi', 'Hiddify', 'sing-box', '更多客户端', '使用中']) {
     await expect(page.getByText(text, { exact: false }).first()).toBeVisible();
   }
+  // QR column carries no left/right divider lines (Yi 2026-12-12).
+  const qrBorders = await page.locator('.portal-home-connect__qr').evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { left: `${s.borderLeftWidth} ${s.borderLeftStyle}`, right: `${s.borderRightWidth} ${s.borderRightStyle}` };
+  });
+  expect(qrBorders).toEqual({ left: '0px none', right: '0px none' });
+  // Subscription link: single frame, page-coloured, inner input frameless.
+  const linkBox = await page.locator('.portal-home-connect__link .portal-subscription-url-field').evaluate((el) => {
+    const input = el.querySelector('input')!;
+    const fs = getComputedStyle(el);
+    const is = getComputedStyle(input);
+    const fr = el.getBoundingClientRect();
+    const ir = input.getBoundingClientRect();
+    return {
+      fieldBg: fs.backgroundColor,
+      pageBg: getComputedStyle(document.querySelector('.portal-v2-shell')!).backgroundColor,
+      inputBorder: `${is.borderTopWidth} ${is.borderTopStyle}`,
+      inputBg: is.backgroundColor,
+      inputInside: ir.left >= fr.left && ir.right <= fr.right && ir.top >= fr.top && ir.bottom <= fr.bottom,
+    };
+  });
+  expect(linkBox.inputBorder).toBe('0px none');
+  expect(linkBox.inputBg).toBe('rgba(0, 0, 0, 0)');
+  // Transparent frame background = page colour shows through (同色).
+  expect(['rgba(0, 0, 0, 0)', linkBox.pageBg]).toContain(linkBox.fieldBg);
+  expect(linkBox.inputInside).toBe(true);
+  await page.screenshot({ path: path.join(SHOTS, 'home-qr-no-dividers.png') });
   await expect(page.getByText(/剩余 \d+ 天/)).toBeVisible();
   await expect(page.getByText(/已使用 10%/)).toBeVisible();
   // Removed layers stay removed.
