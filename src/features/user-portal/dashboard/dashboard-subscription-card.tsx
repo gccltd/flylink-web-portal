@@ -230,7 +230,7 @@ export function DashboardSubscriptionCard({
         </div>
         {message ? <p className="portal-subscription-message" role="status">{message}</p> : null}
         {busy ? <p className="portal-subscription-message" role="status">{t("处理中，请勿重复操作…", "Processing…")}</p> : null}
-        <p className="portal-home-connect__privacy">{t("请勿公开订阅链接或二维码；重置后旧链接失效。", "Keep links and QR codes private. Resetting invalidates the old link.")}</p>
+        <small className="portal-home-connect__privacy">{t("请勿公开订阅链接或二维码；重置后旧链接失效。", "Keep links and QR codes private. Resetting invalidates the old link.")}</small>
       </div>
       <div className="portal-home-connect__qr" ref={qrSection}>
         <div className="portal-subscription-qr-image">
