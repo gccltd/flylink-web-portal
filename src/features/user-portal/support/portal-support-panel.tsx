@@ -19,6 +19,8 @@ type Props = {
   sessionRef?: string | null;
   sessionGeneration?: number;
   onSessionInvalid?: () => void;
+  /** Ticket to open on mount / when it changes (notification deep link). */
+  initialTicketId?: string | null;
   /** Detail polling cadence; tests may shorten it. */
   pollIntervalMs?: number;
 };
@@ -107,6 +109,7 @@ function PortalSupportContent({
   supportClient = null,
   sessionRef = null,
   onSessionInvalid,
+  initialTicketId = null,
   pollIntervalMs = DEFAULT_POLL_MS,
 }: Props) {
   const zh = locale === "zh";
@@ -219,6 +222,19 @@ function PortalSupportContent({
     }, pollIntervalMs);
     return () => window.clearInterval(timer);
   }, [detailId, unavailable, loadDetail, pollIntervalMs]);
+
+  // Notification deep link: open the ticket the bell pointed at. The
+  // ref guards against re-opening (and wiping a reply draft) on
+  // unrelated re-renders with the same id.
+  const initialTicketOpened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialTicketId || unavailable) return;
+    if (initialTicketOpened.current === initialTicketId) return;
+    initialTicketOpened.current = initialTicketId;
+    openTicket(initialTicketId);
+    // openTicket is recreated per render; the ref above is the guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTicketId, unavailable]);
 
   function openTicket(ticketId: string) {
     detailIdRef.current = ticketId;

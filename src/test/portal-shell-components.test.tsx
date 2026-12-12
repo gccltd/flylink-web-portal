@@ -41,9 +41,11 @@ describe("Portal desktop shell components", () => {
   test("renders the supplied brand robot on the left, not the user-avatar button", () => {
     const topbar = () => <PortalTopbar
       locale="zh" pageTitle="账户概览" mobileTitle="概览"
-      ordersActive={false} supportActive={false} orderSearch=""
+      supportActive={false} orderSearch=""
       onOrderSearchChange={vi.fn()} onSearchSubmit={vi.fn()}
-      onOpenOrders={vi.fn()} onOpenSupport={vi.fn()} onOpenProfile={vi.fn()}
+      notifications={[]} onNotificationSelect={vi.fn()}
+      onNotificationsMarkAllRead={vi.fn()}
+      onOpenSupport={vi.fn()} onOpenProfile={vi.fn()}
       onOpenReferrals={vi.fn()} onOpenSettings={vi.fn()}
       userDisplayName="portal_9087" userMenuOpen={false}
       onUserMenuOpenChange={vi.fn()} onLogout={vi.fn()}
@@ -102,7 +104,8 @@ describe("Portal desktop shell components", () => {
   });
 
   test("renders a browser-first global header with working notifications, help, account menu, and no window controls", () => {
-    const onOpenOrders = vi.fn();
+    const onNotificationSelect = vi.fn();
+    const onNotificationsMarkAllRead = vi.fn();
     const onOpenSupport = vi.fn();
     const onOpenProfile = vi.fn();
     const onOpenReferrals = vi.fn();
@@ -115,12 +118,18 @@ describe("Portal desktop shell components", () => {
         locale="zh"
         pageTitle="账户概览"
         mobileTitle="概览"
-        ordersActive={false}
         supportActive={false}
         orderSearch=""
         onOrderSearchChange={vi.fn()}
         onSearchSubmit={vi.fn()}
-        onOpenOrders={onOpenOrders}
+        notifications={[{
+          id: "support:supt_abc123_def456", kind: "support",
+          ticketId: "supt_abc123_def456", orderRef: null,
+          supportStatus: "WAITING_USER", supportCategory: "client_import",
+          amountLabel: null, occurredAt: "2026-12-12T01:00:00.000Z", unread: true
+        }]}
+        onNotificationSelect={onNotificationSelect}
+        onNotificationsMarkAllRead={onNotificationsMarkAllRead}
         onOpenSupport={onOpenSupport}
         onOpenProfile={onOpenProfile}
         onOpenReferrals={onOpenReferrals}
@@ -140,8 +149,17 @@ describe("Portal desktop shell components", () => {
 
     expect(screen.getByText("飞连VPN")).toBeTruthy();
     expect(screen.getByText("用户中心")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "订单管理" }));
-    expect(onOpenOrders).toHaveBeenCalledTimes(1);
+    // The bell is the message notification center, not an orders
+    // shortcut: it opens the panel in place and shows the unread count.
+    const bell = screen.getByRole("button", { name: "消息通知，1 条未读" });
+    expect(bell.querySelector("[data-unread-badge]")?.textContent).toBe("1");
+    fireEvent.click(bell);
+    const panel = screen.getByRole("dialog", { name: "消息通知" });
+    expect(within(panel).getByText("客服已回复你的工单")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: /客服已回复你的工单/ }));
+    expect(onNotificationSelect).toHaveBeenCalledTimes(1);
+    expect(onNotificationSelect.mock.calls[0][0].ticketId).toBe("supt_abc123_def456");
+    expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "帮助" }));
     expect(onOpenSupport).toHaveBeenCalledTimes(1);
 

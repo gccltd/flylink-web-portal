@@ -67,6 +67,15 @@ import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
 import { PortalSidebar } from "./layout/portal-sidebar";
 import { PortalTopbar } from "./layout/portal-topbar";
+import {
+  buildPortalNotifications,
+  markNotificationsSeen,
+  readNotificationSeenMap,
+  writeNotificationSeenMap,
+  type PortalNotification,
+  type PortalNotificationSeenMap
+} from "./notifications/portal-notifications";
+import type { PortalSupportTicket } from "./support/support-client";
 import { DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
 import { DashboardRecentOrders } from "./dashboard/dashboard-recent-orders";
 import { presentDashboardRecentOrders } from "./dashboard/dashboard-recent-orders-model";
@@ -1755,7 +1764,9 @@ export function UserPortalPage({
     sessionGeneration,
     // Wallet/orders merge (2026-12-12): the merged order-activity page
     // lives on the orders view, so the ledger must stay loaded there too.
-    loadLedger: activeView === "wallet" || activeView === "orders",
+    // Bell notifications (2026-12-12) also aggregate ledger credit
+    // (到账) events from the topbar on every view.
+    loadLedger: true,
     onSessionInvalid: invalidateSession
   });
   const rechargePaymentRedirect = useCallback((url: string) => {
@@ -2404,6 +2415,58 @@ export function UserPortalPage({
     updatePortalView(view);
   }
 
+  // Bell notification center (2026-12-12): aggregate support-ticket
+  // replies and order/credit events from surfaces that already exist;
+  // there is no backend notification feed. Read state is per-browser.
+  const [notificationTickets, setNotificationTickets] = useState<PortalSupportTicket[]>([]);
+  const [notificationTicketsLoading, setNotificationTicketsLoading] = useState(false);
+  const [notificationSeen, setNotificationSeen] = useState<PortalNotificationSeenMap>(() =>
+    readNotificationSeenMap(typeof window === "undefined" ? null : window.localStorage));
+  const [supportFocusTicketId, setSupportFocusTicketId] = useState<string | null>(null);
+  const notificationSessionRef = portalSession?.sessionRef ?? null;
+  const refreshNotificationTickets = useCallback(async () => {
+    const supportClient = portalClient.support ?? null;
+    if (!supportClient || !notificationSessionRef || !portalClient.cognitoMode) {
+      setNotificationTickets([]);
+      return;
+    }
+    setNotificationTicketsLoading(true);
+    try {
+      const page = await supportClient.list({ sessionRef: notificationSessionRef, limit: 20 });
+      setNotificationTickets(page.items);
+    } catch {
+      // The bell is an aggregation surface: a failed ticket read leaves
+      // the order/credit events visible instead of erroring the shell.
+    } finally {
+      setNotificationTicketsLoading(false);
+    }
+  }, [notificationSessionRef, portalClient]);
+  useEffect(() => {
+    void refreshNotificationTickets();
+  }, [refreshNotificationTickets, sessionGeneration]);
+  const portalNotifications = useMemo(() => buildPortalNotifications({
+    supportTickets: notificationTickets,
+    paymentOrders,
+    ledgerEntries: walletModel.ledger.phase === "ready" || walletModel.ledger.phase === "empty"
+      ? walletModel.ledger.value
+      : [],
+    seen: notificationSeen
+  }), [notificationTickets, paymentOrders, walletModel.ledger, notificationSeen]);
+  const persistNotificationSeen = useCallback((next: PortalNotificationSeenMap) => {
+    setNotificationSeen(next);
+    writeNotificationSeenMap(
+      typeof window === "undefined" ? null : window.localStorage, next);
+  }, []);
+  function selectPortalNotification(notification: PortalNotification) {
+    persistNotificationSeen(markNotificationsSeen(notificationSeen, [notification]));
+    if (notification.kind === "support" && notification.ticketId) {
+      setSupportFocusTicketId(notification.ticketId);
+      navigatePortalView("support");
+    } else {
+      navigatePortalView("orders");
+    }
+  }
+
   async function refreshPaymentOrders(targetOrderRef?: string) {
     if (!portalSession) return;
     setActionError("");
@@ -2957,12 +3020,16 @@ export function UserPortalPage({
                 locale={locale}
                 pageTitle={activeView === "dashboard" ? uiText(locale, "账户概览", "Account overview") : activeViewCopy.label}
                 mobileTitle={activeView === "dashboard" ? uiText(locale, "概览", "Dashboard") : activeViewCopy.label}
-                ordersActive={activeView === "orders"}
                 supportActive={activeView === "support"}
                 orderSearch={orderSearch}
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
-                onOpenOrders={() => navigatePortalView("orders")}
+                notifications={portalNotifications}
+                notificationsLoading={notificationTicketsLoading}
+                onNotificationsOpen={() => { void refreshNotificationTickets(); }}
+                onNotificationSelect={selectPortalNotification}
+                onNotificationsMarkAllRead={() =>
+                  persistNotificationSeen(markNotificationsSeen(notificationSeen, portalNotifications))}
                 onOpenSupport={() => navigatePortalView("support")}
                 onOpenProfile={() => navigatePortalView("profile")}
                 onOpenReferrals={() => navigatePortalView("referrals")}
@@ -3109,6 +3176,7 @@ export function UserPortalPage({
               sessionRef={portalSession.sessionRef ?? null}
               sessionGeneration={sessionGeneration}
               onSessionInvalid={invalidateSession}
+              initialTicketId={supportFocusTicketId}
             />
             </Suspense>
           ) : null}

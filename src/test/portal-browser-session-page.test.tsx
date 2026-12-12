@@ -212,7 +212,7 @@ test("successful login survives its own real-model broadcast after a rejected hu
   expect(c.issueHumanChallenge).toHaveBeenCalledTimes(2);
 });
 
-test("concept topbar: brand in header, bell opens orders without a badge, help opens support, user menu signs out", async () => {
+test("concept topbar: brand in header, bell opens the notification panel (not orders), help opens support, user menu signs out", async () => {
   const c = client();
   render(<UserPortalPage portalClient={c} />);
   await screen.findByRole("navigation", { name: "用户中心导航" });
@@ -220,14 +220,22 @@ test("concept topbar: brand in header, bell opens orders without a badge, help o
   expect(topbar).not.toBeNull();
   expect(within(topbar as HTMLElement).getByText("飞连VPN")).toBeInTheDocument();
   expect(within(topbar as HTMLElement).getByText("用户中心")).toBeInTheDocument();
-  // No backend notification source: no unread dot, no notification center.
-  const bell = within(topbar as HTMLElement).getByRole("button", { name: "订单管理" });
-  expect(bell.querySelector("[data-unread-badge]")).toBeNull();
-  expect(within(bell).queryByText(/未读/)).toBeNull();
+  // The bell is the message notification center (aggregated from
+  // support tickets + order/credit events): clicking it opens the
+  // panel in place and must not navigate to the orders table.
+  const bell = within(topbar as HTMLElement).getByRole("button", { name: /消息通知/ });
+  const hashBefore = window.location.hash;
   fireEvent.click(bell);
-  await waitFor(() => expect(
-    within(topbar as HTMLElement).getByRole("heading", { name: "订单流水" })
-  ).toBeInTheDocument());
+  const panel = await screen.findByRole("dialog", { name: "消息通知" });
+  expect(panel).toBeInTheDocument();
+  expect(window.location.hash).toBe(hashBefore);
+  expect(screen.queryByRole("heading", { name: "订单流水" })).toBeNull();
+  // Unread badge, when present, matches the unread items in the panel.
+  const badge = bell.querySelector("[data-unread-badge]");
+  const unreadItems = panel.querySelectorAll(".portal-v2-notification-item.unread");
+  expect(badge ? Number(badge.getAttribute("data-unread-badge")) : 0).toBe(unreadItems.length);
+  fireEvent.click(bell);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull());
   fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "帮助" }));
   await waitFor(() => expect(
     within(topbar as HTMLElement).getByRole("heading", { name: "联系客服" })

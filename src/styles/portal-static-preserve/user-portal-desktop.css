@@ -380,6 +380,153 @@
   background: #30363d;
 }
 
+/* Bell notification center (2026-12-12): the topbar bell opens this
+   panel (support replies + order credits), not the orders table. */
+.portal-v2-notification {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.portal-v2-notification-button {
+  position: relative;
+}
+
+.portal-v2-notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.portal-v2-notification-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  background: #161b22;
+  box-shadow: 0 16px 40px rgba(1, 4, 9, 0.5);
+  padding: 8px;
+  color: #f0f6fc;
+}
+
+.portal-v2-notification-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.portal-v2-notification-panel-head strong {
+  font-size: 14px;
+}
+
+.portal-v2-notification-mark-read {
+  border: 0;
+  background: transparent;
+  color: #58a6ff;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.portal-v2-notification-empty {
+  margin: 0;
+  padding: 10px;
+  font-size: 14px;
+}
+
+.portal-v2-notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.portal-v2-notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.portal-v2-notification-item:hover,
+.portal-v2-notification-item:focus-visible {
+  background: rgba(148, 163, 184, 0.12);
+  outline: 0;
+}
+
+.portal-v2-notification-item-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.portal-v2-notification-item-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.portal-v2-notification-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-v2-notification-item-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.portal-v2-notification-item-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #e5484d;
+  flex: 0 0 auto;
+}
+
+.portal-v2-notification-item-body small {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-notification-source {
+  margin: 0;
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
 .portal-v2-primary-actions,
 .portal-v2-utility-actions {
   display: flex;

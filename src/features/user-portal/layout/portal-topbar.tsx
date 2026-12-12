@@ -1,5 +1,7 @@
-import { Bell, Globe2, ChevronDown, CircleHelp, Gift, LogOut, Settings, UserRound } from "lucide-react";
+import { Globe2, ChevronDown, CircleHelp, Gift, LogOut, Settings, UserRound } from "lucide-react";
 import { isPortalWebPath, portalAssetPath } from "../portal-entry";
+import { PortalNotificationBell } from "../notifications/portal-notification-bell";
+import type { PortalNotification } from "../notifications/portal-notifications";
 
 
 const userAvatarPalettes = ["cobalt", "violet", "aqua", "indigo", "sunset", "mint"] as const;
@@ -33,12 +35,15 @@ type PortalTopbarProps = {
   locale: "zh" | "en";
   pageTitle: string;
   mobileTitle: string;
-  ordersActive: boolean;
   supportActive: boolean;
   orderSearch: string;
   onOrderSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
-  onOpenOrders: () => void;
+  notifications: readonly PortalNotification[];
+  notificationsLoading?: boolean;
+  onNotificationsOpen?: () => void;
+  onNotificationSelect: (notification: PortalNotification) => void;
+  onNotificationsMarkAllRead: () => void;
   onOpenSupport: () => void;
   onOpenProfile: () => void;
   onOpenReferrals: () => void;
@@ -59,9 +64,12 @@ export function PortalTopbar({
   locale,
   pageTitle,
   mobileTitle,
-  ordersActive,
   supportActive,
-  onOpenOrders,
+  notifications,
+  notificationsLoading,
+  onNotificationsOpen,
+  onNotificationSelect,
+  onNotificationsMarkAllRead,
   onOpenSupport,
   onOpenProfile,
   onOpenReferrals,
@@ -92,15 +100,14 @@ export function PortalTopbar({
           {/* Keep the legacy layout hook for the build verifier; global search is intentionally not rendered in the header. */}
           <span className="portal-v2-global-search-form" hidden aria-hidden="true" />
           <div className="portal-v2-utility-actions" aria-label={zh ? "全局操作" : "Global actions"}>
-            <button
-              type="button"
-              className={["portal-v2-topbar-icon-button", ordersActive && "active"].filter(Boolean).join(" ")}
-              aria-label={zh ? "订单管理" : "Order management"}
-              title={zh ? "订单管理" : "Order management"}
-              onClick={onOpenOrders}
-            >
-              <Bell aria-hidden="true" />
-            </button>
+            <PortalNotificationBell
+              locale={locale}
+              notifications={notifications}
+              loading={notificationsLoading}
+              onOpen={onNotificationsOpen}
+              onSelect={onNotificationSelect}
+              onMarkAllRead={onNotificationsMarkAllRead}
+            />
             <button
               type="button"
               className={["portal-v2-topbar-icon-button", supportActive && "active"].filter(Boolean).join(" ")}
