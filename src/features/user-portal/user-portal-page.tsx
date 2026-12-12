@@ -284,8 +284,8 @@ const supportCategories: Array<{ id: PortalSupportCategory; label: string }> = [
 
 const portalAuthEntryCopy = {
   en: {
-    documentTitle: "GCC WebOS - Account sign in",
-    shellDocumentTitle: "GCC WebOS - Account center",
+    documentTitle: "FLINK User Center - Account sign in",
+    shellDocumentTitle: "FLINK User Center",
     language: "Language",
     theme: "Theme",
     preferences: "Display preferences",
@@ -322,8 +322,8 @@ const portalAuthEntryCopy = {
     registerAccount: "Create your account"
   },
   zh: {
-    documentTitle: "GCC WebOS - 账号登录",
-    shellDocumentTitle: "GCC WebOS - 用户中心",
+    documentTitle: "飞连用户中心 - 账号登录",
+    shellDocumentTitle: "飞连用户中心",
     language: "语言",
     theme: "主题",
     preferences: "显示偏好",

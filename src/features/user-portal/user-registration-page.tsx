@@ -27,7 +27,7 @@ const PORTAL_REGISTRATION_LEGAL_AGREEMENT = {
 
 const registrationCopy = {
   en: {
-    documentTitle: "GCC WebOS - Registration",
+    documentTitle: "FLINK User Center - Registration",
     language: "Language",
     pageAria: "User registration",
     brand: "GCC WebOS",
@@ -93,7 +93,7 @@ const registrationCopy = {
     planName: "7-day trial"
   },
   zh: {
-    documentTitle: "GCC WebOS - 用户注册",
+    documentTitle: "飞连用户中心 - 用户注册",
     language: "语言",
     pageAria: "用户注册",
     brand: "GCC WebOS",
