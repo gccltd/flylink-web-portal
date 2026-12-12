@@ -1,0 +1,576 @@
+/*
+ * Marketplace blue-white SaaS theme (Yi, 2026-12-12). Imported last.
+ * Scoped to the marketplace layout only: navigation keeps the light-nav
+ * spec (#72) and no other page is touched. Palette: page #F3F7FF,
+ * primary blue #2563EB, accent #3B82F6, pale blue #EAF2FF, ink
+ * #14264E, secondary text #64748B, hairline #DCE7F7, ok #10B981.
+ * No purple anywhere in this view. Font tiers stay four (title /
+ * subtitle / body / aux); the 38px price and 24px page title are the
+ * display exceptions Yi specified for this page.
+ */
+
+.portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--marketplace) {
+  background-color: #f3f7ff;
+  background-image: none;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace {
+  --mall-bg: #f3f7ff;
+  --mall-blue: #2563eb;
+  --mall-accent: #3b82f6;
+  --mall-pale: #eaf2ff;
+  --mall-ink: #14264e;
+  --mall-muted: #64748b;
+  --mall-line: #dce7f7;
+  --mall-ok: #10b981;
+  color: var(--mall-ink);
+}
+
+/* ---- Header: blue bar + 24/700 title, 14 subtitle, current plan ---- */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-header {
+  gap: 6px;
+  margin: 4px 0 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-header h2 {
+  border-left: 4px solid var(--mall-blue);
+  padding-left: 12px;
+  color: var(--mall-ink) !important;
+  font-size: 24px !important;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-header > p {
+  padding-left: 16px;
+  color: var(--mall-muted);
+  font-size: 14px !important;
+  line-height: 1.5;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-header__current {
+  color: var(--mall-ink);
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-header__current svg {
+  width: 16px;
+  height: 16px;
+  color: var(--mall-blue);
+}
+
+/* ---- Advantage strip: four items in a row, no cards ---- */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 10px 0 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--mall-line);
+  border-bottom: 1px solid var(--mall-line);
+  list-style: none;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 18px;
+  font-size: 14px !important;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li:first-child {
+  padding-left: 2px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li + li {
+  border-left: 1px solid var(--mall-line);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  color: var(--mall-blue);
+  stroke-width: 1.8;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages strong {
+  color: var(--mall-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages small {
+  color: var(--mall-muted);
+  font-size: 12px !important;
+  line-height: 1.45;
+}
+
+/* ---- Pending-plan banner: compact pale-blue strip ---- */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--mall-line);
+  border-radius: 10px;
+  background: var(--mall-pale);
+  color: var(--mall-ink);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--mall-blue);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__text p {
+  margin: 0;
+  font-size: 14px !important;
+  line-height: 1.5;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__text p:last-child {
+  color: var(--mall-muted);
+}
+
+/* ---- Plan columns: one white panel, hairline dividers, no thick cards.
+   The 1px grid gap over a hairline background draws the dividers in
+   every row/column combination the container queries produce. ---- */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-grid {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--mall-line);
+  border-radius: 16px;
+  background: var(--mall-line);
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article {
+  position: relative;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  background-image: none;
+  box-shadow: none;
+  padding: 22px 24px;
+  color: var(--mall-ink);
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
+  border: 0;
+  background: linear-gradient(180deg, var(--mall-pale), #fff 55%);
+  box-shadow: inset 0 2px 0 var(--mall-blue);
+}
+
+/* Name 20/600; the stackable/current tag is a pale-blue pill. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__head h3 {
+  min-height: 28px;
+  padding-right: 88px;
+  color: var(--mall-ink) !important;
+  font-size: 20px !important;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__mark {
+  display: none;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__badge {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--mall-line);
+  border-radius: 999px;
+  background: var(--mall-pale);
+  background-image: none;
+  color: var(--mall-blue);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__badge svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.8;
+}
+
+/* Price: 38px number, 13px Coins, shared baseline. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__price {
+  gap: 0;
+  text-align: left;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__price dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__price dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--mall-ink);
+  font-size: 14px !important;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__amount {
+  color: var(--mall-ink);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__unit {
+  color: var(--mall-muted);
+  font-size: 13px !important;
+  font-weight: 500;
+}
+
+/* Selling points: three blue-check lines on one baseline rhythm. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__benefits {
+  display: grid;
+  justify-content: start;
+  gap: 8px;
+  color: var(--mall-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__benefits > span {
+  gap: 8px;
+  white-space: normal;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__benefits svg,
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article > p.portal-marketplace-card__info svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--mall-blue);
+  stroke-width: 2.2;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article > p.portal-marketplace-card__info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 45px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mall-muted);
+  font-size: 14px !important;
+  line-height: 1.6;
+  text-align: left;
+}
+
+/* Region flags: real 3:2 artwork at 24x16, 7px gaps, wraps on mobile. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__regions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 7px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__flag {
+  width: 24px;
+  height: 16px;
+  border: 1px solid var(--mall-line);
+  border-radius: 2px;
+  object-fit: contain;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__regions-more {
+  color: var(--mall-blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Purchase button: blue gradient, 44 high, 160-190 wide, radius 10. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__actions {
+  justify-items: center;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(190px, 100%);
+  min-width: 160px;
+  height: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #4299f5, var(--mall-blue));
+  background-image: linear-gradient(180deg, #4299f5, var(--mall-blue));
+  box-shadow: none;
+  color: #fff;
+  padding: 0 4px;
+  font-size: 15px !important;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2f86e8, #1d4ed8);
+  background-image: linear-gradient(180deg, #2f86e8, #1d4ed8);
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase:disabled {
+  background: var(--mall-pale);
+  background-image: none;
+  color: var(--mall-muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__spinner {
+  width: 16px;
+  height: 16px;
+  animation: portal-mall-spin 0.9s linear infinite;
+}
+
+@keyframes portal-mall-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__spinner {
+    animation: none;
+  }
+}
+
+/* Group headings + wallet-first transition queue, same blue-white. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-group > h2,
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-group__header > h2 {
+  border-left: 4px solid var(--mall-blue);
+  padding-left: 12px;
+  color: var(--mall-ink) !important;
+  font-size: 20px !important;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-wallet-first-transition-queue > section > h3 {
+  color: var(--mall-muted);
+  font-size: 14px !important;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-deferred-transition > article {
+  border: 1px solid var(--mall-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--mall-ink);
+}
+
+/* Owned data packs: white panel, hairline rows, linear empty icon. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-owned-data-packs {
+  border: 1px solid var(--mall-line);
+  border-radius: 16px;
+  background: #fff;
+  background-image: none;
+  box-shadow: none;
+  padding: 18px 24px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs > h2 {
+  border-left: 4px solid var(--mall-blue);
+  padding-left: 12px;
+  color: var(--mall-ink) !important;
+  font-size: 20px !important;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__empty {
+  color: var(--mall-muted);
+  font-size: 14px !important;
+  padding: 10px 0 4px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__empty svg {
+  width: 28px;
+  height: 28px;
+  color: var(--mall-accent);
+  stroke-width: 1.6;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--mall-line);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__list li:first-child {
+  border-top: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__list strong {
+  color: var(--mall-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__list span {
+  display: block;
+  color: var(--mall-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-owned-data-packs__status {
+  color: var(--mall-ok) !important;
+  font-weight: 600;
+}
+
+/* Catalog / flow states: pale panel, blue text, no purple residue. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-state,
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-flow-state {
+  border: 1px solid var(--mall-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--mall-muted);
+}
+
+@media (max-width: 900px) {
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 0;
+  }
+
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li:nth-child(3) {
+    border-left: 0;
+    padding-left: 2px;
+  }
+}
+
+@media (max-width: 560px) {
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-advantages li {
+    padding-left: 2px;
+    border-left: 0;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article {
+    padding: 20px;
+  }
+}
+
+/* ---- Beat the glass/desktop-shell layers at their own specificity ---- */
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"]:has(.portal-commerce-layout--marketplace),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"]:has(.portal-commerce-layout--marketplace) {
+  background-color: #f3f7ff;
+  background-image: none;
+}
+
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-group,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-group {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+/* Owned packs keep their white panel (it is also a .portal-marketplace-group). */
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-owned-data-packs,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-owned-data-packs {
+  border: 1px solid var(--mall-line);
+  border-radius: 16px;
+  background: #fff;
+  padding: 18px 24px;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article {
+  align-items: stretch;
+  text-align: left;
+}
+
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
+  border: 0;
+  background: linear-gradient(180deg, var(--mall-pale), #fff 55%);
+  box-shadow: inset 0 2px 0 var(--mall-blue);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch {
+  min-height: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__icon {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  color: var(--mall-blue);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-plan-switch__text p:first-child {
+  font-size: 14px !important;
+  font-weight: 600;
+}

@@ -11,7 +11,8 @@ import {
   useRef,
   useState
 } from "react";
-import { ArrowDownToLine, Circle, Crown, LoaderCircle } from "lucide-react";
+import { ArrowDownToLine, Circle, LoaderCircle } from "lucide-react";
+import { MarketplaceAdvantages, MarketplaceBlueWhiteHeader } from "./marketplace-bluewhite";
 import {
   CoinsPurchaseDialog,
   isPortalCoinOrderTerminal,
@@ -497,18 +498,12 @@ function LegacyMarketplacePanel({
       aria-label={zh ? "商城目录" : "Marketplace catalog"}
       aria-busy={catalog.status === "loading" || productBusy || undefined}
     >
-      <header className="portal-marketplace-header">
-        <h2>{zh ? "套餐商城" : "Marketplace"}</h2>
-        <p>{zh ? "管理当前套餐，选购适合你的流量方案。" : "Manage your current plan and pick the data plan that fits you."}</p>
-        {currentPlanTitle && currentPlanValidUntil ? (
-          <p className="portal-marketplace-header__current">
-            <Crown aria-hidden="true" />
-            {zh
-              ? `当前套餐：${currentPlanTitle}，有效期至 ${formatPortalDateTime(currentPlanValidUntil, locale)}`
-              : `Current plan: ${currentPlanTitle}, expires ${formatPortalDateTime(currentPlanValidUntil, locale)}`}
-          </p>
-        ) : null}
-      </header>
+      <MarketplaceBlueWhiteHeader
+        currentPlanTitle={currentPlanTitle}
+        currentPlanValidUntil={currentPlanValidUntil}
+        locale={locale}
+      />
+      <MarketplaceAdvantages locale={locale} />
       {catalog.status === "unavailable" ? (
         <div
           aria-live="polite"
