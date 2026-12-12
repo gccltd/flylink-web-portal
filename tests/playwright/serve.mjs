@@ -28,4 +28,5 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);
 });
-server.listen(4173, '127.0.0.1', () => console.log('listening 4173, root', ROOT));
+const PORT = Number(process.env.PW_PORT || 4173);
+server.listen(PORT, '127.0.0.1', () => console.log('listening', PORT, 'root', ROOT));

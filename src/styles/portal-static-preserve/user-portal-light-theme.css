@@ -1,0 +1,458 @@
+/*
+ * FlyLink light theme — shared components + mobile navigation
+ * (Yi, 2026-12-12).
+ *
+ * Imported last. The desktop shell geometry lives in
+ * user-portal-desktop-shell.css; this layer makes every shared
+ * component inherit the same --portal-* tokens (tokens.css) on every
+ * view, so no page keeps its own blue, radius or control height, and
+ * the mobile bottom navigation is the same light navigation as the
+ * desktop rail. The light tokens apply in both data-portal-theme
+ * scopes: the web portal is a light theme, with no dark residue.
+ * Font tiers stay owned by user-portal-font-convergence.css.
+ */
+
+.portal-v2-shell {
+  color-scheme: light;
+  background: var(--portal-bg-secondary);
+  color: var(--portal-text-primary);
+}
+
+.portal-v2-shell ::selection {
+  background: var(--portal-bg-selected);
+  color: var(--portal-text-primary);
+}
+
+/* Topbar is plain white on every view (no scene gradient tint). */
+.portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar {
+  background-color: var(--portal-bg-primary);
+  background-image: none;
+  border-bottom: 1px solid var(--portal-divider);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.portal-v2-shell.portal-v2-shell--web:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar::before {
+  content: none;
+}
+
+/* ---- Unified focus ring (nav, topbar, buttons, inputs, menus) ---- */
+.portal-v2-shell :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--portal-brand);
+  outline-offset: 2px;
+}
+
+/* Section-heading accent bars use the brand colour, not legacy teal. */
+.portal-v2-shell :is(h2, h3, h4) {
+  border-left-color: var(--portal-brand);
+}
+
+/* ---- Buttons: one brand blue, one radius, one height ---- */
+.portal-v2-shell :is(
+  .portal-primary-button,
+  .portal-account-primary,
+  .portal-start-config-button,
+  .portal-giftcard-btn--primary,
+  .portal-giftcard-claim__btn--primary,
+  .portal-referral-btn--primary,
+  .portal-ticket-btn--primary,
+  .portal-coins-dialog__primary,
+  .portal-recharge-pay-button,
+  .portal-v2-hero-action--primary,
+  .portal-subscription-action.primary,
+  .portal-marketplace-card__purchase
+) {
+  min-height: var(--portal-control-height);
+  border: 1px solid var(--portal-brand);
+  border-radius: var(--portal-radius-control);
+  background: var(--portal-brand);
+  background-image: none;
+  box-shadow: none;
+  color: #fff;
+}
+
+.portal-v2-shell :is(
+  .portal-primary-button,
+  .portal-account-primary,
+  .portal-start-config-button,
+  .portal-giftcard-btn--primary,
+  .portal-giftcard-claim__btn--primary,
+  .portal-referral-btn--primary,
+  .portal-ticket-btn--primary,
+  .portal-coins-dialog__primary,
+  .portal-recharge-pay-button,
+  .portal-v2-hero-action--primary,
+  .portal-subscription-action.primary,
+  .portal-marketplace-card__purchase
+):hover:not(:disabled) {
+  border-color: var(--portal-brand-hover);
+  background: var(--portal-brand-hover);
+  background-image: none;
+  box-shadow: none;
+  color: #fff;
+  transform: none;
+}
+
+.portal-v2-shell :is(
+  .portal-secondary-button,
+  .portal-giftcard-btn--secondary,
+  .portal-giftcard-claim__btn--secondary,
+  .portal-referral-btn--secondary,
+  .portal-ticket-btn--secondary,
+  .portal-coins-dialog__secondary,
+  .portal-coins-payment-status__action--secondary,
+  .portal-login-secondary,
+  .portal-subscription-action:not(.primary),
+  .portal-subscription-qr-download
+) {
+  min-height: var(--portal-control-height);
+  border: 1px solid var(--portal-divider);
+  border-radius: var(--portal-radius-control);
+  background: var(--portal-bg-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--portal-text-nav);
+}
+
+.portal-v2-shell :is(
+  .portal-secondary-button,
+  .portal-giftcard-btn--secondary,
+  .portal-giftcard-claim__btn--secondary,
+  .portal-referral-btn--secondary,
+  .portal-ticket-btn--secondary,
+  .portal-coins-dialog__secondary,
+  .portal-coins-payment-status__action--secondary,
+  .portal-login-secondary,
+  .portal-subscription-action:not(.primary),
+  .portal-subscription-qr-download
+):hover:not(:disabled) {
+  border-color: var(--portal-divider-strong);
+  background: var(--portal-bg-hover);
+  color: var(--portal-text-primary);
+  transform: none;
+}
+
+.portal-v2-shell :is(.portal-link-button, .portal-support-link-btn, .portal-home-text-action) {
+  color: var(--portal-brand);
+}
+
+.portal-v2-shell button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+/* ---- Inputs / selects / textareas ---- */
+.portal-v2-shell :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  min-height: var(--portal-control-height);
+  border: 1px solid var(--portal-divider);
+  border-radius: var(--portal-radius-control);
+  background: var(--portal-bg-primary);
+  color: var(--portal-text-primary);
+  box-shadow: none;
+}
+
+.portal-v2-shell :is(input, select, textarea)::placeholder {
+  color: var(--portal-text-group);
+}
+
+.portal-v2-shell :is(input, select, textarea):focus {
+  border-color: var(--portal-brand);
+  outline: 2px solid var(--portal-bg-selected);
+  outline-offset: 0;
+}
+
+/* ---- Dropdowns / menus / popovers: white floating layer ---- */
+.portal-v2-shell :is(
+  .portal-v2-topbar-user-menu,
+  .portal-v2-notification-panel,
+  .portal-subscription-menu
+) {
+  border: 1px solid var(--portal-divider);
+  border-radius: var(--portal-radius-menu);
+  background: var(--portal-bg-primary);
+  background-image: none;
+  box-shadow: var(--portal-shadow-menu);
+  color: var(--portal-text-primary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.portal-v2-shell :is(
+  .portal-v2-topbar-user-menu-item,
+  .portal-v2-topbar-user-menu-logout,
+  .portal-v2-notification-item,
+  .portal-subscription-menu button
+) {
+  border-radius: var(--portal-radius-control);
+  color: var(--portal-text-nav);
+}
+
+.portal-v2-shell :is(
+  .portal-v2-topbar-user-menu-item,
+  .portal-v2-topbar-user-menu-logout,
+  .portal-v2-notification-item,
+  .portal-subscription-menu button
+):hover:not(:disabled) {
+  background: var(--portal-bg-hover);
+  color: var(--portal-text-primary);
+}
+
+.portal-v2-shell .portal-v2-topbar-user-menu-logout {
+  color: var(--portal-danger);
+}
+
+/* ---- Modal ---- */
+.portal-modal-root .modal-backdrop {
+  background: rgba(23, 43, 77, 0.42);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.portal-modal-root .modal-panel,
+.portal-v2-shell :is(
+  .portal-coins-dialog,
+  .portal-referral-dialog,
+  .portal-purchase-modal,
+  .portal-cashier-modal,
+  .portal-contact-modal
+) {
+  border: 1px solid var(--portal-divider);
+  border-radius: var(--portal-radius-panel);
+  background: var(--portal-bg-primary);
+  background-image: none;
+  box-shadow: var(--portal-shadow-menu);
+  color: var(--portal-text-primary);
+}
+
+/* ---- Panels / cards inherit the same surface ---- */
+.portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) :is(
+  .portal-v2-panel,
+  .portal-use-card,
+  .portal-order-card,
+  .portal-orders-panel,
+  .portal-wallet-first-orders-history
+) {
+  border: 1px solid var(--portal-divider);
+  border-radius: var(--portal-radius-panel);
+  background: var(--portal-bg-primary);
+  background-image: none;
+  box-shadow: var(--portal-shadow-panel);
+  color: var(--portal-text-primary);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ---- Table ---- */
+.portal-v2-shell table {
+  border-color: var(--portal-divider);
+  color: var(--portal-text-nav);
+}
+
+.portal-v2-shell th {
+  background: var(--portal-bg-secondary);
+  background-image: none;
+  color: var(--portal-text-secondary);
+  border-bottom: 1px solid var(--portal-divider);
+}
+
+.portal-v2-shell td {
+  border-bottom: 1px solid var(--portal-divider);
+}
+
+.portal-v2-shell tbody tr:hover {
+  background: var(--portal-bg-hover);
+}
+
+/* ---- Badge / status ---- */
+.portal-v2-shell :is(
+  .portal-marketplace-card__badge,
+  .portal-giftcard-claim__badge,
+  .portal-referral-hero__badge
+) {
+  border-radius: 999px;
+  background: var(--portal-brand);
+  background-image: none;
+  color: #fff;
+}
+
+.portal-v2-shell .portal-v2-notification-badge {
+  background: var(--portal-danger);
+  color: #fff;
+}
+
+.portal-v2-shell :is(.portal-order-status.active, .portal-account-status-good, .portal-ticket-status--resolved) {
+  border: 1px solid #bfe8cf;
+  background: #e7f7ee;
+  color: var(--portal-success);
+}
+
+.portal-v2-shell :is(.portal-order-status.disabled, .portal-order-status.expired) {
+  border: 1px solid #f5c6c6;
+  background: #fdecec;
+  color: var(--portal-danger);
+}
+
+/* ---- Loading / skeleton ---- */
+.portal-v2-shell :is(
+  .portal-home-skeleton-line,
+  .portal-home-skeleton-qr,
+  .case-loading-skeleton,
+  .case-skeleton-row
+) {
+  background: var(--portal-bg-hover);
+  box-shadow: none;
+}
+
+.portal-v2-shell :is(
+  .portal-coins-status-spinner,
+  .portal-recharge-status-card__spinner
+) {
+  border-color: var(--portal-bg-selected);
+  border-top-color: var(--portal-brand);
+}
+
+/* ---- Topbar avatar: one light treatment for every variant ---- */
+.portal-v2-shell .portal-v2-user-avatar {
+  border: 1px solid var(--portal-divider);
+  background: var(--portal-bg-selected);
+  background-image: none;
+  color: var(--portal-brand);
+}
+
+.portal-v2-shell .portal-v2-user-avatar svg :is(circle, path, text) {
+  fill: currentColor;
+}
+
+.portal-v2-shell .portal-v2-topbar-user-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--portal-text-primary);
+}
+
+/* ---- Narrow desktop icon rail: brand divider + light tooltip ---- */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .portal-v2-shell .portal-sidebar-brand {
+    border-bottom: 1px solid var(--portal-divider);
+  }
+}
+
+/* ---- Mobile: same light navigation, bottom bar form ----
+   Covers both entries: the web shell at narrow widths and the legacy
+   mobile entry (?display=mobile, shell without --web) that mobile
+   user agents are redirected to. Same tokens, same selected state.
+   Longhand background-color only below: the force-mobile layout clone
+   (portal-entry.ts) re-serializes max-width rules via cssText, which
+   drops the background shorthand when its value is a var(). */
+@media (max-width: 720px) {
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]),
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) {
+    background-color: var(--portal-bg-secondary);
+    background-image: none;
+    color: var(--portal-text-primary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-main {
+    background-color: var(--portal-bg-secondary);
+    background-image: none;
+    color: var(--portal-text-primary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar {
+    border-bottom: 1px solid var(--portal-divider);
+    background-color: var(--portal-bg-primary);
+    background-image: none;
+    box-shadow: none;
+    color: var(--portal-text-primary);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar-brand strong {
+    color: var(--portal-text-primary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar-brand small {
+    color: var(--portal-text-secondary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) :is(.portal-v2-topbar-icon-button, .portal-v2-notification-button) {
+    color: var(--portal-text-secondary);
+    background: transparent;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) :is(.portal-v2-topbar-icon-button, .portal-v2-notification-button):is(:hover, :focus-visible, .active) {
+    background-color: var(--portal-bg-hover);
+    color: var(--portal-brand);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-avatar {
+    border: 1px solid var(--portal-divider);
+    background-color: var(--portal-bg-selected);
+    background-image: none;
+    color: var(--portal-brand);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-logo {
+    background-color: var(--portal-bg-selected);
+    background-image: none;
+    color: var(--portal-brand);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-mobile-title h1 {
+    color: var(--portal-text-primary);
+  }
+
+  /* Bottom navigation: the shared sidebar, light like the rail. */
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-sidebar {
+    border-top: 1px solid var(--portal-divider);
+    background-color: var(--portal-bg-nav);
+    background-image: none;
+    box-shadow: none;
+    color: var(--portal-text-nav);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-sidebar-brand {
+    display: none;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-nav-group-label {
+    display: none;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav-item {
+    border-radius: var(--portal-radius-control);
+    background: transparent;
+    box-shadow: none;
+    color: var(--portal-text-secondary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav-item svg {
+    color: var(--portal-text-secondary);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav-item:hover:not(.active) {
+    background-color: var(--portal-bg-hover);
+    color: var(--portal-text-primary);
+    transform: none;
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav-item.active {
+    background-color: var(--portal-bg-selected);
+    box-shadow: inset 0 3px 0 var(--portal-brand);
+    color: var(--portal-brand);
+  }
+
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav-item.active :is(svg, strong) {
+    color: var(--portal-brand);
+  }
+}
