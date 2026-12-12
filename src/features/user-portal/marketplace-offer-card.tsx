@@ -1,14 +1,15 @@
 import {
   ArrowUpRight,
   CalendarDays,
+  Check,
   Crown,
   Database,
   Gem,
-  Info,
-  Infinity as InfinityIcon,
-  Layers
+  Layers,
+  LoaderCircle
 } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { MarketplaceRegionFlags } from "./marketplace-regions";
 import type {
   PortalCoinCommerceClientErrorCode,
   PortalCoinOffer,
@@ -161,6 +162,13 @@ export function MarketplaceOfferCard({
   const infoText = unavailableReasonText
     ?? (planAction?.currentValidUntil ? queueText : offer.summary[locale]);
   const delivery = offer.delivery;
+  // Per-card click feedback: only the clicked card shows the spinner
+  // while the purchase flow loads; it clears when the flow settles.
+  const [clicked, setClicked] = useState(false);
+  useEffect(() => {
+    if (!busy) setClicked(false);
+  }, [busy]);
+  const showLoading = clicked && busy;
 
   return (
     <li
@@ -222,24 +230,22 @@ export function MarketplaceOfferCard({
                 {delivery.kind === "subscription_plan" ? (
                   <>
                     <span>
-                      <CalendarDays aria-hidden="true" />
-                      {zh ? `有效期 ${delivery.durationDays} 天` : `${delivery.durationDays} days`}
-                    </span>
-                    <span aria-hidden="true" className="portal-marketplace-card__benefits-separator">|</span>
-                    <span>
-                      <Database aria-hidden="true" />
+                      <Check aria-hidden="true" />
                       {zh ? `每月 ${delivery.monthlyTrafficGb} GB` : `${delivery.monthlyTrafficGb} GB monthly`}
+                    </span>
+                    <span>
+                      <Check aria-hidden="true" />
+                      {zh ? `有效期 ${delivery.durationDays} 天` : `${delivery.durationDays} days`}
                     </span>
                   </>
                 ) : (
                   <>
                     <span>
-                      <Database aria-hidden="true" />
+                      <Check aria-hidden="true" />
                       {`${delivery.trafficGb} GB`}
                     </span>
-                    <span aria-hidden="true" className="portal-marketplace-card__benefits-separator">|</span>
                     <span>
-                      <InfinityIcon aria-hidden="true" />
+                      <Check aria-hidden="true" />
                       {zh ? "永不过期" : "Never expires"}
                     </span>
                   </>
@@ -247,9 +253,10 @@ export function MarketplaceOfferCard({
               </div>
             ) : null}
             <p className="portal-marketplace-card__info" title={infoText}>
-              <Info aria-hidden="true" />
+              <Check aria-hidden="true" />
               {infoText}
             </p>
+            <MarketplaceRegionFlags locale={locale} />
           </>
         ) : null}
         {currentText ? (
@@ -260,11 +267,20 @@ export function MarketplaceOfferCard({
             aria-label={`${primaryLabel}${zh ? "：" : ": "}${title}`}
             className="portal-marketplace-card__purchase"
             type="button"
+            aria-busy={showLoading || undefined}
             disabled={busy || (planAction?.action === "unavailable" && !buyMore)}
-            onClick={onPrimary}
+            onClick={(event) => {
+              setClicked(true);
+              onPrimary(event);
+            }}
             title={planAction ? downgradeTitle(planAction, locale) : undefined}
           >
-            {dashboardAccent && !planAction
+            {showLoading ? (
+              <>
+                <LoaderCircle aria-hidden="true" className="portal-marketplace-card__spinner" />
+                {zh ? "正在处理…" : "Processing…"}
+              </>
+            ) : dashboardAccent && !planAction
               ? mode === "purchase"
                 ? (zh ? "立即购买" : "Buy now")
                 : (zh ? "立即预约" : "Reserve now")

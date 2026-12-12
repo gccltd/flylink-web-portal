@@ -180,7 +180,14 @@ for (const [view, marker] of Object.entries(VIEWS)) {
     await page.waitForTimeout(1200);
     const rows = await visibleTextRows(page);
     expect(rows.length, `${view}: visible text elements`).toBeGreaterThan(10);
-    const offTier = rows.filter((r) => ![12, 14, 16].includes(r.size) && r.size < 20);
+    // Marketplace blue-white spec (Yi, 2026-12-12, later than the tier
+    // rule) fixes two display sizes on that page only: purchase button
+    // 15px/600 and the Coins unit 13px next to the 38px price.
+    const mallExceptions = view === 'marketplace'
+      ? [/portal-marketplace-card__purchase/, /portal-marketplace-card__unit/]
+      : [];
+    const offTier = rows.filter((r) => ![12, 14, 16].includes(r.size) && r.size < 20
+      && !mallExceptions.some((re) => re.test(r.label)));
     expect(offTier, `${view}: off-tier sizes ${JSON.stringify(offTier)}`).toEqual([]);
   });
 }
@@ -222,7 +229,7 @@ test('peer buttons and descriptions share sizes across pages', async ({ page }) 
   await expect(page.getByText('套餐商城').first()).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(1000);
   expect((await fontOf(page, '.portal-marketplace-card__badge'))?.size).toBe(12);
-  expect((await fontOf(page, '.portal-marketplace-card__unit'))?.size).toBe(14);
+  expect((await fontOf(page, '.portal-marketplace-card__unit'))?.size).toBe(13); // mall spec exception, see above
   expect((await fontOf(page, '.portal-marketplace-card__amount'))?.size).toBeGreaterThanOrEqual(20);
 
   await page.goto('/web/?v=wallet#portal=wallet', { waitUntil: 'load' });

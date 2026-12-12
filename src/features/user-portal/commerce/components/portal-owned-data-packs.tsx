@@ -92,7 +92,8 @@ export function PortalOwnedDataPacks({
     {current?.packs.length ? <ul className="portal-owned-data-packs__list">
       {current.packs.map((pack) => <li key={pack.orderRef}>
         <div><strong>{pack.title[locale]}</strong>
-          <span>{pack.trafficGb} GB · {zh ? "用完即止 · 不过期" : "Until exhausted · No expiry"}</span></div>
+          <span>{pack.trafficGb} GB · {zh ? "用完即止 · 不过期" : "Until exhausted · No expiry"}</span>
+          <span className="portal-owned-data-packs__status">{zh ? "状态：已交付" : "Status: Delivered"}</span></div>
         <button type="button" aria-label={`${zh ? "查看流量包" : "View data pack"}: ${pack.title[locale]}`}
           onClick={(event) => { focusRef.current = event.currentTarget; setSelection({ scope, orderRef: pack.orderRef }); }}>
           {zh ? "查看" : "View"}
