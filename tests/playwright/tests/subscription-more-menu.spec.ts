@@ -29,6 +29,10 @@ async function installSessionMocks(page: import('@playwright/test').Page) {
   await page.route('**/api/portal/access-requests/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], accountEntitlements: [] }) }));
   await page.route('**/api/portal/security/current', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ security: {} }) }));
   await page.route('**/api/portal/payments/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }) }));
+  // Unified home: wallet is a core read; without it the home stays in
+  // LOADING/ERROR and the subscription section never mounts.
+  await page.route('**/api/portal/coins/wallet', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ wallet: { status: 'active', version: 1, balances: { paidCoins: 10, bonusCoins: 0, rewardCoins: 0 }, spendableUnits: 10, heldUnits: 0, pendingUnits: 0 } }) }));
+  await page.route('**/api/portal/coins/wallet/ledger?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entries: [], nextCursor: null }) }));
 }
 
 for (const width of [1920, 1600, 1440, 1366, 1280, 1024, 768, 390]) {
@@ -52,13 +56,13 @@ for (const width of [1920, 1600, 1440, 1366, 1280, 1024, 768, 390]) {
     await expect(menu).toBeVisible({ timeout: 5000 });
     await page.evaluate(() => document.querySelector('.portal-subscription-menu')?.scrollIntoView({ block: 'nearest' }));
     const box = await menu.boundingBox();
-    const card = await page.locator('.portal-v2-dashboard-subscription').boundingBox();
+    const card = await page.locator('.portal-home-connect').boundingBox();
     const main = await page.locator('.portal-v2-main').boundingBox();
     expect(box, 'menu has a box').not.toBeNull();
-    expect(card, 'subscription card has a box').not.toBeNull();
+    expect(card, 'subscription section has a box').not.toBeNull();
     if (box && card) {
-      expect(box.x, 'menu left edge stays inside the card').toBeGreaterThanOrEqual(card.x - 1);
-      expect(box.x + box.width, 'menu right edge stays inside the card').toBeLessThanOrEqual(card.x + card.width + 1);
+      expect(box.x, 'menu left edge stays inside the section').toBeGreaterThanOrEqual(card.x - 1);
+      expect(box.x + box.width, 'menu right edge stays inside the section').toBeLessThanOrEqual(card.x + card.width + 1);
       expect(box.x, 'menu left edge stays inside the viewport').toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, 'menu right edge stays inside the viewport').toBeLessThanOrEqual(width);
     }

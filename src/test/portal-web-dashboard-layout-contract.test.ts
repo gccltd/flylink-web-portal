@@ -30,16 +30,25 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(webLayout).toContain('grid-template-areas: none;');
   });
 
-  test("Dashboard replaces only the Web offer preview with the subscription manager", () => {
+  test("Web home is the cardless two-layer unified layout; legacy keeps cards", () => {
     const start = page.indexOf('function DashboardPanel(');
     const end = page.indexOf('function UsagePanel(', start);
     const panel = page.slice(start, end);
-    expect(panel).toContain('isPortalWebPath() ? (');
+    expect(panel).toContain('if (webHome) {');
+    expect(panel).toContain('<DashboardHomeSkeleton');
+    expect(panel).toContain('<DashboardHomeError');
+    expect(panel).toContain('data-home-phase="READY"');
     expect(panel).toContain('<DashboardSubscriptionCard');
     expect(panel).toContain('<DashboardMarketplaceCard');
     expect(panel).toContain('walletFirstAccount={walletFirstAccount}');
     expect(panel).toContain('onReveal={onRevealSubscriptionLink}');
     expect(panel).toContain('onReset={onResetSubscriptionLink}');
+    // Web home fetches no recent orders and renders no recent/start cards.
+    expect(panel).toContain('commerceClient: webHome ? null');
+    const webBranch = panel.slice(panel.indexOf('if (webHome) {'), panel.indexOf('return (\n    <div className="portal-v2-stack">'));
+    expect(webBranch).not.toContain('<DashboardRecentOrders');
+    expect(webBranch).not.toContain('<DashboardStartCard');
+    expect(webBranch).not.toContain('<DashboardWalletCard');
   });
 
   test("limits only the Web Dashboard catalog preview but retains Portal and full Marketplace offers", () => {
@@ -282,12 +291,12 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain("min-height:122px;");
   });
 
-  test("removes only Web Dashboard's redundant wallet while retaining actual overview balance", () => {
-    expect(page).toContain("!isPortalWebPath() ? (");
+  test("Web home wallet lives in the overview column; legacy keeps its wallet card", () => {
     expect(page).toContain("<DashboardWalletCard");
     const overview = readFileSync(resolve("src/features/user-portal/dashboard/dashboard-overview-card.tsx"), "utf8");
     expect(overview).toContain('walletBalance === null ? "—" : walletBalance + " Coins"');
-    expect(overview).toContain('portal-v2-overview-crest');
+    expect(overview).toContain('portal-home-columns');
+    expect(overview).not.toContain('portal-v2-hero-card');
   });
 
   test("keeps the compact brand mark and plan art static, scoped and low-cost", () => {

@@ -48,6 +48,9 @@ export type UsePortalWalletReadModelInput = {
   sessionGeneration: number;
   loadLedger: boolean;
   onSessionInvalid: () => void;
+  /** Summary read started in parallel with session hydration (home unified
+   *  loading). Consumed once for the matching session; never refetched. */
+  seedSummary?: { sessionRef: string; promise: Promise<PortalWalletSummary> } | null;
 };
 
 const INACTIVE_STATE = {
@@ -126,7 +129,8 @@ export function usePortalWalletReadModel({
   sessionRef,
   sessionGeneration,
   loadLedger,
-  onSessionInvalid
+  onSessionInvalid,
+  seedSummary = null
 }: UsePortalWalletReadModelInput): PortalWalletReadModel {
   const [summary, setSummary] =
     useState<ReadState<PortalWalletSummary>>(INACTIVE_STATE);
@@ -152,6 +156,7 @@ export function usePortalWalletReadModel({
   const summaryOwnerRef = useRef<WalletIdentity | null>(null);
   const ledgerOwnerRef = useRef<WalletIdentity | null>(null);
   const summaryFlightRef = useRef<ReadFlight<PortalWalletSummary> | null>(null);
+  const consumedSeedRef = useRef<Promise<PortalWalletSummary> | null>(null);
   const ledgerFlightRef = useRef<ReadFlight<LedgerPage> | null>(null);
   const pendingSummaryRefreshRef = useRef(false);
   const pendingLedgerRefreshRef = useRef(false);
@@ -272,9 +277,12 @@ export function usePortalWalletReadModel({
     // Reuse an unresolved read during the StrictMode effect probe or a view
     // transition. Explicit mutation invalidations queue one successor instead.
     const existingFlight = summaryFlightRef.current;
+    const seeded = seedSummary && seedSummary.sessionRef === capturedSessionRef
+      && consumedSeedRef.current !== seedSummary.promise ? seedSummary.promise : null;
+    if (seeded) consumedSeedRef.current = seeded;
     const flight: ReadFlight<PortalWalletSummary> = flightIsPending(existingFlight, identity)
       ? existingFlight!
-      : { ...identity, settled: false, invalidated: false, promise: Promise.resolve().then(() => capturedClient.getSummary({ sessionRef: capturedSessionRef })) };
+      : { ...identity, settled: false, invalidated: false, promise: seeded ?? Promise.resolve().then(() => capturedClient.getSummary({ sessionRef: capturedSessionRef })) };
     summaryFlightRef.current = flight;
     void flight.promise.then((value) => {
       flight.settled = true;
@@ -330,7 +338,8 @@ export function usePortalWalletReadModel({
     sessionGeneration,
     sessionRef,
     summaryRequestIsCurrent,
-    summaryRevision
+    summaryRevision,
+    seedSummary
   ]);
 
   useEffect(() => {

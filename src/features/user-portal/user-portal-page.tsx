@@ -84,7 +84,8 @@ import {
   WindowsPlatformIcon,
 } from "./platform-icons";
 import { readStoredPortalCognitoEmail } from "./portal-cognito-auth";
-import { DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
+import { DashboardHomeError, DashboardHomeSkeleton, DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
+import { clearHomeSnapshots, deriveHomePhase, readHomeSnapshot, writeHomeSnapshot, type HomeSnapshot } from "./dashboard/home-unified";
 import { DashboardRecentOrders } from "./dashboard/dashboard-recent-orders";
 import { presentDashboardRecentOrders } from "./dashboard/dashboard-recent-orders-model";
 import { usePortalDashboardRecentActivity } from "./dashboard/use-portal-dashboard-recent-activity";
@@ -1589,6 +1590,7 @@ export function UserPortalPage({
   const logoutContextRef = useRef<string | null>(portalClient.restoreSession ? readPendingPortalLogout() : null);
   const mountedRef = useRef(true);
   const [commerceModel, setCommerceModel] = useState<PortalCommerceModel | null>(null);
+  const [walletSeed, setWalletSeed] = useState<{ sessionRef: string; promise: Promise<import("./wallet/api-contract").PortalWalletSummary> } | null>(null);
   const sessionGenerationRef = useRef(0);
   const walletFirstSetupIdempotencyKeyRef = useRef<string | null>(null);
   const [sessionGeneration, setSessionGeneration] = useState(0);
@@ -1775,7 +1777,8 @@ export function UserPortalPage({
     // Bell notifications (2026-12-12) also aggregate ledger credit
     // (到账) events from the topbar on every view.
     loadLedger: true,
-    onSessionInvalid: invalidateSession
+    onSessionInvalid: invalidateSession,
+    seedSummary: walletSeed
   });
   const rechargePaymentRedirect = useCallback((url: string) => {
     try {
@@ -1835,6 +1838,16 @@ export function UserPortalPage({
     setWalletFirstResource(null);
     const isCurrent = () => mountedRef.current && hydrateGeneration === sessionGenerationRef.current;
     const promise = (async () => {
+      // Home unified loading: the wallet summary is independent of the
+      // commerce model and account state, so it starts now, in parallel,
+      // and the wallet read model consumes this same flight (no duplicate).
+      if (portalClient.wallet && session.sessionRef?.trim()) {
+        const seedPromise = portalClient.wallet.getSummary({ sessionRef: session.sessionRef });
+        seedPromise.catch(() => { /* surfaced through the wallet model */ });
+        setWalletSeed({ sessionRef: session.sessionRef, promise: seedPromise });
+      } else {
+        setWalletSeed(null);
+      }
       let resolvedCommerceModel: PortalCommerceModel = "legacy";
       if (portalClient.commerceModel) {
         if (!session.sessionRef?.trim()) {
@@ -2587,6 +2600,8 @@ export function UserPortalPage({
   }
 
   function clearSessionView() {
+    clearHomeSnapshots();
+    setWalletSeed(null);
     advanceSessionGeneration();
     clearWalletFirstSetupIdempotencyKey();
     try {
@@ -3058,6 +3073,7 @@ export function UserPortalPage({
 
           {activeView === "dashboard" ? (
             <DashboardPanel
+              key={portalSession.userRef}
               created={created}
               lifecycle={lifecycle}
               orderRows={orderRows}
@@ -3069,6 +3085,10 @@ export function UserPortalPage({
               trafficSummary={trafficSummary}
               locale={locale}
               walletBalance={authoritativeWalletBalance}
+              walletPhase={walletModel.summary.phase}
+              walletRetryable={walletModel.summary.phase === "error" || walletModel.summary.phase === "unavailable" ? walletModel.summary.retryable : false}
+              onRetryWallet={walletModel.retrySummary}
+              userRef={portalSession.userRef}
               onRenewCurrentPlan={requestRenewal}
               commerceClient={portalClient.commerce ?? null}
               commerceModelClient={portalClient.commerceModel ?? null}
@@ -3395,6 +3415,10 @@ function DashboardPanel({
   trafficSummary,
   locale,
   walletBalance,
+  walletPhase,
+  walletRetryable,
+  onRetryWallet,
+  userRef,
   onRenewCurrentPlan,
   commerceClient,
   commerceModelClient,
@@ -3421,6 +3445,10 @@ function DashboardPanel({
   trafficSummary: ReturnType<typeof aggregateTrafficUsage>;
   locale: PortalAuthLocale;
   walletBalance: number | null;
+  walletPhase: "loading" | "ready" | "empty" | "unavailable" | "error";
+  walletRetryable: boolean;
+  onRetryWallet: () => void;
+  userRef: string;
   onRenewCurrentPlan?: () => void;
   commerceClient?: PortalCoinCommerceClient | null;
   commerceModelClient?: PortalCommerceModelClient | null;
@@ -3435,9 +3463,11 @@ function DashboardPanel({
   onRevealSubscriptionLink: () => Promise<string | null>;
   onResetSubscriptionLink: (idempotencyKey: string, requestRef: string) => Promise<string>;
 }) {
+  const webHome = isPortalWebPath();
   const recentActivity = usePortalDashboardRecentActivity({
-    commerceClient: commerceClient ?? null,
-    rechargeClient: rechargeClient ?? null,
+    // Web home (2026-12-12) has no recent-orders layer: do not fetch it.
+    commerceClient: webHome ? null : commerceClient ?? null,
+    rechargeClient: webHome ? null : rechargeClient ?? null,
     enableCoinOrders,
     legacyPaymentOrders,
     serviceOrders: orderRows,
@@ -3500,7 +3530,7 @@ function DashboardPanel({
     : resourceAvailable
       ? uiText(locale, "用量待同步", "Usage pending")
       : planTrafficBytes > 0 && remainingTrafficBytes !== null
-        ? `${formatTrafficBytes(remainingTrafficBytes)} / ${formatTrafficBytes(planTrafficBytes)}`
+        ? `${formatTrafficBytes(trafficSummary.usedBytes)} / ${formatTrafficBytes(planTrafficBytes)}`
         : uiText(locale, "未设置额度", "No quota");
   const resourceState = resourceReconciliation
     ? "pending"
@@ -3517,6 +3547,129 @@ function DashboardPanel({
         ? expiryDisplay(created, lifecycle, locale)
         : entitlementExpiryDisplay(currentEntitlement, locale);
 
+
+  // ---- Unified home loading (web) ----
+  const expiryIso = resourceAvailable?.validUntil
+    ?? selectedOrder?.expiresAt ?? currentEntitlement?.validUntil ?? null;
+  const remainingDays = expiryIso && resourceState === "active"
+    ? Math.ceil((Date.parse(expiryIso) - Date.now()) / 86_400_000)
+    : null;
+  const trafficUsedPercent = hasTrafficAccess && planTrafficBytes > 0 && remainingTrafficBytes !== null
+    ? (trafficSummary.usedBytes / planTrafficBytes) * 100
+    : null;
+  const subscriptionAvailable = walletFirstAccount
+    ? Boolean(resourceAvailable)
+    : selectedOrder?.status === "active";
+  const freshSnapshot: HomeSnapshot = {
+    version: 1,
+    savedAt: Date.now(),
+    planLabel: currentPlanLabel,
+    hasPlan: Boolean(currentPlan || resourceAvailable),
+    resourceState,
+    reconciliation: resourceReconciliation,
+    expiryText: resourceExpiry,
+    remainingDays: remainingDays !== null && Number.isFinite(remainingDays) ? remainingDays : null,
+    trafficLabel: trafficHeroLabel,
+    trafficUsedBytes: remainingTrafficBytes !== null ? trafficSummary.usedBytes : null,
+    trafficTotalBytes: planTrafficBytes,
+    trafficUsedPercent,
+    hasTrafficAccess,
+    walletBalance,
+    subscriptionAvailable
+  };
+  const [cachedSnapshot] = useState<HomeSnapshot | null>(() => webHome ? readHomeSnapshot(userRef) : null);
+  const [homeTimedOut, setHomeTimedOut] = useState(false);
+  const [homeRetryEpoch, setHomeRetryEpoch] = useState(0);
+  const homePhase = deriveHomePhase({
+    hasIdentity: Boolean(userRef),
+    walletPhase,
+    walletRetryable,
+    hasCache: Boolean(cachedSnapshot),
+    timedOut: homeTimedOut
+  });
+  const walletSettled = walletPhase === "ready" || walletPhase === "empty"
+    || (walletPhase === "unavailable" && !walletRetryable);
+  // Cached snapshot is shown whole; fresh values replace it in one swap
+  // only after every core read has settled. Never a new/old mix.
+  const displaySnapshot = walletSettled || !cachedSnapshot ? freshSnapshot : cachedSnapshot;
+  const showingCache = Boolean(cachedSnapshot) && !walletSettled;
+  useEffect(() => {
+    if (!webHome || homePhase !== "LOADING") return;
+    const timer = window.setTimeout(() => setHomeTimedOut(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [webHome, homePhase, homeRetryEpoch]);
+  useEffect(() => {
+    if (webHome && walletSettled) writeHomeSnapshot(userRef, freshSnapshot);
+    // Snapshot identity changes per render; persist on settle transitions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [webHome, walletSettled, userRef, walletBalance, currentPlanLabel, trafficHeroLabel]);
+  const retryHome = () => {
+    setHomeTimedOut(false);
+    setHomeRetryEpoch((value) => value + 1);
+    onRetryWallet();
+  };
+
+  if (webHome) {
+    if (homePhase === "INITIALIZING" || homePhase === "LOADING") {
+      return <DashboardHomeSkeleton locale={locale} />;
+    }
+    if (homePhase === "ERROR") {
+      return <DashboardHomeError locale={locale} greeting={portalGreeting(locale)} onRetry={retryHome} />;
+    }
+    return (
+      <div className="portal-home" data-home-phase="READY" data-home-source={showingCache ? "cache" : "fresh"}>
+        {showingCache && (walletPhase === "error" || walletPhase === "unavailable") ? (
+          <div className="portal-home-cache-notice" role="status">
+            <span>{uiText(locale, "数据刷新失败，正在显示上次的结果。", "Refresh failed; showing the last result.")}</span>
+            <button className="portal-home-text-action" type="button" onClick={retryHome}>
+              {uiText(locale, "重试", "Retry")}
+            </button>
+          </div>
+        ) : null}
+        <DashboardOverviewCard
+          locale={locale}
+          greeting={portalGreeting(locale)}
+          description={uiText(locale, "管理你的套餐、流量与连接，随时续费畅享安全稳定的全球连接服务。", "Manage your plan, traffic, and connection, and renew anytime for a secure, stable global connection.")}
+          currentPlanLabel={displaySnapshot.planLabel}
+          hasCurrentPlan={displaySnapshot.hasPlan}
+          renewActionLabel={resourceAvailable
+            ? uiText(locale, "选择续费套餐", "Choose a renewal plan")
+            : undefined}
+          resourceState={displaySnapshot.resourceState}
+          resourceReconciliation={displaySnapshot.reconciliation}
+          resourceExpiry={displaySnapshot.expiryText}
+          remainingDays={displaySnapshot.remainingDays}
+          hasTrafficAccess={displaySnapshot.hasTrafficAccess}
+          planTrafficBytes={displaySnapshot.trafficTotalBytes}
+          trafficUsedBytes={displaySnapshot.trafficUsedBytes}
+          trafficUsedPercent={displaySnapshot.trafficUsedPercent}
+          remainingTrafficBytes={remainingTrafficBytes}
+          remainingTrafficPercent={remainingTrafficPercent}
+          trafficHeroLabel={displaySnapshot.trafficLabel}
+          walletBalance={displaySnapshot.walletBalance}
+          onRenewCurrentPlan={resourceAvailable
+            ? onOpenMarketplace ?? (() => setActiveView("marketplace"))
+            : onRenewCurrentPlan}
+          onNavigate={setActiveView}
+        />
+        <DashboardSubscriptionCard
+          key={String(sessionGeneration ?? 0) + ":" + (sessionRef ?? "") + ":" + (selectedOrder?.requestRef ?? "")}
+          locale={locale}
+          userRef={selectedOrder?.request.userRef ?? null}
+          requestRef={selectedOrder?.requestRef ?? null}
+          initialUrl={!walletFirstAccount && selectedOrder?.status === "active"
+            ? selectedOrder.subscriptionUrl ?? "" : ""}
+          canReveal={!walletFirstAccount && selectedOrder?.status === "active"}
+          canReset={!walletFirstAccount && selectedOrder?.status === "active"}
+          walletFirstAccount={walletFirstAccount}
+          onReveal={onRevealSubscriptionLink}
+          onReset={onResetSubscriptionLink}
+          onOpenGuide={() => setActiveView("start")}
+          onOpenMarketplace={onOpenMarketplace ?? (() => setActiveView("marketplace"))}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="portal-v2-stack">
@@ -3552,23 +3705,6 @@ function DashboardPanel({
 
       <section className="portal-v2-dashboard-grid" aria-label={uiText(locale, "首页快捷服务", "Dashboard shortcuts")}>
         <div className="portal-v2-dashboard-column portal-v2-dashboard-column--primary">
-          {isPortalWebPath() ? (
-            <DashboardSubscriptionCard
-              key={String(sessionGeneration ?? 0) + ":" + (sessionRef ?? "") + ":" + (selectedOrder?.requestRef ?? "")}
-              locale={locale}
-              userRef={selectedOrder?.request.userRef ?? null}
-              requestRef={selectedOrder?.requestRef ?? null}
-              initialUrl={!walletFirstAccount && selectedOrder?.status === "active"
-                ? selectedOrder.subscriptionUrl ?? "" : ""}
-              canReveal={!walletFirstAccount && selectedOrder?.status === "active"}
-              canReset={!walletFirstAccount && selectedOrder?.status === "active"}
-              walletFirstAccount={walletFirstAccount}
-              onReveal={onRevealSubscriptionLink}
-              onReset={onResetSubscriptionLink}
-              onOpenGuide={() => setActiveView("start")}
-              onOpenMarketplace={onOpenMarketplace ?? (() => setActiveView("marketplace"))}
-            />
-          ) : (
             <DashboardMarketplaceCard
               commerceClient={commerceClient ?? null}
               commerceModelClient={commerceModelClient ?? null}
@@ -3578,14 +3714,12 @@ function DashboardPanel({
               sessionGeneration={sessionGeneration ?? 0}
               sessionRef={sessionRef ?? null}
             />
-          )}
-          {!isPortalWebPath() ? (
-            <DashboardWalletCard
-              locale={locale}
-              walletBalance={walletBalance}
-              onOpenWallet={() => setActiveView("wallet")}
-            />
-          ) : null}
+
+          <DashboardWalletCard
+            locale={locale}
+            walletBalance={walletBalance}
+            onOpenWallet={() => setActiveView("wallet")}
+          />
         </div>
         <div className="portal-v2-dashboard-column portal-v2-dashboard-column--secondary">
           <DashboardRecentOrders
@@ -3599,7 +3733,7 @@ function DashboardPanel({
           <DashboardStartCard
             locale={locale}
             onStartUsing={() => setActiveView("start")}
-            recommended={isPortalWebPath()}
+            recommended={false}
           />
         </div>
       </section>

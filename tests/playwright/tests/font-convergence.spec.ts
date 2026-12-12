@@ -189,68 +189,30 @@ test('dashboard six convergence points', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop dashboard layout; mobile tiers covered by the per-view scan');
   await installMocks(page);
   await page.goto('/web/?v=dashboard#portal=dashboard', { waitUntil: 'load' });
-  await expect(page.getByText('多端客户端，轻松连接飞连VPN')).toBeVisible({ timeout: 20000 });
-  await page.waitForTimeout(1200);
+  await expect(page.locator('[data-home-phase="READY"]')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(600);
 
-  // 1. Former in-between heading: subtitle 16 in heading navy.
-  const heading = await fontOf(page, '.portal-recommend-heading');
-  expect(heading?.size).toBe(16);
-  expect(heading?.color).toBe('rgb(21, 36, 65)');
-
-  // 2. Descriptions one口径: card description body 14, sub-card small
-  //    aux 12, footnote aux 12.
-  expect((await fontOf(page, '.portal-recommend-description'))?.size).toBe(14);
-  expect((await fontOf(page, '.portal-subscription-intro'))?.size).toBe(14);
-  expect((await fontOf(page, '.portal-subscription-section-heading small'))?.size).toBe(12);
-  expect((await fontOf(page, '.portal-subscription-import-disclaimer'))?.size).toBe(12);
-
-  // 3. Buttons: hero actions and the guide primary are 16; the
-  //    subscription peer row, QR download, client buttons and link
-  //    buttons share the secondary 14.
-  const heroSizes = await page.evaluate(() =>
-    [...document.querySelectorAll('.portal-v2-hero-action')].map((el) => parseFloat(getComputedStyle(el).fontSize)));
-  expect(heroSizes.length).toBeGreaterThanOrEqual(2);
-  expect(new Set(heroSizes)).toEqual(new Set([16]));
-  expect((await fontOf(page, '.portal-v2-dashboard-start .portal-primary-button'))?.size).toBe(16);
+  // Cardless home tiers: greeting/value 20, section headings 16,
+  // body/actions 14, labels/notes 12. No off-tier sizes.
+  expect((await fontOf(page, '.portal-home-greeting h2'))?.size).toBe(20);
+  expect((await fontOf(page, '.portal-home-greeting p'))?.size).toBe(14);
+  expect((await fontOf(page, '.portal-home-label'))?.size).toBe(12);
+  expect((await fontOf(page, '.portal-home-value'))?.size).toBe(20);
+  expect((await fontOf(page, '.portal-home-note'))?.size).toBe(12);
+  expect((await fontOf(page, '.portal-home-connect h3'))?.size).toBe(20); // h3 = title tier
+  expect((await fontOf(page, '.portal-home-connect__privacy'))?.size).toBe(12);
   const actionSizes = await page.evaluate(() =>
     [...document.querySelectorAll('.portal-subscription-action')].map((el) => parseFloat(getComputedStyle(el).fontSize)));
   expect(actionSizes.length).toBeGreaterThanOrEqual(4);
   expect(new Set(actionSizes)).toEqual(new Set([14]));
   expect((await fontOf(page, '.portal-subscription-qr-download'))?.size).toBe(14);
   const clientSizes = await page.evaluate(() =>
-    [...document.querySelectorAll('.portal-subscription-client span')].map((el) => parseFloat(getComputedStyle(el).fontSize)));
-  expect(clientSizes.length).toBeGreaterThanOrEqual(2);
+    [...document.querySelectorAll('.portal-home-client span')].map((el) => parseFloat(getComputedStyle(el).fontSize)));
+  expect(clientSizes.length).toBeGreaterThanOrEqual(5);
   expect(new Set(clientSizes)).toEqual(new Set([14]));
-
-  // 4. Inline emphasis: order sub-line is one aux weight/colour;
-  //    the usage-tip sentence is not bolded.
-  const detail = await page.evaluate(() =>
-    [...document.querySelectorAll('.portal-v2-dashboard-order-detail small')].map((el) => {
-      const cs = getComputedStyle(el);
-      return { size: parseFloat(cs.fontSize), weight: cs.fontWeight, color: cs.color };
-    }));
-  expect(detail.length).toBeGreaterThanOrEqual(1);
-  for (const d of detail) {
-    expect(d.size).toBe(12);
-    expect(d.weight).toBe('400');
-  }
-  expect(new Set(detail.map((d) => d.color)).size).toBe(1);
-
-  // 5. Usage tip: subtitle 16 / body 14.
-  expect((await fontOf(page, '.portal-subscription-hint strong'))?.size).toBe(16);
-  const hintBody = await fontOf(page, '.portal-subscription-hint span');
-  expect(hintBody?.size).toBe(14);
-  expect(hintBody?.weight).toBe('400');
-  expect((await fontOf(page, '.portal-subscription-section-heading strong'))?.size).toBe(16);
-
-  // 6. KPI optical compensation: numeric values 28, plan name 26.
-  const kpi = await page.evaluate(() =>
-    [...document.querySelectorAll('.portal-v2-hero-card__cell strong')].map((el) => ({
-      numeric: el.classList.contains('portal-kpi-value--numeric'),
-      size: parseFloat(getComputedStyle(el).fontSize),
-    })));
-  expect(kpi.filter((k) => !k.numeric).map((k) => k.size)).toEqual([26]);
-  expect(kpi.filter((k) => k.numeric).map((k) => k.size)).toEqual([28, 28]);
+  const textSizes = await page.evaluate(() =>
+    [...document.querySelectorAll('.portal-home-text-action')].map((el) => parseFloat(getComputedStyle(el).fontSize)));
+  expect(new Set(textSizes)).toEqual(new Set([14]));
 });
 
 test('peer buttons and descriptions share sizes across pages', async ({ page }) => {
