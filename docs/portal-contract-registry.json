@@ -22,7 +22,9 @@
     "/api/read/v1/me/deferred/transitions",
     "/api/read/v1/me/deferred/transitions/{ref}",
     "/api/read/v1/me/subscription/requests",
-    "/api/read/v1/recharge/offers"
+    "/api/read/v1/recharge/offers",
+    "/api/read/v1/me/support-requests",
+    "/api/read/v1/me/support-requests/{ref}"
   ],
   "writes": [
     "/api/write/v1/me/checkout/quote",
@@ -34,11 +36,13 @@
     "/api/write/v1/me/subscription/reveal",
     "/api/write/v1/me/subscription/reset",
     "/api/write/v1/me/registration/provision",
-    "/api/write/v1/me/giftcard/redeem"
+    "/api/write/v1/me/giftcard/redeem",
+    "/api/write/v1/me/support-requests",
+    "/api/write/v1/me/support-requests/{ref}/messages"
   ],
   "degraded": [
     { "surface": "ads-consent write", "state": "read-only in Cognito mode; no BFF write route; attribution stays off" },
-    { "surface": "support ticket submit", "state": "no BFF route; UI shows support@gccwebos.com instead of a form" },
+    { "surface": "support list status filter", "state": "relay user list forwards limit/cursor only; Web list shows status per ticket without a status query; support reads/writes forward via the Vercel portal proxy to the relay user surface /api/me/support-requests* (Worker write gate on in production)" },
     { "surface": "subscription disable/refresh", "state": "no BFF route; reset is the rotation path; no disable entry" },
     { "surface": "passkey export/enable", "state": "no server surface; entry removed" },
     { "surface": "email-code login", "state": "not enabled; no entry" },

@@ -498,3 +498,100 @@ test("BFF gift card redeem write proxies; the legacy portal surface stays closed
   assert.equal(legacy.statusCode, 403);
   assert.deepEqual(JSON.parse(legacy.body), { error: "portal_write_not_enabled" });
 });
+
+test("support reads/writes forward to the relay user surface, Bearer + key only", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({ body: { items: [], nextCursor: null, hasNext: false } });
+    },
+  });
+
+  const listRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/support-requests",
+    query: { limit: 20, cursor: "Y3Vyc29y", status: "OPEN", bogus: "x" },
+    headers: { cookie: "__Host-PortalSession=" + "a".repeat(43) },
+  }), listRes);
+  assert.equal(listRes.statusCode, 200);
+  // status/bogus are dropped: the relay user list only accepts limit/cursor.
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/me/support-requests?limit=20&cursor=Y3Vyc29y",
+  );
+  assert.equal(captured[0].options.headers.get("authorization"), "Bearer test-token");
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+
+  const detailRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/support-requests/supt_abc123_def456",
+    query: { limit: 100 },
+  }), detailRes);
+  assert.equal(detailRes.statusCode, 200);
+  assert.equal(
+    captured[1].url,
+    "https://agent-control.flinkvpn.com/api/me/support-requests/supt_abc123_def456?limit=100",
+  );
+
+  const createRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-requests",
+    method: "POST",
+    body: { category: "other", message: "需要帮助处理一下" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "support-1234567890abcdef",
+    },
+  }), createRes);
+  assert.equal(createRes.statusCode, 200);
+  assert.equal(captured[2].url, "https://agent-control.flinkvpn.com/api/me/support-requests");
+  assert.equal(captured[2].options.headers.get("idempotency-key"), "support-1234567890abcdef");
+  assert.equal(captured[2].options.headers.get("cookie"), null);
+
+  const replyRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-requests/supt_abc123_def456/messages",
+    method: "POST",
+    body: { message: "补充信息如下" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "support-1234567890abcdeg",
+    },
+  }), replyRes);
+  assert.equal(replyRes.statusCode, 200);
+  assert.equal(
+    captured[3].url,
+    "https://agent-control.flinkvpn.com/api/me/support-requests/supt_abc123_def456/messages",
+  );
+
+  // Unlisted support-shaped writes and a missing key fail closed locally.
+  const blocked = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-requests/supt_abc123_def456/status",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "support-1234567890abcdef",
+    },
+  }), blocked);
+  assert.equal(blocked.statusCode, 403);
+
+  const noKey = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-requests",
+    method: "POST",
+    body: { category: "other", message: "需要帮助处理一下" },
+    headers: { "content-type": "application/json" },
+  }), noKey);
+  assert.equal(noKey.statusCode, 400);
+  assert.equal(captured.length, 4);
+});

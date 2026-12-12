@@ -34,6 +34,7 @@ import {
 } from "./portal-cognito-auth";
 import { createPortalReferralClient, type PortalReferralClient } from "./referrals/referral-client";
 import { createPortalGiftcardClient, type PortalGiftcardClient } from "./giftcard/giftcard-client";
+import { createPortalSupportClient, type PortalSupportClient } from "./support/support-client";
 import {
   backendFactor,
   backendHumanVerification,
@@ -264,6 +265,21 @@ function mapCognitoReadPath(path: string, params: URLSearchParams): string | nul
     }
     return null;
   }
+  if (path === "/api/portal/support-requests"
+      || /^\/api\/portal\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}$/.test(path)) {
+    // Support list/detail: limit + keyset cursor only. The relay user
+    // list forwards limit/cursor (no status filter), so a status query
+    // fails closed here instead of being silently dropped upstream.
+    const cursor = params.get("cursor");
+    const cursorOk = cursor === null || /^[A-Za-z0-9_-]{1,512}$/.test(cursor);
+    if (!limitOk || !cursorOk
+        || keys.some((key) => key !== "limit" && key !== "cursor")) return null;
+    const query = new URLSearchParams({ limit: limit! });
+    if (cursor) query.set("cursor", cursor);
+    return path === "/api/portal/support-requests"
+      ? `/api/read/v1/me/support-requests?${query.toString()}`
+      : `/api/read/v1/me/support-requests/${path.split("/").pop()}?${query.toString()}`;
+  }
   if (keys.some((key) => key !== "limit")) return null;
   switch (path) {
     case "/api/portal/coins/wallet": return "/api/read/v1/me/wallet";
@@ -422,8 +438,10 @@ function mapCognitoMoneyWrite(
   catch { return null; }
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;
-  const headers = (init.headers ?? {}) as Record<string, string>;
-  const headerKey = headers["Idempotency-Key"] ?? headers["idempotency-key"] ?? "";
+  const headerKey = init.headers instanceof Headers
+    ? init.headers.get("idempotency-key") ?? ""
+    : ((init.headers ?? {}) as Record<string, string>)["Idempotency-Key"]
+      ?? ((init.headers ?? {}) as Record<string, string>)["idempotency-key"] ?? "";
   const keyOk = (key: unknown): key is string =>
     typeof key === "string" && /^[A-Za-z0-9._:-]{16,128}$/.test(key);
   const refOk = (value: unknown): value is string =>
@@ -469,6 +487,41 @@ function mapCognitoMoneyWrite(
       path: "/api/write/v1/me/recharge/orders",
       idempotencyKey: record.idempotencyKey,
       body: { offerRef: record.offerRef },
+    };
+  }
+  if (path === "/api/portal/support-requests"
+      && (keys === "category,message" || keys === "category,clientTarget,message")
+      && ["subscription", "client_import", "account_security", "other"].includes(record.category as string)
+      && typeof record.message === "string"
+      && [...record.message.replace(/\s+/gu, " ").trim()].length >= 6
+      && [...record.message.replace(/\s+/gu, " ").trim()].length <= 1200
+      && (record.clientTarget === undefined
+        || record.clientTarget === "clash" || record.clientTarget === "karing")
+      && keyOk(headerKey)) {
+    // Support create: body keys exactly as the Worker contract (no
+    // title field); the caller's per-draft idempotency key forwards so
+    // a retry replays instead of duplicating the ticket.
+    const body: Record<string, string> = {
+      category: record.category as string,
+      message: record.message.replace(/\s+/gu, " ").trim(),
+    };
+    if (record.clientTarget !== undefined) body.clientTarget = record.clientTarget as string;
+    return {
+      path: "/api/write/v1/me/support-requests",
+      idempotencyKey: headerKey,
+      body,
+    };
+  }
+  const supportReply = /^\/api\/portal\/support-requests\/(supt_[a-z0-9]+_[a-z0-9]{6})\/messages$/.exec(path);
+  if (supportReply && keys === "message"
+      && typeof record.message === "string"
+      && [...record.message.replace(/\s+/gu, " ").trim()].length >= 6
+      && [...record.message.replace(/\s+/gu, " ").trim()].length <= 1200
+      && keyOk(headerKey)) {
+    return {
+      path: `/api/write/v1/me/support-requests/${supportReply[1]}/messages`,
+      idempotencyKey: headerKey,
+      body: { message: record.message.replace(/\s+/gu, " ").trim() },
     };
   }
   if (path === "/api/portal/giftcard/redeem"
@@ -584,6 +637,7 @@ export function createHttpUserPortalClient(
   wallet: PortalWalletClient;
   referral: PortalReferralClient;
   giftcard: PortalGiftcardClient;
+  support: PortalSupportClient;
   recharge: PortalRechargeClient;
   adsConsent: PortalAdsConsentClient;
 } {
@@ -695,7 +749,7 @@ export function createHttpUserPortalClient(
     if (!response.ok) throw portalError("注册建档失败，请稍后登录重试。");
   }
 
-  // Fetch handed to the commerce/wallet/referral/recharge/giftcard
+  // Fetch handed to the commerce/wallet/referral/recharge/giftcard/support
   // sub-clients in flag-on mode. Mapped GETs go to the BFF read proxy;
   // the enumerated user money writes go to the BFF write proxy (Worker
   // production gate);
@@ -833,6 +887,7 @@ export function createHttpUserPortalClient(
     wallet: createPortalWalletClient({ fetchFn: subClientFetch }),
     referral: createPortalReferralClient({ fetchFn: subClientFetch }),
     giftcard: createPortalGiftcardClient({ fetchFn: subClientFetch }),
+    support: createPortalSupportClient({ fetchFn: subClientFetch }),
     recharge: createPortalRechargeClient({
       baseUrl,
       fetchFn: subClientFetch,
@@ -1500,8 +1555,10 @@ export function createHttpUserPortalClient(
     },
 
     async submitSupportRequest(input) {
-      // No BFF support surface: UI shows the email channel instead of
-      // a form that cannot deliver (no fake entry).
+      // Legacy submit path only. In Cognito mode the support panel
+      // uses the support sub-client (BFF read/write surface -> relay
+      // user surface -> Worker); this method stays for the legacy
+      // cookie session and must not be called in flag-on mode.
       if (cognitoEnabled) throw portalError("请通过 support@gccwebos.com 联系支持。");
       const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/support-requests"), {
         method: "POST",

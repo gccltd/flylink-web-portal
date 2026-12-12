@@ -388,6 +388,7 @@ export function clearPortalCognitoSession(): void {
 
 const READ_QUERY_PARAMS = new Set([
   "limit",
+  "cursor",
   "afterOccurredAt",
   "afterEntryRef",
   "afterCreatedAt",
@@ -414,6 +415,9 @@ function isAllowedReadPath(path: string): boolean {
     if (key === "afterOccurredAt" || key === "afterCreatedAt") {
       if (Number.isNaN(Date.parse(value))
         || new Date(value).toISOString() !== value) return false;
+    } else if (key === "cursor") {
+      // Support keyset cursors are base64url, up to 512 chars.
+      if (!/^[A-Za-z0-9_-]{1,512}$/.test(value)) return false;
     } else if (key !== "limit"
       && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)) {
       return false;
@@ -457,6 +461,13 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  "/api/write/v1/me/support-requests",
+] as const;
+
+// Dynamic write paths (one ticket id segment), same allowlist discipline
+// as PORTAL_WRITE_PATHS: support replies only.
+export const PORTAL_WRITE_PATH_PATTERNS = [
+  /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
 ] as const;
 
 export async function portalWriteFetch(
@@ -466,7 +477,8 @@ export async function portalWriteFetch(
   body: Record<string, string>,
   fetchImpl: FetchLike = fetch,
 ): Promise<Response> {
-  if (!(PORTAL_WRITE_PATHS as readonly string[]).includes(path)) {
+  if (!(PORTAL_WRITE_PATHS as readonly string[]).includes(path)
+      && !PORTAL_WRITE_PATH_PATTERNS.some((pattern) => pattern.test(path))) {
     throw new Error("write_path_not_allowed");
   }
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
