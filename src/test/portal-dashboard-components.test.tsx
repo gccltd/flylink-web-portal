@@ -82,7 +82,7 @@ describe("Portal Dashboard components", () => {
     expect(onStartUsing).toHaveBeenCalledTimes(1);
     rerender(<DashboardStartCard locale="zh" recommended onStartUsing={onStartUsing} />);
     expect(screen.getByText("推荐使用")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "查看使用教程" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看订阅使用指南" }));
     expect(onStartUsing).toHaveBeenCalledTimes(2);
   });
 });

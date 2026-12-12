@@ -79,7 +79,7 @@ describe("Web Dashboard subscription manager", () => {
     Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText: copy } });
     const args = { ...props(), initialUrl: "https://sub.example.test/sub/demo" };
     render(<DashboardSubscriptionCard {...args} />);
-    fireEvent.click(screen.getByRole("button", { name: "复制订阅并查看 Clash Verge Rev 导入教程" }));
+    fireEvent.click(screen.getByRole("button", { name: "复制订阅并查看 Clash Verge Rev 导入说明" }));
     await waitFor(() => expect(copy).toHaveBeenCalledWith("https://sub.example.test/sub/demo"));
     expect(args.onOpenGuide).toHaveBeenCalledTimes(1);
     expect(args.onReveal).not.toHaveBeenCalled();

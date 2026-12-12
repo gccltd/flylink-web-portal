@@ -86,7 +86,7 @@ export function DashboardSubscriptionCard({
       setCopied(false);
       return next;
     } catch {
-      if (mounted.current) setMessage(t("读取失败，请在使用指南中检查订阅状态。", "Read failed. Check the guide."));
+      if (mounted.current) setMessage(t("读取失败，请在订阅使用指南中检查订阅状态。", "Read failed. Check the guide."));
       return null;
     } finally {
       inFlight.current = false;
@@ -120,7 +120,7 @@ export function DashboardSubscriptionCard({
   function openReset() {
     setMenuOpen(false);
     if (!canReset || !requestRef || !userRef) {
-      setMessage(t("当前资源不能在此重置，请在使用指南中管理。", "Manage reset through the guide."));
+      setMessage(t("当前资源不能在此重置，请在订阅使用指南中管理。", "Manage reset through the guide."));
       return;
     }
     const old = resetRecovery.read({ userRef, requestRef });
@@ -208,7 +208,7 @@ export function DashboardSubscriptionCard({
             <input aria-label={t("订阅链接文本", "Subscription URL")} readOnly
               type="text" spellCheck={false} autoComplete="off" value={url}
               placeholder={walletFirstAccount
-                ? t("请在使用指南中生成并确认配置", "Use the guide for explicit setup")
+                ? t("请在订阅使用指南中生成并确认配置", "Use the guide for explicit setup")
                 : t("通过“更多”查看订阅链接", "Use More to view the link")} />
           </label>
           <button className="portal-subscription-action primary" type="button" disabled={busy || !url}
@@ -232,7 +232,7 @@ export function DashboardSubscriptionCard({
                   <RotateCcw aria-hidden="true" />{t("重置订阅链接", "Reset subscription link")}
                 </button>
                 <button type="button" onClick={() => { setMenuOpen(false); onOpenGuide(); }}>
-                  <BookOpen aria-hidden="true" />{t("使用教程", "Usage guide")}
+                  <BookOpen aria-hidden="true" />{t("订阅使用指南", "Subscription guide")}
                 </button>
               </div>
             ) : null}
@@ -266,13 +266,13 @@ export function DashboardSubscriptionCard({
         <div className="portal-subscription-import-panel">
           <div className="portal-subscription-section-heading"><Rocket aria-hidden="true" />
             <div><strong>{t("导入到客户端", "Import into client")}</strong>
-              <small>{t("选择客户端，复制链接后打开导入指南。", "Copy the link, then follow the import guide.")}</small>
+              <small>{t("选择客户端，复制链接后打开导入说明。", "Copy the link, then follow the import guide.")}</small>
             </div>
           </div>
           <div className="portal-subscription-client-grid">
             {clients.map(({ id, name, icon }) => (
               <button type="button" className="portal-subscription-client" key={id} disabled={busy}
-                aria-label={t("复制订阅并查看 " + name + " 导入教程", "Copy link and open " + name + " guide")}
+                aria-label={t("复制订阅并查看 " + name + " 导入说明", "Copy link and open " + name + " import instructions")}
                 onClick={() => void importClient()}>
                 <img src={icon} alt="" aria-hidden="true" width={38} height={38} loading="lazy" /><span>{name}</span>
               </button>
@@ -282,7 +282,7 @@ export function DashboardSubscriptionCard({
             </button>
           </div>
           <p className="portal-subscription-import-disclaimer">{t(
-            "客户端导入方式各异。本操作复制链接并打开指南，不会虚报自动导入成功。",
+            "客户端导入方式各异。本操作复制链接并打开订阅使用指南，不会虚报自动导入成功。",
             "Import differs by client. This action copies the link and opens the guide."
           )}</p>
         </div>

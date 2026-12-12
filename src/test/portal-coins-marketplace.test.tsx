@@ -2362,14 +2362,14 @@ describe("dashboard marketplace and start-using cards", () => {
     expect(await screen.findByRole("heading", { name: "套餐商城" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "续费：基础月卡" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "启动飞连VPN" })).toBeInTheDocument();
-    expect(screen.getByText("已完成购买？立即连接飞连VPN。")).toBeInTheDocument();
+    expect(screen.getByText("下载客户端，导入订阅链接，即可开始使用。")).toBeInTheDocument();
     expect(screen.getByText("全球加速")).toBeInTheDocument();
     expect(screen.getByText("稳定安全")).toBeInTheDocument();
     expect(screen.getByText("多端支持")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "启动飞连VPN" }));
     const topbar = document.querySelector(".portal-v2-topbar") as HTMLElement;
     await waitFor(() => expect(
-      within(topbar).getByRole("heading", { name: "开始使用" })
+      within(topbar).getByRole("heading", { name: "订阅使用指南" })
     ).toBeInTheDocument());
   });
 });

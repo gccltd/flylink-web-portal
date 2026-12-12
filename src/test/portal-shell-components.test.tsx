@@ -79,7 +79,7 @@ describe("Portal desktop shell components", () => {
             { id: "orders", label: "我的订单", description: "查看订单", icon: ReceiptText },
             { id: "wallet", label: "钱包余额", description: "Coins 余额", icon: WalletCards },
             { id: "referrals", label: "推荐", description: "邀请好友", icon: Gift },
-            { id: "start", label: "使用指南", description: "客户端连接步骤", icon: Wifi }
+            { id: "start", label: "订阅使用指南", description: "客户端连接步骤", icon: Wifi }
           ]
         }]}
         activeView="orders"

@@ -391,7 +391,7 @@ test.each([390, 1280])("Dashboard keeps the same concept hierarchy at %i px", as
     expect(await screen.findByRole("region", { name: "账户总览" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "近期订单" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "账户 Coins" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "开始使用" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "订阅使用指南" })).toBeInTheDocument();
 
     expect(document.querySelector(".portal-v2-metric-grid[aria-label='账户指标']")).toBeNull();
     expect(document.querySelector(".portal-v2-subscription-panel")).toBeNull();
@@ -409,7 +409,7 @@ test("restore without an active entitlement stays on the start guide when no vie
   render(<UserPortalPage portalClient={c} />);
   await screen.findByRole("navigation", { name: "用户中心导航" });
   await waitFor(() => expect(window.location.hash).toBe("#portal=start"));
-  expect(screen.getAllByRole("heading", { name: "开始使用", level: 1 }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("heading", { name: "订阅使用指南", level: 1 }).length).toBeGreaterThan(0);
 });
 
 test("restore with an active entitlement respects an explicit #portal=start in the URL", async () => {
@@ -418,5 +418,5 @@ test("restore with an active entitlement respects an explicit #portal=start in t
   render(<UserPortalPage portalClient={c} />);
   await screen.findByRole("navigation", { name: "用户中心导航" });
   await waitFor(() => expect(window.location.hash).toBe("#portal=start"));
-  expect(screen.getAllByRole("heading", { name: "开始使用", level: 1 }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("heading", { name: "订阅使用指南", level: 1 }).length).toBeGreaterThan(0);
 });
