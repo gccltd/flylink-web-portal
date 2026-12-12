@@ -19,16 +19,16 @@
   --portal-font-subtitle: 16px;
   --portal-font-body: 14px;
   --portal-font-aux: 12px;
-  --portal-font-heading-color: #152441;
-  --portal-font-body-color: #334155;
-  --portal-font-aux-color: #5b6b80;
+  --portal-font-heading-color: var(--portal-text-primary);
+  --portal-font-body-color: var(--portal-text-nav);
+  --portal-font-aux-color: var(--portal-text-secondary);
   font-size: var(--portal-font-body);
 }
 
 .portal-v2-shell[data-portal-theme="dark"] {
-  --portal-font-heading-color: #e8eef6;
-  --portal-font-body-color: #cbd5e1;
-  --portal-font-aux-color: #94a3b8;
+  --portal-font-heading-color: var(--portal-text-primary);
+  --portal-font-body-color: var(--portal-text-nav);
+  --portal-font-aux-color: var(--portal-text-secondary);
 }
 
 /* ---- Body tier: descriptions and running text are 14 everywhere ---- */

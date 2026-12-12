@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 export const CHROMIUM_EXE = '/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome';
-export const BASE_URL = process.env.PW_BASE_URL || 'http://127.0.0.1:4173';
+export const PORT = Number(process.env.PW_PORT || 4173);
+export const BASE_URL = process.env.PW_BASE_URL || `http://127.0.0.1:${PORT}`;
 
 // The pinned binary only exists on the audit VM. On CI (or any other machine)
 // the path is absent, so fall back to Playwright's own installed Chromium
@@ -27,8 +28,8 @@ export default defineConfig({
   // server automatically so `npm run test:playwright` works after a build.
   // Reuses an already-running server on :4173 when present.
   webServer: {
-    command: 'node serve.mjs',
-    url: 'http://127.0.0.1:4173',
+    command: `PW_PORT=${PORT} node serve.mjs`,
+    url: BASE_URL,
     reuseExistingServer: true,
     timeout: 30_000,
   },

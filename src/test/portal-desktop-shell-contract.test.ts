@@ -64,7 +64,7 @@ function declaration(
 const SHELL = ".portal-v2-shell.portal-v2-shell--web";
 const LIGHT = ".portal-v2-shell.portal-v2-shell--web[data-portal-theme=\"light\"]";
 
-describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
+describe("portal desktop shell contract (Yi light theme 2026-12-12)", () => {
   test("is imported last so it overrides the earlier glass layers", () => {
     const shellImport = "@import \"./styles/portal-static-preserve/user-portal-desktop-shell.css\";";
     const glassImport = "@import \"./styles/portal-static-preserve/user-portal-glass-3pages.css\";";
@@ -82,12 +82,12 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
 
   test("makes the shell full-screen with no outer chrome", () => {
     expect(declaration(shellStyles, SHELL, "height", "(min-width: 721px)")).toBe("100dvh");
-    expect(declaration(shellStyles, SHELL, "background", "(min-width: 721px)")).toBe("#f0f5fa");
+    expect(declaration(shellStyles, SHELL, "background", "(min-width: 721px)")).toBe("var(--portal-bg-secondary)");
     // The older layers paint the shell through theme-scoped :has rules
     // (0,5,0); the new file must mirror them or the old gradient wins.
-    expect(declaration(shellStyles, `${LIGHT}:has(.portal-v2-dashboard-column)`, "background-color", "(min-width: 721px)")).toBe("#f0f5fa");
+    expect(declaration(shellStyles, `${LIGHT}:has(.portal-v2-dashboard-column)`, "background-color", "(min-width: 721px)")).toBe("var(--portal-bg-secondary)");
     expect(declaration(shellStyles, `${LIGHT}:has(.portal-v2-dashboard-column)`, "background-image", "(min-width: 721px)")).toBe("none");
-    expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"]:has(.portal-v2-dashboard-column)`, "background-color", "(min-width: 721px)")).toBe("#0e1622");
+    expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"]:has(.portal-v2-dashboard-column)`, "background-color", "(min-width: 721px)")).toBe("var(--portal-bg-secondary)");
     expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"]:has(.portal-v2-dashboard-column)`, "background-image", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, SHELL, "overflow", "(min-width: 721px)")).toBe("hidden");
     expect(declaration(shellStyles, SHELL, "border-radius", "(min-width: 721px)")).toBe("0");
@@ -97,28 +97,28 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
     expect(declaration(shellStyles, SHELL, "--desktop-shell-rail", "(min-width: 721px)")).toBe("232px");
   });
 
-  test("paints a deep-sea-blue rail with cyan active state and no blur", () => {
-    expect(declaration(shellStyles, `${SHELL} .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("#142b46");
+  test("paints a light rail with selected state and no blur", () => {
+    expect(declaration(shellStyles, `${SHELL} .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("var(--portal-bg-nav)");
     // The older layers paint the rail through theme-scoped rules (0,4,0);
     // the new file must mirror them or the purple gradient wins.
-    expect(declaration(shellStyles, `${LIGHT} .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("#142b46");
-    expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"] .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("#142b46");
+    expect(declaration(shellStyles, `${LIGHT} .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("var(--portal-bg-nav)");
+    expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"] .portal-v2-sidebar`, "background", "(min-width: 721px)")).toBe("var(--portal-bg-nav)");
     expect(declaration(shellStyles, `${SHELL} .portal-v2-sidebar`, "backdrop-filter", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, `${SHELL} .portal-v2-sidebar`, "border-radius", "(min-width: 721px)")).toBe("0");
-    expect(declaration(shellStyles, `${SHELL} .portal-sidebar-brand`, "min-height", "(min-width: 721px)")).toBe("88px");
-    expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item`, "min-height", "(min-width: 721px)")).toBe("46px");
-    expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item`, "border-radius", "(min-width: 721px)")).toBe("10px");
+    expect(declaration(shellStyles, `${SHELL} .portal-sidebar-brand`, "min-height", "(min-width: 721px)")).toBe("var(--portal-header-height)");
+    expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item`, "min-height", "(min-width: 721px)")).toBe("var(--portal-nav-item-height)");
+    expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item`, "border-radius", "(min-width: 721px)")).toBe("var(--portal-radius-control)");
     expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item.active`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #22c8e0)");
+      .toBe("var(--portal-bg-selected)");
     expect(declaration(shellStyles, `${SHELL} .portal-use-nav-item.active`, "box-shadow", "(min-width: 721px)"))
-      .toContain("#25d4e8");
+      .toContain("var(--portal-brand)");
   });
 
   test("keeps the header white, 68px, fixed beside the rail", () => {
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "height", "(min-width: 721px)")).toBe("68px");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "position", "(min-width: 721px)")).toBe("fixed");
-    expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "border-bottom", "(min-width: 721px)")).toBe("1px solid #e3ebf3");
+    expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "border-bottom", "(min-width: 721px)")).toBe("1px solid var(--portal-divider)");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "backdrop-filter", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-topbar`, "left", "(min-width: 721px)")).toBe("var(--desktop-shell-rail)");
   });
@@ -128,25 +128,25 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
     expect(declaration(shellStyles, main, "overflow-y", "(min-width: 721px)")).toBe("auto");
     expect(declaration(shellStyles, main, "overflow-x", "(min-width: 721px)")).toBe("hidden");
     expect(declaration(shellStyles, main, "padding", "(min-width: 721px)")).toBe("88px 32px 28px");
-    expect(declaration(shellStyles, main, "background-color", "(min-width: 721px)")).toBe("#f0f5fa");
-    expect(declaration(shellStyles, main, "background-attachment", "(min-width: 721px)")).toBe("scroll, scroll");
-    expect(declaration(shellStyles, main, "scrollbar-color", "(min-width: 721px)")).toBe("#b9c9dc transparent");
+    expect(declaration(shellStyles, main, "background-color", "(min-width: 721px)")).toBe("var(--portal-bg-secondary)");
+    expect(declaration(shellStyles, main, "background-attachment", "(min-width: 721px)")).toBe("scroll");
+    expect(declaration(shellStyles, main, "scrollbar-color", "(min-width: 721px)")).toBe("#c3d2e4 transparent");
     expect(declaration(shellStyles, `${main}::-webkit-scrollbar`, "width", "(min-width: 721px)")).toBe("8px");
   });
 
-  test("renders the overview hero white with a cyan primary action", () => {
+  test("renders the overview hero white with a brand primary action", () => {
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-hero-card`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-hero-card`, "border-radius", "(min-width: 721px)")).toBe("18px");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-hero-card`, "backdrop-filter", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, `${SHELL} .portal-v2-hero-action`, "min-height", "(min-width: 721px)")).toBe("48px");
     expect(declaration(shellStyles, `${SHELL} .portal-v2-hero-action--primary`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #22c8e0)");
+      .toBe("var(--portal-brand)");
     // The dark secondary rule is (0,4,0) and would swallow the plain
     // primary gradient; the dark primary must be restated at that level.
     expect(declaration(shellStyles, `${SHELL}[data-portal-theme="dark"] .portal-v2-hero-action--primary`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #22c8e0)");
+      .toBe("var(--portal-brand)");
     expect(declaration(shellStyles, `${SHELL} .portal-traffic-meter span`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #25d4e8)");
+      .toBe("var(--portal-brand)");
   });
 
   test("keeps the greeting flat with no gradient band", () => {
@@ -156,7 +156,7 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
 
   test("flattens the commerce views the same way as the dashboard", () => {
     const market = `${SHELL}:has(.portal-commerce-layout--marketplace)`;
-    expect(declaration(shellStyles, market, "background-color", "(min-width: 721px)")).toBe("#f0f5fa");
+    expect(declaration(shellStyles, market, "background-color", "(min-width: 721px)")).toBe("var(--portal-bg-secondary)");
     expect(declaration(shellStyles, market, "background-image", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, `${market} .portal-v2-topbar`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${market} .portal-v2-topbar`, "border-radius", "(min-width: 721px)")).toBe("0");
@@ -166,12 +166,12 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
     expect(declaration(shellStyles, `${LIGHT} .portal-commerce-layout--wallet .portal-wallet-balance-card`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${LIGHT} .portal-commerce-layout--wallet .portal-wallet-balance-card`, "backdrop-filter", "(min-width: 721px)")).toBe("none");
     expect(declaration(shellStyles, `${SHELL} .portal-commerce-layout--marketplace .portal-marketplace-card__purchase`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #22c8e0)");
+      .toBe("var(--portal-brand)");
   });
 
   test("renders dashboard panels white with light borders", () => {
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-dashboard-orders`, "background", "(min-width: 721px)")).toBe("#fff");
-    expect(declaration(shellStyles, `${LIGHT} .portal-v2-dashboard-orders`, "border", "(min-width: 721px)")).toBe("1px solid #e3ebf3");
+    expect(declaration(shellStyles, `${LIGHT} .portal-v2-dashboard-orders`, "border", "(min-width: 721px)")).toBe("1px solid var(--portal-divider)");
     expect(declaration(shellStyles, `${LIGHT} .portal-v2-dashboard-orders`, "backdrop-filter", "(min-width: 721px)")).toBe("none");
   });
 
@@ -179,7 +179,7 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
     expect(declaration(shellStyles, `${SHELL} .portal-subscription-qr-image`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${SHELL} .portal-subscription-client`, "background", "(min-width: 721px)")).toBe("#fff");
     expect(declaration(shellStyles, `${SHELL} .portal-subscription-action.primary`, "background", "(min-width: 721px)"))
-      .toBe("linear-gradient(90deg, #0b93b8, #22c8e0)");
+      .toBe("var(--portal-brand)");
   });
 
   test("paints recent-order status pills by business meaning", () => {
@@ -204,7 +204,7 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
   });
 
   test("bans purple gradients, heavy blur and fixed attachment in the new shell", () => {
-    for (const banned of ["#7c3aed", "#7638e9", "#8a40df", "#a65ef4", "#7433e8", "124, 58, 237"]) {
+    for (const banned of ["#7c3aed", "#7638e9", "#8a40df", "#a65ef4", "#7433e8", "124, 58, 237", "#142b46", "#0b93b8", "#22c8e0", "#25d4e8"]) {
       expect(shellStyles).not.toContain(banned);
     }
     expect(shellStyles).not.toContain("backdrop-filter: blur");

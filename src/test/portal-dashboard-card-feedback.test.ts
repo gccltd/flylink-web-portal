@@ -102,15 +102,15 @@ describe("Dashboard card touch feedback (Yi 2026-12-11)", () => {
       ".portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-list button:hover {",
       ".portal-v2-shell.portal-v2-shell--web .portal-v2-dashboard-orders .portal-v2-dashboard-order-main strong"
     );
-    expect(rowHover).toContain("border-color: #d5e0ec");
-    expect(rowHover).toContain("background: #f8fbfe");
+    expect(rowHover).toContain("border-color: var(--portal-divider-strong)");
+    expect(rowHover).toContain("background: var(--portal-bg-secondary)");
     expect(rowHover).not.toContain("transform");
     const darkRowHover = sliceBetween(
       shell,
       ".portal-v2-shell.portal-v2-shell--web[data-portal-theme=\"dark\"] .portal-v2-dashboard-orders .portal-v2-list button:hover {",
       ".portal-v2-shell.portal-v2-shell--web[data-portal-theme=\"dark\"] .portal-v2-dashboard-orders .portal-v2-dashboard-order-main strong"
     );
-    expect(darkRowHover).toContain("border-color: #35506a");
+    expect(darkRowHover).toContain("border-color: var(--portal-divider-strong)");
     expect(darkRowHover).not.toContain("transform");
   });
 
