@@ -7,11 +7,19 @@
 //
 // Which regions a plan actually supports is a server/node fact. The
 // catalog offer contract (commerce/api-contract.ts) carries no region
-// or node configuration today, and no other client config names the
-// supported regions, so PORTAL_PLAN_REGION_CODES stays empty and no
-// flag is shown rather than inventing coverage. When the backend
-// exposes the real region list, fill this constant (or pass `codes`)
-// and the row lights up with no other change.
+// or node configuration, so PORTAL_PLAN_REGION_CODES below is filled
+// from the real node configuration, verified 2026-12-12 against the
+// production D1 node tables (region fields + counts only): active
+// third-party nodes on enabled sources are identical for all three
+// plan tiers (monthly_basic / monthly_plus / yearly) — HK 2, KR 2,
+// SG 2, TW 2, US 1, plus 4 nodes coded OTHER (no country, never
+// shown as a flag); owned distribution nodes add US 6 (enabled);
+// distribution routes are empty, so subscriptions carry owned +
+// third-party nodes; the only registered edge node is retired
+// (region-sgp) and contributes nothing. Inactive nodes (e.g. JP, DE,
+// GB) are NOT supported regions and must not be listed. Refresh this
+// list whenever the node configuration changes; a backend-published
+// region list would supersede this constant.
 import auFlag from "../../assets/flags/au.svg";
 import caFlag from "../../assets/flags/ca.svg";
 import deFlag from "../../assets/flags/de.svg";
@@ -47,7 +55,8 @@ export const PORTAL_REGION_FLAGS: Record<
   NL: { zh: "荷兰", en: "Netherlands", flag: nlFlag }
 };
 
-// Server-confirmed supported regions only. Empty until the backend
-// publishes the real node-region configuration (see header comment).
-export const PORTAL_PLAN_REGION_CODES: readonly PortalRegionCode[] = [];
+// Real supported regions only, verified 2026-12-12 (see header).
+export const PORTAL_PLAN_REGION_CODES: readonly PortalRegionCode[] = [
+  "HK", "TW", "SG", "KR", "US"
+];
 

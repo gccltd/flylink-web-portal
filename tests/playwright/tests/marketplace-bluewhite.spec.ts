@@ -5,8 +5,10 @@
 // hairlines, no purple), 24px title, four advantage items without an
 // auto-renewal promise, three hairline-divided plan columns, 38px
 // prices, uniform 44px gradient buttons on one line, no emoji flags
-// and no unsupported-region flags (the catalog carries no region
-// config yet), owned-packs empty state, and the purchase/renew dialog
+// and only the verified supported-region flags (HK/TW/SG/KR/US,
+// checked against the production node tables 2026-12-12; inactive
+// JP/DE/GB never shown), owned-packs empty state, and the
+// purchase/renew dialog
 // regression. Screenshots at 1920/1600/1440/1366 land in
 // ../screenshots as mall-bluewhite-<width>.png.
 import { test, expect } from '@playwright/test';
@@ -173,7 +175,7 @@ for (const width of [1920, 1600, 1440, 1366]) {
         }),
         flagImgs: Array.from(document.querySelectorAll('.portal-marketplace-card__flag')).map((el) => {
           const r = el.getBoundingClientRect();
-          return { width: r.width, height: r.height, src: el.getAttribute('src') ?? '' };
+          return { width: r.width, height: r.height, src: el.getAttribute('src') ?? '', title: el.getAttribute('title') ?? '', alt: el.getAttribute('alt') ?? '' };
         }),
         layoutText: layout.textContent ?? '',
         overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -222,10 +224,19 @@ for (const width of [1920, 1600, 1440, 1366]) {
     expect(Math.max(...m.buttons.map((b) => b.top)) - Math.min(...m.buttons.map((b) => b.top))).toBeLessThanOrEqual(1);
     expect(Math.max(...m.buttons.map((b) => b.bottom)) - Math.min(...m.buttons.map((b) => b.bottom))).toBeLessThanOrEqual(1);
     expect(m.buttons.map((b) => b.text)).toEqual(['继续购买', '期末降级（2027年9月5日）', '续费']);
-    // No emoji flags; no region flags at all until the backend
-    // publishes supported regions (unsupported regions never shown).
+    // No emoji flags; only the verified supported regions show, as
+    // real local SVG at 24x16 with the full region name on hover.
     expect(m.layoutText).not.toMatch(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
-    expect(m.flagImgs).toEqual([]);
+    expect(m.flagImgs).toHaveLength(15); // 3 plan cards x 5 regions
+    expect(m.flagImgs.slice(0, 5).map((f) => f.title)).toEqual(
+      ['中国香港', '中国台湾', '新加坡', '韩国', '美国']);
+    for (const f of m.flagImgs) {
+      expect(f.width).toBe(24);
+      expect(f.height).toBe(16);
+      expect(f.alt).toBe(f.title);
+      expect(f.src).toMatch(/(\.svg|data:image\/svg)/);
+      expect(f.src).not.toMatch(/^https?:/);
+    }
     expect(errors).toEqual([]);
   });
 }
