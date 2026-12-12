@@ -87,7 +87,7 @@ export function DashboardOverviewCard({
           <span className="portal-card-label">
             <BarChart3 aria-hidden="true" /> {uiText(locale, "本月剩余流量", "Monthly traffic left")}
           </span>
-          <strong>{trafficHeroLabel}</strong>
+          <strong className="portal-kpi-value--numeric">{trafficHeroLabel}</strong>
           {hasTrafficAccess && planTrafficBytes > 0 && remainingTrafficBytes !== null ? (
             <div className="portal-traffic-meter" aria-hidden="true">
               <span style={{ width: Math.min(100, Math.max(0, remainingTrafficPercent)) + "%" }} />
@@ -106,7 +106,7 @@ export function DashboardOverviewCard({
           <span className="portal-card-label">
             <WalletCards aria-hidden="true" /> {uiText(locale, "钱包余额", "Wallet balance")}
           </span>
-          <strong>{walletBalance === null ? "—" : walletBalance + " Coins"}</strong>
+          <strong className="portal-kpi-value--numeric">{walletBalance === null ? "—" : walletBalance + " Coins"}</strong>
           <small>{uiText(locale, "可用于套餐续费与抵扣", "Usable for plan renewal and credit")}</small>
         </div>
         <span className="portal-v2-overview-crest" aria-hidden="true"><ShieldCheck /></span>

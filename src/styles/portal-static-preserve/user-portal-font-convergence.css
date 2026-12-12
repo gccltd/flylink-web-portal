@@ -1,0 +1,218 @@
+/*
+ * Font convergence layer (2026-12-12, Yi): the user portal speaks in four
+ * type tiers only —
+ *   title    20px+  (page/card titles; greeting, KPI values and prices are
+ *                    display exceptions above this tier)
+ *   subtitle 16px   (sub-card titles, primary buttons)
+ *   body     14px   (descriptions, table/list text, secondary buttons)
+ *   aux      12px   (labels, footnotes, status pills, table headers)
+ * Imported last so it wins over the layered legacy sheets. Rules are
+ * scoped to the web shell and use !important only for font-size/weight/
+ * color of text roles — layout, spacing and component colours elsewhere
+ * are untouched. Emphasis rule: inline emphasis is weight 600 in the
+ * surrounding colour; a whole sentence is never bolded, and auxiliary
+ * lines stay weight 400 in one colour (no bolder/darker fragments).
+ */
+
+.portal-v2-shell {
+  --portal-font-title: 20px;
+  --portal-font-subtitle: 16px;
+  --portal-font-body: 14px;
+  --portal-font-aux: 12px;
+  --portal-font-heading-color: #152441;
+  --portal-font-body-color: #334155;
+  --portal-font-aux-color: #5b6b80;
+  font-size: var(--portal-font-body);
+}
+
+.portal-v2-shell[data-portal-theme="dark"] {
+  --portal-font-heading-color: #e8eef6;
+  --portal-font-body-color: #cbd5e1;
+  --portal-font-aux-color: #94a3b8;
+}
+
+/* ---- Body tier: descriptions and running text are 14 everywhere ---- */
+.portal-v2-shell p,
+.portal-v2-shell li,
+.portal-v2-shell td,
+.portal-v2-shell dd,
+.portal-v2-shell label,
+.portal-v2-shell input,
+.portal-v2-shell select,
+.portal-v2-shell textarea {
+  font-size: var(--portal-font-body) !important;
+}
+
+/* ---- Aux tier: labels, footnotes, pills, headers are 12 ---- */
+.portal-v2-shell small,
+.portal-v2-shell th,
+.portal-v2-shell dt,
+.portal-v2-shell .portal-card-label,
+.portal-v2-shell .portal-nav-group-label,
+.portal-v2-shell .portal-start-kicker,
+.portal-v2-shell .portal-order-status,
+.portal-v2-shell .portal-security-status,
+.portal-v2-shell .portal-subscription-link-status,
+.portal-v2-shell .portal-subscription-import-disclaimer,
+.portal-v2-shell .portal-giftcard-note,
+.portal-v2-shell .portal-v2-dashboard-order-detail small {
+  font-size: var(--portal-font-aux) !important;
+}
+
+/* Auxiliary lines: one weight, one colour — no bolder fragments. */
+.portal-v2-shell .portal-v2-dashboard-order-detail small,
+.portal-v2-shell .portal-subscription-import-disclaimer,
+.portal-v2-shell .portal-giftcard-note {
+  font-weight: 400 !important;
+  color: var(--portal-font-aux-color) !important;
+}
+
+/* ---- Titles: card/page titles 20, sub-card titles 16 ---- */
+.portal-v2-shell h2,
+.portal-v2-shell h3 {
+  font-size: var(--portal-font-title) !important;
+  color: var(--portal-font-heading-color) !important;
+}
+
+.portal-v2-shell h4,
+.portal-v2-shell .portal-subscription-section-heading strong,
+.portal-v2-shell .portal-subscription-link-header strong,
+.portal-v2-shell .portal-subscription-hint strong,
+.portal-v2-shell .portal-v2-empty strong {
+  font-size: var(--portal-font-subtitle) !important;
+  color: var(--portal-font-heading-color) !important;
+}
+
+/* Display exceptions above the title tier. */
+.portal-v2-shell .portal-v2-greeting h2 {
+  font-size: 26px !important;
+}
+
+.portal-v2-shell .portal-start-guide h2 {
+  font-size: 36px !important;
+}
+
+.portal-v2-shell .portal-sidebar-brand strong {
+  font-size: var(--portal-font-title) !important;
+}
+
+/*
+ * KPI values are a display exception. Pure numeric/letter values
+ * (87 GB, 330 Coins) carry less optical weight than Hanzi plan names
+ * at the same size, so numeric KPIs get +2px compensation.
+ */
+.portal-v2-shell .portal-v2-hero-card__cell strong {
+  font-size: 26px !important;
+}
+
+.portal-v2-shell .portal-v2-hero-card__cell strong.portal-kpi-value--numeric {
+  font-size: 28px !important;
+}
+
+/* ---- The former in-between heading joins the subtitle tier ---- */
+.portal-v2-shell .portal-recommend-heading {
+  font-size: var(--portal-font-subtitle) !important;
+  font-weight: 700 !important;
+  color: var(--portal-font-heading-color) !important;
+}
+
+.portal-v2-shell .portal-recommend-description,
+.portal-v2-shell .portal-subscription-intro {
+  font-size: var(--portal-font-body) !important;
+  color: var(--portal-font-aux-color) !important;
+}
+
+/* ---- Usage tip: subtitle 16 / body 14, emphasis is the title only ---- */
+.portal-v2-shell .portal-subscription-hint span {
+  font-size: var(--portal-font-body) !important;
+  font-weight: 400 !important;
+  color: var(--portal-font-body-color) !important;
+}
+
+/* ---- Buttons: primary 16, secondary/outline/link 14, same row same size ---- */
+.portal-v2-shell button,
+.portal-v2-shell .portal-subscription-qr-download {
+  font-size: var(--portal-font-body) !important;
+}
+
+.portal-v2-shell .portal-primary-button,
+.portal-v2-shell .portal-v2-hero-action,
+.portal-v2-shell .portal-start-config-button,
+.portal-v2-shell .portal-giftcard-btn--primary,
+.portal-v2-shell .portal-account-primary {
+  font-size: var(--portal-font-subtitle) !important;
+}
+
+/*
+ * The subscription action row (copy/reset/QR/more) is one peer group:
+ * the primary copy button keeps its filled colour but shares the
+ * secondary 14px size so the row reads as one set.
+ */
+.portal-v2-shell .portal-subscription-action,
+.portal-v2-shell .portal-subscription-client,
+.portal-v2-shell .portal-subscription-client span,
+.portal-v2-shell .portal-link-button {
+  font-size: var(--portal-font-body) !important;
+}
+
+/* Wallet guide questions are sub-card titles; toolbar labels are body. */
+.portal-v2-shell .portal-wallet-guide li > strong {
+  font-size: var(--portal-font-subtitle) !important;
+  color: var(--portal-font-heading-color) !important;
+}
+
+.portal-v2-shell .portal-order-toolbar label > span {
+  font-size: var(--portal-font-body) !important;
+}
+
+.portal-v2-shell .portal-subscription-qr-placeholder span {
+  font-size: var(--portal-font-aux) !important;
+}
+
+/* List rows: product name is body semibold, amount is subtitle. */
+.portal-v2-shell .portal-v2-dashboard-order-main > strong {
+  font-size: var(--portal-font-body) !important;
+  font-weight: 600 !important;
+}
+
+.portal-v2-shell .portal-v2-dashboard-order-amount {
+  font-size: var(--portal-font-subtitle) !important;
+}
+
+/* Marketplace badges are aux; the price unit pairs with the display amount. */
+.portal-v2-shell .portal-marketplace-card__badge {
+  font-size: var(--portal-font-aux) !important;
+}
+
+.portal-v2-shell .portal-marketplace-card__unit {
+  font-size: var(--portal-font-body) !important;
+}
+
+/* Mobile bottom-bar labels join the aux tier (was 10px). */
+@media (max-width: 860px) {
+  .portal-v2-shell .portal-use-nav .portal-use-nav-item strong {
+    font-size: var(--portal-font-aux) !important;
+  }
+}
+
+/* Referral centre: primary action 16, stat values are title-tier numbers. */
+.portal-v2-shell .portal-referral-btn--primary {
+  font-size: var(--portal-font-subtitle) !important;
+}
+
+.portal-v2-shell .portal-referral-stat dd {
+  font-size: var(--portal-font-title) !important;
+}
+
+.portal-v2-shell .portal-referral-summary span {
+  font-size: var(--portal-font-body) !important;
+}
+
+.portal-v2-shell .portal-referral-estimate__input-wrap span {
+  font-size: var(--portal-font-body) !important;
+}
+
+/* Orders table header stays aux on mobile too. */
+.portal-v2-shell .portal-orders-panel .portal-order-table th {
+  font-size: var(--portal-font-aux) !important;
+}
