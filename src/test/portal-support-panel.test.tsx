@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalSupportPanel } from "../features/user-portal/support/portal-support-panel";
@@ -20,6 +20,10 @@ const TICKET: PortalSupportTicket = {
   updatedAt: "2026-12-12T01:00:00.000Z",
   lastMessageAt: "2026-12-12T01:00:00.000Z",
   subscriptionRequestRef: null,
+  title: "导入订阅后一直连不上",
+  platform: "windows",
+  urgency: "urgent",
+  contactEmail: "mock@example.com",
 };
 
 function detailWith(agentBody: string): PortalSupportDetail {
@@ -51,7 +55,35 @@ function mockClient(overrides: Partial<PortalSupportClient> = {}): PortalSupport
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
-test("list shows my tickets with status; opening one shows timeline and reply works", async () => {
+test("support center header, tabs keep the draft, table shows the ticket", async () => {
+  const client = mockClient();
+  render(
+    <PortalSupportPanel
+      locale="zh"
+      supportClient={client}
+      sessionRef="cognito_read_only"
+      contactEmail="mock@example.com"
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "支持中心" })).toBeInTheDocument();
+  expect(screen.getByText(/我们随时为您提供帮助/)).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "提交工单" })).toHaveAttribute("aria-selected", "true");
+  // Bottom table on the submit tab.
+  expect(await screen.findByText(TICKET.id)).toBeInTheDocument();
+  expect(screen.getAllByText("已回复").length).toBeGreaterThan(0);
+  expect(screen.getByText("导入订阅后一直连不上")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("问题标题"), { target: { value: "草稿标题六个字" } });
+  fireEvent.click(screen.getByRole("tab", { name: "我的工单" }));
+  expect(screen.getByRole("tab", { name: "我的工单" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByLabelText("搜索工单")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "常见问题" }));
+  expect(screen.getAllByText("如何导入订阅链接？").length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("tab", { name: "提交工单" }));
+  expect(screen.getByLabelText("问题标题")).toHaveValue("草稿标题六个字");
+});
+
+test("detail shows basic info, description, progress and reply works", async () => {
   let replied = false;
   const client = mockClient({
     detail: vi.fn(async () => replied
@@ -68,13 +100,15 @@ test("list shows my tickets with status; opening one shows timeline and reply wo
     }),
   });
   render(<PortalSupportPanel locale="zh" supportClient={client} sessionRef="cognito_read_only" />);
-  expect(await screen.findByText("我的工单")).toBeInTheDocument();
-  expect(screen.getByText("待你回复")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /客户端导入/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(await screen.findByText("请提供客户端版本")).toBeInTheDocument();
-  expect(screen.getByText("客服")).toBeInTheDocument();
+  expect(screen.getByText("Windows")).toBeInTheDocument();
+  expect(screen.getByText("较急")).toBeInTheDocument();
+  expect(screen.getByText("mock@example.com")).toBeInTheDocument();
+  expect(screen.getByText(/暂无附件/)).toBeInTheDocument();
+  expect(screen.getByLabelText("处理进度")).toBeInTheDocument();
 
-  fireEvent.change(screen.getByLabelText("回复客服"), { target: { value: "版本是 1.2.3" } });
+  fireEvent.change(screen.getByLabelText("补充信息"), { target: { value: "版本是 1.2.3" } });
   fireEvent.click(screen.getByRole("button", { name: "发送回复" }));
   expect(await screen.findByText("版本是 1.2.3")).toBeInTheDocument();
   expect(client.reply).toHaveBeenCalledWith(expect.objectContaining({
@@ -82,35 +116,109 @@ test("list shows my tickets with status; opening one shows timeline and reply wo
     message: "版本是 1.2.3",
     idempotencyKey: expect.stringMatching(/^support-[0-9a-f-]{36}$/),
   }));
-  expect(await screen.findByText("处理中")).toBeInTheDocument();
+  expect((await screen.findAllByText("处理中")).length).toBeGreaterThan(0);
 });
 
-test("create form has no title field, submits category+message, opens the new ticket", async () => {
+test("create validates title/description/email, counts live, sends new fields once", async () => {
+  let release: (() => void) | null = null;
   const client = mockClient({
     list: vi.fn(async () => ({ items: [], nextCursor: null, hasNext: false })),
+    create: vi.fn(() => new Promise<{ request: PortalSupportTicket; replayed: boolean }>((resolve) => {
+      release = () => resolve({ request: { ...TICKET, status: "OPEN" as const }, replayed: false });
+    })),
   });
-  render(<PortalSupportPanel locale="zh" supportClient={client} sessionRef="cognito_read_only" />);
+  render(
+    <PortalSupportPanel
+      locale="zh"
+      supportClient={client}
+      sessionRef="cognito_read_only"
+      contactEmail="mock@example.com"
+    />,
+  );
   expect(await screen.findByText(/暂无工单/)).toBeInTheDocument();
-  expect(screen.queryByLabelText(/标题/)).not.toBeInTheDocument();
+  // Attachment area is a disabled notice, never a file input.
+  expect(screen.getByText("附件上传即将支持")).toBeInTheDocument();
+  expect(document.querySelector('input[type="file"]')).toBeNull();
+  expect(screen.getByLabelText("联系邮箱")).toHaveValue("mock@example.com");
+
   const submit = screen.getByRole("button", { name: "提交工单" });
   expect(submit).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("问题标题"), { target: { value: "短标题" } });
+  expect(screen.getByText("3 / 100")).toBeInTheDocument();
+  expect(submit).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("问题标题"), {
+    target: { value: "导入订阅后一直连不上" },
+  });
   fireEvent.change(screen.getByLabelText("问题描述"), {
     target: { value: "导入订阅后一直连不上，请帮忙看看" },
   });
+  expect(screen.getByText("16 / 1200")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Windows" }));
+  expect(screen.getByRole("button", { name: "Windows" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "较急" }));
   expect(submit).toBeEnabled();
+
   fireEvent.click(submit);
-  expect(await screen.findByText(/工单已提交/)).toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(client.create).toHaveBeenCalledTimes(1);
+  expect(submit).toBeDisabled();
+  await act(async () => { release?.(); });
+  expect(await screen.findByText(/工单已提交，编号 supt_abc123_def456/)).toBeInTheDocument();
   expect(client.create).toHaveBeenCalledWith(expect.objectContaining({
     category: "client_import",
+    title: "导入订阅后一直连不上",
+    platform: "windows",
+    urgency: "urgent",
+    contactEmail: "mock@example.com",
     message: "导入订阅后一直连不上，请帮忙看看",
     idempotencyKey: expect.stringMatching(/^support-[0-9a-f-]{36}$/),
   }));
-  const createArg = (client.create as ReturnType<typeof vi.fn>).mock.calls[0][0];
-  expect(Object.keys(createArg).sort()).toEqual(
-    ["category", "clientTarget", "idempotencyKey", "message", "sessionRef"]);
+
+  // Invalid email blocks submit; clear resets the form.
+  fireEvent.click(screen.getByRole("button", { name: "返回工单列表" }));
+  fireEvent.click(screen.getByRole("tab", { name: "提交工单" }));
+  fireEvent.change(screen.getByLabelText("问题标题"), { target: { value: "导入订阅后一直连不上" } });
+  fireEvent.change(screen.getByLabelText("问题描述"), {
+    target: { value: "导入订阅后一直连不上，请帮忙看看" },
+  });
+  fireEvent.change(screen.getByLabelText("联系邮箱"), { target: { value: "not-an-email" } });
+  expect(screen.getByText(/邮箱格式不正确/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "提交工单" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "清空" }));
+  expect(screen.getByLabelText("问题标题")).toHaveValue("");
+  expect(screen.getByLabelText("问题描述")).toHaveValue("");
+  expect(screen.getByLabelText("联系邮箱")).toHaveValue("mock@example.com");
 });
 
-test("503 and 429 present distinct copy on create", async () => {
+test("search and filters reload the list with status/category/q; refresh re-queries", async () => {
+  vi.useFakeTimers();
+  const client = mockClient();
+  render(<PortalSupportPanel locale="zh" supportClient={client} sessionRef="cognito_read_only" />);
+  await act(async () => { await Promise.resolve(); });
+  expect(client.list).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(screen.getByLabelText("状态筛选"), { target: { value: "WAITING_USER" } });
+  await act(async () => { await Promise.resolve(); });
+  expect(client.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "WAITING_USER" }));
+
+  fireEvent.change(screen.getByLabelText("类型筛选"), { target: { value: "subscription" } });
+  await act(async () => { await Promise.resolve(); });
+  expect(client.list).toHaveBeenLastCalledWith(expect.objectContaining({
+    status: "WAITING_USER", category: "subscription",
+  }));
+
+  fireEvent.change(screen.getByLabelText("搜索工单"), { target: { value: "supt_abc" } });
+  await act(async () => { vi.advanceTimersByTime(450); });
+  await act(async () => { await Promise.resolve(); });
+  expect(client.list).toHaveBeenLastCalledWith(expect.objectContaining({ q: "supt_abc" }));
+
+  const before = (client.list as ReturnType<typeof vi.fn>).mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  await act(async () => { await Promise.resolve(); });
+  expect((client.list as ReturnType<typeof vi.fn>).mock.calls.length).toBe(before + 1);
+});
+
+test("503 and 429 present distinct copy on create and keep the draft", async () => {
   const gated = mockClient({
     list: vi.fn(async () => ({ items: [], nextCursor: null, hasNext: false })),
     create: vi.fn(async () => { throw new PortalSupportClientError("not_enabled", false); }),
@@ -118,11 +226,15 @@ test("503 and 429 present distinct copy on create", async () => {
   const first = render(
     <PortalSupportPanel locale="zh" supportClient={gated} sessionRef="cognito_read_only" />,
   );
-  fireEvent.change(await screen.findByLabelText("问题描述"), {
+  fireEvent.change(await screen.findByLabelText("问题标题"), {
+    target: { value: "导入订阅后一直连不上" },
+  });
+  fireEvent.change(screen.getByLabelText("问题描述"), {
     target: { value: "导入订阅后一直连不上" },
   });
   fireEvent.click(screen.getByRole("button", { name: "提交工单" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/暂未启用或暂时不可用/);
+  expect(screen.getByLabelText("问题标题")).toHaveValue("导入订阅后一直连不上");
   first.unmount();
 
   const limited = mockClient({
@@ -130,7 +242,10 @@ test("503 and 429 present distinct copy on create", async () => {
     create: vi.fn(async () => { throw new PortalSupportClientError("rate_limited", true, 45); }),
   });
   render(<PortalSupportPanel locale="zh" supportClient={limited} sessionRef="cognito_read_only" />);
-  fireEvent.change(await screen.findByLabelText("问题描述"), {
+  fireEvent.change(await screen.findByLabelText("问题标题"), {
+    target: { value: "导入订阅后一直连不上" },
+  });
+  fireEvent.change(screen.getByLabelText("问题描述"), {
     target: { value: "导入订阅后一直连不上" },
   });
   fireEvent.click(screen.getByRole("button", { name: "提交工单" }));
@@ -163,11 +278,25 @@ test("detail polls silently and picks up a new agent reply", async () => {
     />,
   );
   await act(async () => { await Promise.resolve(); });
-  fireEvent.click(screen.getByRole("button", { name: /客户端导入/ }));
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
   await act(async () => { await Promise.resolve(); });
   expect(screen.getByText("请提供客户端版本")).toBeInTheDocument();
   await act(async () => { vi.advanceTimersByTime(1000); });
   await act(async () => { await Promise.resolve(); });
   expect(screen.getByText("已为你重置节点，请重试")).toBeInTheDocument();
   expect(calls).toBeGreaterThanOrEqual(2);
+});
+
+test("old ticket with null title shows the category name in the table", async () => {
+  const client = mockClient({
+    list: vi.fn(async () => ({
+      items: [{ ...TICKET, title: null, platform: null, contactEmail: null, urgency: "general" as const }],
+      nextCursor: null,
+      hasNext: false,
+    })),
+  });
+  render(<PortalSupportPanel locale="zh" supportClient={client} sessionRef="cognito_read_only" />);
+  expect(await screen.findByText(TICKET.id)).toBeInTheDocument();
+  expect(screen.getAllByText("客户端导入与连接").length).toBeGreaterThan(0);
+  await waitFor(() => expect(client.list).toHaveBeenCalled());
 });

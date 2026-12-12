@@ -26,6 +26,10 @@ function ticketBody(overrides: Record<string, unknown> = {}) {
     messageLength: 12,
     submittedAt: "2026-12-12T00:00:00.000Z",
     updatedAt: "2026-12-12T00:00:00.000Z",
+    title: "导入订阅后一直连不上",
+    platform: "windows",
+    urgency: "urgent",
+    contactEmail: "mock@example.com",
     safety: { noRawMessageReturned: true },
     ...overrides,
   };
@@ -36,16 +40,24 @@ function clientWith(response: Response) {
   return { fetchFn, client: createPortalSupportClient({ fetchFn: fetchFn as never }) };
 }
 
-test("create posts exactly the contract keys (no title) with the idempotency key", async () => {
+test("create posts exactly the contract keys with the idempotency key", async () => {
   const { fetchFn, client } = clientWith(jsonResponse(201, { request: ticketBody() }));
   const result = await client.create({
     sessionRef: SESSION,
     category: "client_import",
     message: "  导入订阅后\n一直连不上  ",
     clientTarget: "clash",
+    title: "导入订阅后一直连不上",
+    platform: "windows",
+    urgency: "urgent",
+    contactEmail: "mock@example.com",
     idempotencyKey: KEY,
   });
-  expect(result.request).toMatchObject({ id: TICKET_ID, status: "OPEN", assigned: null });
+  expect(result.request).toMatchObject({
+    id: TICKET_ID, status: "OPEN", assigned: null,
+    title: "导入订阅后一直连不上", platform: "windows",
+    urgency: "urgent", contactEmail: "mock@example.com",
+  });
   expect(result.replayed).toBe(false);
   const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/portal/support-requests");
@@ -53,11 +65,15 @@ test("create posts exactly the contract keys (no title) with the idempotency key
     category: "client_import",
     message: "导入订阅后 一直连不上",
     clientTarget: "clash",
+    title: "导入订阅后一直连不上",
+    platform: "windows",
+    urgency: "urgent",
+    contactEmail: "mock@example.com",
   });
   expect(new Headers(init.headers).get("idempotency-key")).toBe(KEY);
 });
 
-test("list sends limit/cursor only (never a status query) and parses summaries", async () => {
+test("list sends limit/cursor and parses summaries; old tickets default new fields", async () => {
   const { fetchFn, client } = clientWith(jsonResponse(200, {
     items: [ticketBody({ assigned: true, lastMessageAt: "2026-12-12T01:00:00.000Z" })],
     nextCursor: "Y3Vyc29y",
@@ -68,7 +84,33 @@ test("list sends limit/cursor only (never a status query) and parses summaries",
   expect(page.hasNext).toBe(true);
   const [url] = fetchFn.mock.calls[0] as unknown as [string];
   expect(url).toBe("/api/portal/support-requests?limit=20&cursor=cHJldg");
-  expect(url).not.toContain("status");
+
+  const old = clientWith(jsonResponse(200, {
+    items: [ticketBody({ title: null, platform: null, urgency: "general", contactEmail: null })],
+    nextCursor: null,
+    hasNext: false,
+  }));
+  const oldPage = await old.client.list({ sessionRef: SESSION });
+  expect(oldPage.items[0]).toMatchObject({
+    title: null, platform: null, urgency: "general", contactEmail: null,
+  });
+});
+
+test("list sends status/category/q filters as query parameters", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(200, {
+    items: [], nextCursor: null, hasNext: false,
+  }));
+  await client.list({
+    sessionRef: SESSION, limit: 20,
+    status: "WAITING_USER", category: "subscription", q: "supt_abc 标题",
+  });
+  const [url] = fetchFn.mock.calls[0] as unknown as [string];
+  const params = new URLSearchParams(url.split("?")[1]);
+  expect(params.get("status")).toBe("WAITING_USER");
+  expect(params.get("category")).toBe("subscription");
+  expect(params.get("q")).toBe("supt_abc 标题");
+  await expect(client.list({ sessionRef: SESSION, q: "   " }))
+    .rejects.toMatchObject({ code: "invalid_input" });
 });
 
 test("detail parses timeline messages and reply posts exactly {message}", async () => {
@@ -180,12 +222,19 @@ test("cognito gate maps support reads/writes to the BFF surface with the caller 
 
   const created = await client.support.create({
     sessionRef: SESSION, category: "client_import",
-    message: "导入订阅后一直连不上", clientTarget: "clash", idempotencyKey: KEY,
+    message: "导入订阅后一直连不上", clientTarget: "clash",
+    title: "导入订阅后一直连不上", platform: "windows",
+    urgency: "urgent", contactEmail: "mock@example.com",
+    idempotencyKey: KEY,
   });
   expect(created.request.id).toBe(TICKET_ID);
   expect(cognitoWriteFetch).toHaveBeenCalledWith(
     "/api/write/v1/me/support-requests", "tok", KEY,
-    { category: "client_import", message: "导入订阅后一直连不上", clientTarget: "clash" },
+    {
+      category: "client_import", message: "导入订阅后一直连不上", clientTarget: "clash",
+      title: "导入订阅后一直连不上", platform: "windows",
+      urgency: "urgent", contactEmail: "mock@example.com",
+    },
   );
 
   await client.support.reply({
@@ -199,6 +248,14 @@ test("cognito gate maps support reads/writes to the BFF surface with the caller 
   await client.support.list({ sessionRef: SESSION, limit: 20 });
   expect(cognitoReadFetch).toHaveBeenCalledWith(
     "/api/read/v1/me/support-requests?limit=20", "tok",
+  );
+  await client.support.list({
+    sessionRef: SESSION, limit: 20,
+    status: "WAITING_USER", category: "subscription", q: "supt_abc",
+  });
+  expect(cognitoReadFetch).toHaveBeenLastCalledWith(
+    "/api/read/v1/me/support-requests?limit=20&status=WAITING_USER&category=subscription&q=supt_abc",
+    "tok",
   );
   expect(fetchFn).not.toHaveBeenCalled();
 });

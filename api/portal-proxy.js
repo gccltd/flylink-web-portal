@@ -189,11 +189,12 @@ function resolveBffRequestUrl(requestUrl, requestHost) {
   const pathname = `/api/${surface}/` + segments.join("/");
   const query = new URLSearchParams();
   if (surface === "read") {
-    // Support reads forward limit/cursor only (the relay user list
-    // rejects any other query, including status); other reads keep
-    // their existing cursor-pair parameters.
+    // Support reads forward limit/cursor plus the Support Center
+    // list filters (status/category/q, pending final alignment with
+    // the parallel backend follow-up); other reads keep their
+    // existing cursor-pair parameters.
     const allowedQuery = SUPPORT_READ_PATH.test(pathname)
-      ? new Set(["limit", "cursor"])
+      ? new Set(["limit", "cursor", "status", "category", "q"])
       : BFF_READ_QUERY_PARAMS;
     for (const [key, value] of parsed.searchParams) {
       if (key !== "__read_path" && allowedQuery.has(key)) {

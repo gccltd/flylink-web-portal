@@ -513,14 +513,14 @@ test("support reads/writes forward to the relay user surface, Bearer + key only"
   await handler(makeBffRequest({
     surface: "read",
     path: "v1/me/support-requests",
-    query: { limit: 20, cursor: "Y3Vyc29y", status: "OPEN", bogus: "x" },
+    query: { limit: 20, cursor: "Y3Vyc29y", status: "OPEN", category: "other", q: "supt_abc", bogus: "x" },
     headers: { cookie: "__Host-PortalSession=" + "a".repeat(43) },
   }), listRes);
   assert.equal(listRes.statusCode, 200);
-  // status/bogus are dropped: the relay user list only accepts limit/cursor.
+  // Support Center filters forward; unknown params are dropped.
   assert.equal(
     captured[0].url,
-    "https://agent-control.flinkvpn.com/api/me/support-requests?limit=20&cursor=Y3Vyc29y",
+    "https://agent-control.flinkvpn.com/api/me/support-requests?limit=20&cursor=Y3Vyc29y&status=OPEN&category=other&q=supt_abc",
   );
   assert.equal(captured[0].options.headers.get("authorization"), "Bearer test-token");
   assert.equal(captured[0].options.headers.get("cookie"), null);

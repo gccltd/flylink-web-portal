@@ -267,16 +267,31 @@ function mapCognitoReadPath(path: string, params: URLSearchParams): string | nul
   }
   if (path === "/api/portal/support-requests"
       || /^\/api\/portal\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}$/.test(path)) {
-    // Support list/detail: limit + keyset cursor only. The relay user
-    // list forwards limit/cursor (no status filter), so a status query
-    // fails closed here instead of being silently dropped upstream.
+    // Support list: limit + keyset cursor + optional status/category/q
+    // filters (parameter names pending final alignment with the
+    // parallel backend follow-up). Detail: limit + cursor only.
+    // Anything else fails closed instead of being silently dropped.
+    const isList = path === "/api/portal/support-requests";
     const cursor = params.get("cursor");
     const cursorOk = cursor === null || /^[A-Za-z0-9_-]{1,512}$/.test(cursor);
-    if (!limitOk || !cursorOk
-        || keys.some((key) => key !== "limit" && key !== "cursor")) return null;
+    const status = params.get("status");
+    const category = params.get("category");
+    const q = params.get("q");
+    const statusOk = status === null || (isList
+      && ["OPEN", "IN_PROGRESS", "WAITING_USER", "RESOLVED", "CLOSED"].includes(status));
+    const categoryOk = category === null || (isList
+      && ["subscription", "client_import", "account_security", "other"].includes(category));
+    const qOk = q === null || (isList && q.trim() === q && q.length >= 1
+      && [...q].length <= 100 && ![...q].some((ch) => { const code = ch.codePointAt(0) ?? 0; return code < 32 || code === 127; }));
+    if (!limitOk || !cursorOk || !statusOk || !categoryOk || !qOk
+        || keys.some((key) => !["limit", "cursor", "status", "category", "q"].includes(key))
+        || new Set(keys).size !== keys.length) return null;
     const query = new URLSearchParams({ limit: limit! });
     if (cursor) query.set("cursor", cursor);
-    return path === "/api/portal/support-requests"
+    if (status) query.set("status", status);
+    if (category) query.set("category", category);
+    if (q) query.set("q", q);
+    return isList
       ? `/api/read/v1/me/support-requests?${query.toString()}`
       : `/api/read/v1/me/support-requests/${path.split("/").pop()}?${query.toString()}`;
   }
@@ -489,23 +504,44 @@ function mapCognitoMoneyWrite(
       body: { offerRef: record.offerRef },
     };
   }
+  const supportCreateKeys = keys === "" ? [] : keys.split(",");
   if (path === "/api/portal/support-requests"
-      && (keys === "category,message" || keys === "category,clientTarget,message")
+      && supportCreateKeys.includes("category")
+      && supportCreateKeys.includes("message")
+      && supportCreateKeys.every((key) => ["category", "clientTarget", "contactEmail",
+        "message", "platform", "title", "urgency"].includes(key))
       && ["subscription", "client_import", "account_security", "other"].includes(record.category as string)
       && typeof record.message === "string"
       && [...record.message.replace(/\s+/gu, " ").trim()].length >= 6
       && [...record.message.replace(/\s+/gu, " ").trim()].length <= 1200
       && (record.clientTarget === undefined
         || record.clientTarget === "clash" || record.clientTarget === "karing")
+      && (record.title === undefined || (typeof record.title === "string"
+        && [...record.title.replace(/\s+/gu, " ").trim()].length >= 6
+        && [...record.title.replace(/\s+/gu, " ").trim()].length <= 100))
+      && (record.platform === undefined
+        || ["windows", "macos", "android", "ios", "other"].includes(record.platform as string))
+      && (record.urgency === undefined
+        || ["general", "urgent", "critical"].includes(record.urgency as string))
+      && (record.contactEmail === undefined || (typeof record.contactEmail === "string"
+        && record.contactEmail.length <= 254
+        && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.contactEmail)))
       && keyOk(headerKey)) {
-    // Support create: body keys exactly as the Worker contract (no
-    // title field); the caller's per-draft idempotency key forwards so
-    // a retry replays instead of duplicating the ticket.
+    // Support create: body keys exactly as the Worker contract
+    // (PR #1116 optional title/platform/urgency/contactEmail); the
+    // caller's per-draft idempotency key forwards so a retry replays
+    // instead of duplicating the ticket.
     const body: Record<string, string> = {
       category: record.category as string,
       message: record.message.replace(/\s+/gu, " ").trim(),
     };
     if (record.clientTarget !== undefined) body.clientTarget = record.clientTarget as string;
+    if (record.title !== undefined) {
+      body.title = (record.title as string).replace(/\s+/gu, " ").trim();
+    }
+    if (record.platform !== undefined) body.platform = record.platform as string;
+    if (record.urgency !== undefined) body.urgency = record.urgency as string;
+    if (record.contactEmail !== undefined) body.contactEmail = record.contactEmail as string;
     return {
       path: "/api/write/v1/me/support-requests",
       idempotencyKey: headerKey,

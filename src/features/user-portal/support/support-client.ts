@@ -7,13 +7,13 @@ import type { PortalSupportCategory } from "../user-portal-types";
 // (/api/read|write/v1/me/support-requests*), and the Vercel portal proxy
 // forwards those to the deployed relay user surface
 // (agent-control.flinkvpn.com/api/me/support-requests* -> Worker
-// /v1/me/support-requests*). Contract (main repo support-routes.mjs):
-// create body keys are exactly category/message/clientTarget?/
-// subscriptionRequestRef? (no title field), reply body is exactly
-// {message}, both writes require an Idempotency-Key, messages are
-// 6-1200 characters after whitespace folding, and the relay list route
-// only forwards limit/cursor (no status filter), so this client never
-// sends a status query.
+// /v1/me/support-requests*). Contract (main repo PR #1116): create
+// accepts category/message plus optional clientTarget/title (6-100)/
+// platform/urgency/contactEmail; reply body is exactly {message};
+// both writes require an Idempotency-Key; messages are 6-1200
+// characters after whitespace folding. List filtering is sent as
+// status/category/q query parameters (pending final alignment with
+// the parallel backend follow-up).
 
 export const SUPPORT_TICKET_ID_PATTERN = /^supt_[a-z0-9]+_[a-z0-9]{6}$/u;
 export const SUPPORT_CATEGORIES = [
@@ -30,8 +30,13 @@ export const SUPPORT_STATUSES = [
   "CLOSED",
 ] as const;
 
+export const SUPPORT_PLATFORMS = ["windows", "macos", "android", "ios", "other"] as const;
+export const SUPPORT_URGENCIES = ["general", "urgent", "critical"] as const;
+
 export type PortalSupportStatus = (typeof SUPPORT_STATUSES)[number];
 export type PortalSupportClientTarget = "clash" | "karing";
+export type PortalSupportPlatform = (typeof SUPPORT_PLATFORMS)[number];
+export type PortalSupportUrgency = (typeof SUPPORT_URGENCIES)[number];
 
 export type PortalSupportTicket = {
   id: string;
@@ -45,6 +50,11 @@ export type PortalSupportTicket = {
   updatedAt: string;
   lastMessageAt: string | null;
   subscriptionRequestRef: string | null;
+  /** Null on tickets created before the title field existed. */
+  title: string | null;
+  platform: PortalSupportPlatform | null;
+  urgency: PortalSupportUrgency;
+  contactEmail: string | null;
 };
 
 export type PortalSupportMessage = {
@@ -85,6 +95,10 @@ export type PortalSupportCreateInput = {
   category: PortalSupportCategory;
   message: string;
   clientTarget?: PortalSupportClientTarget;
+  title?: string;
+  platform?: PortalSupportPlatform;
+  urgency?: PortalSupportUrgency;
+  contactEmail?: string;
   idempotencyKey: string;
   signal?: AbortSignal;
 };
@@ -95,6 +109,9 @@ export type PortalSupportClient = {
     sessionRef: string;
     limit?: number;
     cursor?: string | null;
+    status?: PortalSupportStatus;
+    category?: PortalSupportCategory;
+    q?: string;
     signal?: AbortSignal;
   }): Promise<PortalSupportList>;
   detail(input: {
@@ -155,6 +172,19 @@ export function isValidSupportMessage(message: unknown): message is string {
   return length >= 6 && length <= 1200;
 }
 
+export function isValidSupportTitle(title: unknown): title is string {
+  if (typeof title !== "string") return false;
+  const length = [...foldSupportMessage(title)].length;
+  return length >= 6 && length <= 100;
+}
+
+const CONTACT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+export function isValidSupportContactEmail(email: unknown): email is string {
+  return typeof email === "string" && email.trim() === email
+    && email.length <= 254 && CONTACT_EMAIL.test(email);
+}
+
 function failed(): never {
   throw new PortalSupportClientError("request_failed", true);
 }
@@ -183,7 +213,15 @@ function ticketProjection(value: unknown): PortalSupportTicket {
       || (value.subscriptionRequestRef !== undefined
         && value.subscriptionRequestRef !== null
         && (typeof value.subscriptionRequestRef !== "string"
-          || value.subscriptionRequestRef.length > 128))) {
+          || value.subscriptionRequestRef.length > 128))
+      || (value.title !== undefined && value.title !== null
+        && !isValidSupportTitle(value.title))
+      || (value.platform !== undefined && value.platform !== null
+        && !(SUPPORT_PLATFORMS as readonly string[]).includes(value.platform as string))
+      || (value.urgency !== undefined
+        && !(SUPPORT_URGENCIES as readonly string[]).includes(value.urgency as string))
+      || (value.contactEmail !== undefined && value.contactEmail !== null
+        && !isValidSupportContactEmail(value.contactEmail))) {
     return failed();
   }
   return {
@@ -199,6 +237,12 @@ function ticketProjection(value: unknown): PortalSupportTicket {
       ? null : timestamp(value.lastMessageAt),
     subscriptionRequestRef: typeof value.subscriptionRequestRef === "string"
       ? value.subscriptionRequestRef : null,
+    title: typeof value.title === "string" ? value.title : null,
+    platform: typeof value.platform === "string"
+      ? value.platform as PortalSupportPlatform : null,
+    urgency: typeof value.urgency === "string"
+      ? value.urgency as PortalSupportUrgency : "general",
+    contactEmail: typeof value.contactEmail === "string" ? value.contactEmail : null,
   };
 }
 
@@ -336,11 +380,34 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
     return limit;
   }
 
-  function query(limit: number, cursor: string | null | undefined): string {
+  function query(
+    limit: number,
+    cursor: string | null | undefined,
+    filters?: { status?: PortalSupportStatus; category?: PortalSupportCategory; q?: string },
+  ): string {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor !== undefined && cursor !== null) {
       if (!CURSOR.test(cursor)) throw new PortalSupportClientError("invalid_input", false);
       params.set("cursor", cursor);
+    }
+    if (filters?.status !== undefined) {
+      if (!(SUPPORT_STATUSES as readonly string[]).includes(filters.status)) {
+        throw new PortalSupportClientError("invalid_input", false);
+      }
+      params.set("status", filters.status);
+    }
+    if (filters?.category !== undefined) {
+      if (!(SUPPORT_CATEGORIES as readonly string[]).includes(filters.category)) {
+        throw new PortalSupportClientError("invalid_input", false);
+      }
+      params.set("category", filters.category);
+    }
+    if (filters?.q !== undefined) {
+      const q = filters.q.trim();
+      if (!q || [...q].length > 100 || [...q].some((ch) => { const code = ch.codePointAt(0) ?? 0; return code < 32 || code === 127; })) {
+        throw new PortalSupportClientError("invalid_input", false);
+      }
+      params.set("q", q);
     }
     return `?${params.toString()}`;
   }
@@ -352,6 +419,13 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
           || !isValidSupportMessage(input.message)
           || (input.clientTarget !== undefined
             && input.clientTarget !== "clash" && input.clientTarget !== "karing")
+          || (input.title !== undefined && !isValidSupportTitle(input.title))
+          || (input.platform !== undefined
+            && !(SUPPORT_PLATFORMS as readonly string[]).includes(input.platform))
+          || (input.urgency !== undefined
+            && !(SUPPORT_URGENCIES as readonly string[]).includes(input.urgency))
+          || (input.contactEmail !== undefined
+            && !isValidSupportContactEmail(input.contactEmail))
           || typeof input.idempotencyKey !== "string"
           || !IDEMPOTENCY_KEY.test(input.idempotencyKey)) {
         throw new PortalSupportClientError("invalid_input", false);
@@ -361,6 +435,10 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
         message: foldSupportMessage(input.message),
       };
       if (input.clientTarget !== undefined) body.clientTarget = input.clientTarget;
+      if (input.title !== undefined) body.title = foldSupportMessage(input.title);
+      if (input.platform !== undefined) body.platform = input.platform;
+      if (input.urgency !== undefined) body.urgency = input.urgency;
+      if (input.contactEmail !== undefined) body.contactEmail = input.contactEmail;
       const { body: payload } = await request("create", "/api/portal/support-requests", {
         method: "POST",
         sessionRef: input.sessionRef,
@@ -378,7 +456,7 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
       if (!input || !validSession(input.sessionRef)) {
         throw new PortalSupportClientError("invalid_input", false);
       }
-      const path = `/api/portal/support-requests${query(validLimit(input.limit), input.cursor)}`;
+      const path = `/api/portal/support-requests${query(validLimit(input.limit), input.cursor, input)}`;
       const { body } = await request("list", path, {
         method: "GET",
         sessionRef: input.sessionRef,
