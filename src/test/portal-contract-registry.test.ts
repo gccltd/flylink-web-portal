@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PORTAL_WRITE_PATHS } from "../features/user-portal/portal-cognito-auth";
+import { PORTAL_WRITE_PATHS, PORTAL_WRITE_PATH_PATTERNS } from "../features/user-portal/portal-cognito-auth";
 
 const root = path.resolve(__dirname, "../..");
 const registry = JSON.parse(
@@ -28,6 +28,17 @@ function proxyWritePaths(): string[] {
   return [...block.matchAll(/"(\/api\/write\/v1\/[^"]+)"/g)].map((m) => m[1]);
 }
 
+function proxyWritePatterns(): RegExp[] {
+  const block = proxy.slice(
+    proxy.indexOf("const BFF_WRITE_PATH_PATTERNS"),
+    proxy.indexOf("const BFF_READ_QUERY_PARAMS"),
+  );
+  return block.split("\n")
+    .map((line) => line.trim().replace(/,$/, ""))
+    .filter((line) => line.startsWith("/^") && line.endsWith("/u"))
+    .map((literal) => new RegExp(literal.slice(1, -2), "u"));
+}
+
 describe("portal contract registry (W-001)", () => {
   it("every registered read is allowed by the proxy, incl. deferred/offer detail", () => {
     const patterns = proxyReadPatterns();
@@ -52,8 +63,17 @@ describe("portal contract registry (W-001)", () => {
   });
 
   it("registered writes == proxy writes == client write paths; no admin writes", () => {
-    expect([...registry.writes].sort()).toEqual([...proxyWritePaths()].sort());
-    expect([...registry.writes].sort()).toEqual([...PORTAL_WRITE_PATHS].sort());
+    const exact = registry.writes.filter((p) => !p.includes("{ref}"));
+    const templates = registry.writes.filter((p) => p.includes("{ref}"));
+    expect([...exact].sort()).toEqual([...proxyWritePaths()].sort());
+    expect([...exact].sort()).toEqual([...PORTAL_WRITE_PATHS].sort());
+    // Dynamic writes (support replies) are pattern-allowlisted on both
+    // the proxy and the client; the template sample must match both.
+    for (const template of templates) {
+      const sample = template.replace("{ref}", "supt_abc123_def456");
+      expect(proxyWritePatterns().some((p) => p.test(sample)), sample).toBe(true);
+      expect(PORTAL_WRITE_PATH_PATTERNS.some((p) => p.test(sample)), sample).toBe(true);
+    }
     expect(registry.writes.some((p) => p.includes("/admin/"))).toBe(false);
   });
 });

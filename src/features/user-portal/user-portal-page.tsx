@@ -118,6 +118,7 @@ const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-f
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
+const PortalSupportPanel = lazy(() => import("./support/portal-support-panel").then((module) => ({ default: module.PortalSupportPanel })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
 
@@ -221,7 +222,8 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "redeem", label: "礼品卡", description: "输入礼品卡码领取 Coins 或订阅。", icon: TicketPercent },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
-  { id: "start", label: "订阅使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi }
+  { id: "start", label: "订阅使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi },
+  { id: "support", label: "联系客服", description: "提交工单并查看客服回复。", icon: LifeBuoy }
 ];
 
 type PortalNavigationGroup = {
@@ -248,7 +250,7 @@ const portalNavigationGroups: PortalNavigationGroup[] = [
     id: "referrals-help",
     zh: "推广与帮助",
     en: "Referrals & help",
-    itemIds: ["referrals", "start"]
+    itemIds: ["referrals", "start", "support"]
   }
 ];
 
@@ -501,8 +503,8 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
       description: uiText(locale, "管理界面语言和显示主题。", "Manage interface language and display theme.")
     },
     support: {
-      label: uiText(locale, "支持", "Support"),
-      description: uiText(locale, "提交客户端、套餐或账户问题并追踪处理编号。", "Send client, plan, or account questions and track the support reference.")
+      label: uiText(locale, "联系客服", "Contact support"),
+      description: uiText(locale, "提交工单，查看客服回复与处理状态。", "Submit a ticket and track agent replies and status.")
     }
   }[view];
 }
@@ -513,7 +515,8 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   redeem: { zh: "礼品卡", en: "Gift card" },
   referrals: { zh: "推荐", en: "Referral" },
-  start: { zh: "订阅使用指南", en: "Subscription guide" }
+  start: { zh: "订阅使用指南", en: "Subscription guide" },
+  support: { zh: "联系客服", en: "Support" }
 };
 
 function localizedNavItems(locale: PortalAuthLocale) {
@@ -3098,7 +3101,18 @@ export function UserPortalPage({
               currentSubscriptionReadGeneration={currentSubscriptionReadGeneration}
             />
           ) : null}
-          {activeView === "support" ? (
+          {activeView === "support" && portalClient.cognitoMode ? (
+            <Suspense fallback={null}>
+            <PortalSupportPanel
+              locale={locale}
+              supportClient={portalClient.support ?? null}
+              sessionRef={portalSession.sessionRef ?? null}
+              sessionGeneration={sessionGeneration}
+              onSessionInvalid={invalidateSession}
+            />
+            </Suspense>
+          ) : null}
+          {activeView === "support" && !portalClient.cognitoMode ? (
             <SupportPanel
               category={supportCategory}
               message={supportMessage}
@@ -3113,7 +3127,6 @@ export function UserPortalPage({
                 setSupportMessage("");
               }}
               submitSupportRequest={submitSupportRequest}
-              emailOnly={portalClient.cognitoMode === true}
               locale={locale}
             />
           ) : null}

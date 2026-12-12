@@ -1,6 +1,14 @@
 import { isIP } from "node:net";
 
 const UPSTREAM_ORIGIN = "https://portal.gccwebos.com";
+// Support user surface: the relay route deployed 2026-12-12
+// (/api/me/support-requests* -> Worker /v1/me/support-requests*). The
+// browser only ever calls same-origin /api/read|write/v1/me/support-
+// requests*; this proxy forwards Bearer (+ Idempotency-Key on writes)
+// to the relay and never forwards cookies on that surface.
+const SUPPORT_RELAY_ORIGIN = "https://agent-control.flinkvpn.com";
+const SUPPORT_READ_PATH = /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u;
+const SUPPORT_WRITE_PATH = /^\/api\/write\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+\/messages)?$/u;
 const PORTAL_COOKIE_NAME = "__Host-PortalSession";
 const PORTAL_CONTEXT_PATTERN = /^portalctx_[0-9a-f]{64}$/u;
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
@@ -62,6 +70,7 @@ const BFF_READABLE_PATHS = [
   /^\/api\/read\/v1\/me\/deferred\/transitions(?:\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?$/u,
   /^\/api\/read\/v1\/me\/subscription\/requests$/u,
   /^\/api\/read\/v1\/recharge\/offers$/u,
+  /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u,
 ];
 
 const BFF_WRITE_PATHS = new Set([
@@ -75,7 +84,13 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  "/api/write/v1/me/support-requests",
 ]);
+
+// Dynamic write paths (one ticket id segment): support replies only.
+const BFF_WRITE_PATH_PATTERNS = [
+  /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
+];
 
 const BFF_READ_QUERY_PARAMS = new Set([
   "limit",
@@ -174,8 +189,14 @@ function resolveBffRequestUrl(requestUrl, requestHost) {
   const pathname = `/api/${surface}/` + segments.join("/");
   const query = new URLSearchParams();
   if (surface === "read") {
+    // Support reads forward limit/cursor only (the relay user list
+    // rejects any other query, including status); other reads keep
+    // their existing cursor-pair parameters.
+    const allowedQuery = SUPPORT_READ_PATH.test(pathname)
+      ? new Set(["limit", "cursor"])
+      : BFF_READ_QUERY_PARAMS;
     for (const [key, value] of parsed.searchParams) {
-      if (key !== "__read_path" && BFF_READ_QUERY_PARAMS.has(key)) {
+      if (key !== "__read_path" && allowedQuery.has(key)) {
         query.append(key, value);
       }
     }
@@ -306,7 +327,8 @@ export function createPortalApiProxyHandler({
         sendJson(res, 404, { error: "preview_endpoint_not_enabled" });
         return;
       }
-      if (bff.surface === "write" && !BFF_WRITE_PATHS.has(bff.pathname)) {
+      if (bff.surface === "write" && !BFF_WRITE_PATHS.has(bff.pathname)
+        && !BFF_WRITE_PATH_PATTERNS.some((pattern) => pattern.test(bff.pathname))) {
         sendJson(res, 403, { error: "portal_write_not_enabled" });
         return;
       }
@@ -367,12 +389,19 @@ export function createPortalApiProxyHandler({
       }
     }
 
-    const upstreamUrl = new URL(resolved.pathname, upstreamOrigin);
+    const isSupportBff = Boolean(bff)
+      && (SUPPORT_READ_PATH.test(resolved.pathname)
+        || SUPPORT_WRITE_PATH.test(resolved.pathname));
+    const effectiveUpstreamOrigin = isSupportBff ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
+    const upstreamPathname = isSupportBff
+      ? resolved.pathname.replace(/^\/api\/(?:read|write)\/v1\/me\/support-requests/u, "/api/me/support-requests")
+      : resolved.pathname;
+    const upstreamUrl = new URL(upstreamPathname, effectiveUpstreamOrigin);
     upstreamUrl.search = resolved.query.toString();
 
     const headers = new Headers({
       Accept: readHeader(req, "accept") || "application/json",
-      Origin: upstreamOrigin,
+      Origin: effectiveUpstreamOrigin,
       "Sec-Fetch-Site": "same-origin",
       "X-Portal-Request": "browser-v1",
     });
