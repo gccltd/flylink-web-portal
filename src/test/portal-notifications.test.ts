@@ -22,6 +22,10 @@ function ticket(overrides: Partial<PortalSupportTicket>): PortalSupportTicket {
     updatedAt: "2026-12-12T01:00:00.000Z",
     lastMessageAt: "2026-12-12T01:00:00.000Z",
     subscriptionRequestRef: null,
+    title: null,
+    platform: null,
+    urgency: "general",
+    contactEmail: null,
     ...overrides,
   };
 }

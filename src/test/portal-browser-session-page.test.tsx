@@ -238,7 +238,7 @@ test("concept topbar: brand in header, bell opens the notification panel (not or
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull());
   fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "帮助" }));
   await waitFor(() => expect(
-    within(topbar as HTMLElement).getByRole("heading", { name: "联系客服" })
+    within(topbar as HTMLElement).getByRole("heading", { name: "支持中心" })
   ).toBeInTheDocument());
   fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "账户菜单" }));
   const menu = await screen.findByRole("menu", { name: "账户菜单" });
@@ -393,9 +393,9 @@ test.each([390, 1280])("Dashboard keeps the same concept hierarchy at %i px", as
     // Wallet/orders merge (2026-12-12): no "我的订单" nav entry. Orders
     // and Wallet activity share the merged page reached from the wallet.
     // Gift card redemption (batch 4) adds the "礼品卡" entry after wallet;
-    // Support entry (2026-12-12) adds "联系客服" in 推广与帮助.
+    // Support entry (2026-12-12) adds "支持中心" in 推广与帮助.
     expect(within(navigation).getAllByRole("button")).toHaveLength(7);
-    expect(within(navigation).getByRole("button", { name: "联系客服" })).toBeInTheDocument();
+    expect(within(navigation).getByRole("button", { name: "支持中心" })).toBeInTheDocument();
     expect(within(navigation).queryByRole("button", { name: "我的订单" })).not.toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: "礼品卡" })).toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: "推荐" })).toBeInTheDocument();

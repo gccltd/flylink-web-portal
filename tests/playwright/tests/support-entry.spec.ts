@@ -1,12 +1,14 @@
-// Support entry (2026-12-12): sidebar 联系客服 -> #portal=support with a
-// mocked API (page.route only; no real account, no real backend).
+// Support Center (2026-12-12): sidebar 支持中心 -> #portal=support
+// with a mocked API (page.route only; no real account, no real
+// backend).
 //
 // The CI Playwright job builds with Cognito OFF (legacy cookie session,
 // legacy support form), while the production build has Cognito ON (new
-// ticket panel: create/list/detail/reply via /api/read|write/v1/me/
-// support-requests). This spec seeds both session shapes and asserts
-// whichever surface the build under test actually renders, so it is
-// meaningful in both builds instead of only one.
+// Support Center: tabs, create with title/platform/urgency/contact
+// email, ticket table with search/filters, detail/reply via
+// /api/read|write/v1/me/support-requests). This spec seeds both
+// session shapes and asserts whichever surface the build under test
+// actually renders, so it is meaningful in both builds.
 import { test, expect, type Page } from '@playwright/test';
 
 const now = new Date();
@@ -32,20 +34,26 @@ const TICKET = {
   submittedAt: '2026-12-12T00:00:00.000Z',
   updatedAt: '2026-12-12T01:00:00.000Z',
   lastMessageAt: '2026-12-12T01:00:00.000Z',
+  title: '导入订阅后一直连不上',
+  platform: 'windows',
+  urgency: 'urgent',
+  contactEmail: 'mock@example.com',
   safety: { noRawMessageReturned: true },
 };
+const OLD_TICKET = {
+  ...TICKET,
+  id: 'supt_old123_abc999',
+  category: 'subscription',
+  status: 'RESOLVED',
+  title: null,
+  platform: null,
+  urgency: 'general',
+  contactEmail: null,
+};
 
-function fakeJwt(): string {
-  const b64 = (value: unknown) =>
-    Buffer.from(JSON.stringify(value)).toString('base64url');
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
-    sub: 'mock-sub-0001', email: 'mock@example.com', exp, iat: exp - 3600,
-    token_use: 'access', client_id: 'mock-client',
-  })}.mock-signature`;
-}
+type Captured = Array<{ method: string; url: string; body: string }>;
 
-async function installMocks(page: Page, captured: Array<{ method: string; url: string; body: string }>) {
+async function installMocks(page: Page, captured: Captured) {
   await page.addInitScript(() => {
     localStorage.setItem('portal-cognito-email-v1', 'mock@example.com');
     localStorage.setItem('portal-cognito-refresh-v1', 'mock-refresh-token');
@@ -78,19 +86,33 @@ async function installMocks(page: Page, captured: Array<{ method: string; url: s
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ account: { id: 'acct-mock-1', status: 'active' } }),
   }));
-  // Support BFF surface (production build).
+  // Support BFF surface (production build). List honours the
+  // status/category/q filters the panel sends.
   await page.route('**/api/read/v1/me/support-requests**', (r) => {
     const url = r.request().url();
     captured.push({ method: r.request().method(), url, body: '' });
-    const isDetail = url.includes(TICKET_ID);
+    const isDetail = url.includes(TICKET_ID) || url.includes(OLD_TICKET.id);
+    if (isDetail) {
+      const ticket = url.includes(OLD_TICKET.id) ? OLD_TICKET : TICKET;
+      return r.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ request: ticket, messages: [
+          { id: 'supm_abc123_aaa111', authorRole: 'user', body: '导入订阅后一直连不上', createdAt: '2026-12-12T00:00:00.000Z' },
+          { id: 'supm_abc123_bbb222', authorRole: 'support_agent', body: '请提供客户端版本', createdAt: '2026-12-12T01:00:00.000Z' },
+        ], nextCursor: null, hasNext: false }),
+      });
+    }
+    const params = new URL(url).searchParams;
+    let items = [TICKET, OLD_TICKET];
+    const status = params.get('status');
+    const category = params.get('category');
+    const q = params.get('q');
+    if (status) items = items.filter((item) => item.status === status);
+    if (category) items = items.filter((item) => item.category === category);
+    if (q) items = items.filter((item) => item.id.includes(q) || (item.title ?? '').includes(q));
     return r.fulfill({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify(isDetail
-        ? { request: TICKET, messages: [
-            { id: 'supm_abc123_aaa111', authorRole: 'user', body: '导入订阅后一直连不上', createdAt: '2026-12-12T00:00:00.000Z' },
-            { id: 'supm_abc123_bbb222', authorRole: 'support_agent', body: '请提供客户端版本', createdAt: '2026-12-12T01:00:00.000Z' },
-          ], nextCursor: null, hasNext: false }
-        : { items: [TICKET], nextCursor: null, hasNext: false }),
+      body: JSON.stringify({ items, nextCursor: null, hasNext: false }),
     });
   });
   await page.route('**/api/write/v1/me/support-requests**', (r) => {
@@ -107,39 +129,109 @@ async function installMocks(page: Page, captured: Array<{ method: string; url: s
   });
 }
 
-test('sidebar 联系客服 opens the support view and the mocked API flow works', async ({ page }) => {
-  const captured: Array<{ method: string; url: string; body: string }> = [];
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-  await installMocks(page, captured);
-  await page.goto('/#portal=dashboard', { waitUntil: 'load' });
+function fakeJwt(): string {
+  const b64 = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
+    sub: 'mock-sub-0001', email: 'mock@example.com', exp, iat: exp - 3600,
+    token_use: 'access', client_id: 'mock-client',
+  })}.mock-signature`;
+}
 
+async function openSupport(page: Page): Promise<boolean> {
+  await page.goto('/#portal=dashboard', { waitUntil: 'load' });
   const entry = page.locator('[data-portal-view="support"]');
   await expect(entry).toBeVisible({ timeout: 20000 });
-  await expect(entry).toContainText('联系客服');
+  await expect(entry).toContainText('支持中心');
   await entry.click();
   await expect(page).toHaveURL(/#portal=support/);
-  await expect(page.getByRole('heading', { name: /联系客服|提交问题/ }).first()).toBeVisible();
-
-  // Wait for whichever surface this build renders (lazy chunk + list
-  // load on the new panel) before branching.
-  const newPanel = page.getByText('我的工单');
+  const newPanel = page.getByRole('tab', { name: '提交工单' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
     newPanel.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  if (await newPanel.isVisible().catch(() => false)) {
-    // Production (Cognito-on) build: list -> detail -> reply, all mocked.
-    await expect(page.getByText('待你回复')).toBeVisible();
-    await page.getByRole('button', { name: /客户端导入/ }).click();
+  return newPanel.isVisible().catch(() => false);
+}
+
+test('sidebar 支持中心 opens the support view and the mocked API flow works', async ({ page }) => {
+  const captured: Captured = [];
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  await installMocks(page, captured);
+  const isNewPanel = await openSupport(page);
+  await expect(page.getByRole('heading', { name: /支持中心|提交问题/ }).first()).toBeVisible();
+
+  if (isNewPanel) {
+    // Production (Cognito-on) build: Support Center with tabs.
+    await expect(page.getByText(/我们随时为您提供帮助/)).toBeVisible();
+    await expect(page.getByText(TICKET.id)).toBeVisible();
+    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
+    // Attachment area is disabled, no file input anywhere.
+    await expect(page.getByText('附件上传即将支持')).toBeVisible();
+    await expect(page.locator('input[type="file"]')).toHaveCount(0);
+    // Contact email prefilled from the signed-in email.
+    await expect(page.getByLabel('联系邮箱')).toHaveValue('mock@example.com');
+
+    // Validation + live counts gate the submit button.
+    const submit = page.getByRole('button', { name: '提交工单', exact: true });
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('问题标题').fill('短标题');
+    await expect(page.getByText('3 / 100')).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('问题标题').fill('导入订阅后一直连不上');
+    await page.getByLabel('问题描述').fill('导入订阅后一直连不上，请帮忙看看');
+    await page.getByRole('button', { name: 'Windows' }).click();
+    await expect(page.getByRole('button', { name: 'Windows' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '较急' }).click();
+    await expect(submit).toBeEnabled();
+    await submit.click();
+    await expect(page.getByText(new RegExp(`工单已提交，编号 ${TICKET_ID}`))).toBeVisible();
+    const create = captured.find((c) => c.method === 'POST' && c.url.includes('/api/write/v1/me/support-requests') && !c.url.includes('/messages'));
+    expect(JSON.parse(create?.body ?? '{}')).toEqual({
+      category: 'client_import',
+      message: '导入订阅后一直连不上，请帮忙看看',
+      clientTarget: 'clash',
+      title: '导入订阅后一直连不上',
+      platform: 'windows',
+      urgency: 'urgent',
+      contactEmail: 'mock@example.com',
+    });
+
+    // Success lands in the detail with basic info + description.
     await expect(page.getByText('请提供客户端版本')).toBeVisible();
-    await page.getByLabel('回复客服').fill('版本是 1.2.3');
+    await expect(page.getByText(/暂无附件/)).toBeVisible();
+    await page.getByLabel('补充信息').fill('版本是 1.2.3');
     await page.getByRole('button', { name: '发送回复' }).click();
     await expect(page.getByText('版本是 1.2.3')).toBeVisible();
     const reply = captured.find((c) => c.url.includes('/api/write/v1/me/support-requests/'));
     expect(reply?.method).toBe('POST');
     expect(JSON.parse(reply?.body ?? '{}')).toEqual({ message: '版本是 1.2.3' });
+
+    // Back to the table: search + filters hit the list query params.
+    await page.getByRole('button', { name: '返回工单列表' }).click();
+    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
+    await page.getByLabel('搜索工单').fill('supt_old');
+    await expect(page.locator('td', { hasText: TICKET_ID })).toHaveCount(0);
+    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
+    await page.getByLabel('搜索工单').fill('');
+    await expect(page.getByText(TICKET_ID)).toBeVisible();
+    await page.getByLabel('状态筛选').selectOption('RESOLVED');
+    await expect(page.locator('td', { hasText: TICKET_ID })).toHaveCount(0);
+    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
+    await page.getByLabel('状态筛选').selectOption('');
+    await page.getByLabel('类型筛选').selectOption('client_import');
+    await expect(page.locator('td', { hasText: OLD_TICKET.id })).toHaveCount(0);
+    const listUrls = captured.filter((c) => c.url.includes('/api/read/v1/me/support-requests?')).map((c) => c.url);
+    expect(listUrls.some((url) => url.includes('q=supt_old'))).toBe(true);
+    expect(listUrls.some((url) => url.includes('status=RESOLVED'))).toBe(true);
+    expect(listUrls.some((url) => url.includes('category=client_import'))).toBe(true);
+
+    // FAQ tab shows only real-content entries.
+    await page.getByRole('tab', { name: '常见问题' }).click();
+    await expect(page.getByText('如何导入订阅链接？').first()).toBeVisible();
+    await expect(page.getByText('连接失败怎么办？').first()).toBeVisible();
   } else {
     // CI (Cognito-off) build: legacy form submits to the legacy endpoint.
     await page.getByLabel('问题描述').fill('导入订阅后一直连不上，请帮忙看看');
@@ -150,4 +242,20 @@ test('sidebar 联系客服 opens the support view and the mocked API flow works'
     expect(JSON.parse(submit?.body ?? '{}')).toMatchObject({ category: 'client_import' });
   }
   expect(errors).toEqual([]);
+});
+
+test('support center fits 1920/1600/1440/1366 without horizontal overflow', async ({ page }) => {
+  const captured: Captured = [];
+  await installMocks(page, captured);
+  const isNewPanel = await openSupport(page);
+  test.skip(!isNewPanel, 'legacy build has no Support Center layout');
+  await expect(page.getByText(TICKET.id)).toBeVisible();
+  for (const width of [1920, 1600, 1440, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `width ${width}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `test-results/support-center-${width}.png`, fullPage: true });
+  }
 });

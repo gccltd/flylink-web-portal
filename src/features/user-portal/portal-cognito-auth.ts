@@ -389,6 +389,10 @@ export function clearPortalCognitoSession(): void {
 const READ_QUERY_PARAMS = new Set([
   "limit",
   "cursor",
+  // Support Center list filters (status/category/q).
+  "status",
+  "category",
+  "q",
   "afterOccurredAt",
   "afterEntryRef",
   "afterCreatedAt",
@@ -418,6 +422,12 @@ function isAllowedReadPath(path: string): boolean {
     } else if (key === "cursor") {
       // Support keyset cursors are base64url, up to 512 chars.
       if (!/^[A-Za-z0-9_-]{1,512}$/.test(value)) return false;
+    } else if (key === "status") {
+      if (!["OPEN", "IN_PROGRESS", "WAITING_USER", "RESOLVED", "CLOSED"].includes(value)) return false;
+    } else if (key === "category") {
+      if (!["subscription", "client_import", "account_security", "other"].includes(value)) return false;
+    } else if (key === "q") {
+      if (!value || value.trim() !== value || [...value].length > 100) return false;
     } else if (key !== "limit"
       && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)) {
       return false;
