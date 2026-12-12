@@ -176,6 +176,10 @@
     overflow-x: hidden;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+    /* The commerce layer's margin: -5px (focus-ring room for the old rail)
+       widens this nav past the 232px rail; with the item margins below
+       providing the ring room, the nav must sit flush in the rail. */
+    margin: 0;
     padding: 12px 0 16px;
     gap: 0;
   }
@@ -223,6 +227,11 @@
     background: transparent;
     padding: 0 14px;
     margin: 0 12px 2px;
+    /* The legacy width: 100% plus these side margins overflowed the rail
+       by 24px: the active pill was clipped flush to both rail edges and
+       focusing an item scrolled the nav sideways by 12px, shifting every
+       icon and label. Auto width fills the rail minus the margins. */
+    width: auto;
     transition: background-color 120ms ease, color 120ms ease;
   }
 
@@ -267,6 +276,28 @@
   .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:focus-visible {
     outline: 2px solid #25d4e8;
     outline-offset: 2px;
+  }
+
+  /* Nav alignment (Yi, 2026-12-12): an item's icon and label must not move
+     between unselected, hovered, focused, pressed and selected states.
+     Older layers translate the hovered/focused item 2px right, scale its
+     icon on hover, and scale/translate the pressed item; none of that may
+     reach the Web rail. */
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:focus-visible,
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:active {
+    transform: none;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item:hover svg {
+    transform: none;
+  }
+
+  /* The wallet item's screen-reader balance span is a direct child; the
+     concept layer's "> span { position: relative }" must not pull it back
+     into the item grid. */
+  .portal-v2-shell.portal-v2-shell--web .portal-use-nav-item > span.sr-only {
+    position: absolute;
   }
 
   /* ---- White header, 68px, fixed beside the rail ---- */
