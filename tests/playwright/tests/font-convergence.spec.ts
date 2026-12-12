@@ -169,6 +169,7 @@ const VIEWS: Record<string, RegExp> = {
   redeem: /领取礼品卡/,
   start: /使用 Coins 购买并完成交付后|只需几分钟，我们将一步步指引您完成配置/,
   profile: /账户与安全/,
+  support: /我的工单|联系客服/,
 };
 
 for (const [view, marker] of Object.entries(VIEWS)) {
