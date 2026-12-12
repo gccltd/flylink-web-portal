@@ -13,6 +13,7 @@ export type {
 } from "../ads-attribution-contract";
 import type { PortalReferralClient } from "./referrals/referral-client";
 import type { PortalGiftcardClient } from "./giftcard/giftcard-client";
+import type { PortalSupportClient } from "./support/support-client";
 import type {
   PortalRechargeClient,
   PortalRechargeTrustedActionOriginsByAdapter
@@ -562,7 +563,7 @@ export type PortalPasskeyExport = {
 
 export type UserPortalClient = {
   // True when this client runs the Cognito/BFF surface; UI uses it to
-  // show explicit downgrades (consent write, support form) instead of
+  // show explicit downgrades (consent write) instead of
   // fake entries that fail on submit.
   cognitoMode?: boolean;
   restoreSession?(): Promise<PortalSession | null>;
@@ -573,6 +574,7 @@ export type UserPortalClient = {
   wallet?: PortalWalletClient;
   referral?: PortalReferralClient;
   giftcard?: PortalGiftcardClient;
+  support?: PortalSupportClient;
   recharge?: PortalRechargeClient;
   adsConsent?: PortalAdsConsentClient;
   issueHumanChallenge(input?: PortalHumanChallengeRequestInput): Promise<PortalHumanVerificationChallenge>;
