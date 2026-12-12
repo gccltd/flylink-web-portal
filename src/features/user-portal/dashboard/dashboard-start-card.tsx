@@ -20,8 +20,8 @@ export function DashboardStartCard({
         <div className="portal-dashboard-heading">
           <span className="portal-dashboard-header-icon" aria-hidden="true">{recommended ? <Star /> : <Rocket />}</span>
           <div>
-            <span className="portal-card-label">{recommended ? (zh ? "客户端推荐" : "Recommended clients") : (zh ? "使用指南" : "Get started")}</span>
-            <h3>{recommended ? (zh ? "推荐使用" : "Recommended") : (zh ? "开始使用" : "Start using")}</h3>
+            <span className="portal-card-label">{recommended ? (zh ? "客户端推荐" : "Recommended clients") : (zh ? "客户端连接" : "Client connection")}</span>
+            <h3>{recommended ? (zh ? "推荐使用" : "Recommended") : (zh ? "订阅使用指南" : "Subscription guide")}</h3>
           </div>
         </div>
       </div>
@@ -29,9 +29,9 @@ export function DashboardStartCard({
         <div className="portal-v2-start-body">
           <div className="portal-v2-start-copy">
             <p className="portal-recommend-heading">{zh ? "多端客户端，轻松连接飞连VPN" : "Connect to FlyLink VPN across devices"}</p>
-            <p className="portal-recommend-description">{zh ? "根据设备选择客户端，复制订阅链接并按教程完成导入。" : "Choose a client, copy the link, and follow the guide."}</p>
+            <p className="portal-recommend-description">{zh ? "下载客户端，导入订阅链接，即可开始使用。" : "Download a client, import your subscription link, and start using it."}</p>
             <button className="portal-primary-button" type="button" onClick={onStartUsing}>
-              {zh ? "查看使用教程" : "View usage guide"}
+              {zh ? "查看订阅使用指南" : "View subscription guide"}
             </button>
             <ul className="portal-v2-start-points">
               <li><Globe2 aria-hidden="true" />{zh ? "多平台支持" : "Multiple platforms"}</li>
@@ -45,7 +45,7 @@ export function DashboardStartCard({
         </div>
       ) : (
         <>
-          <p>{zh ? "已完成购买？立即连接飞连VPN。" : "Already purchased? Connect to FlinkVPN now."}</p>
+          <p>{zh ? "下载客户端，导入订阅链接，即可开始使用。" : "Download a client, import your subscription link, and start using it."}</p>
           <button className="portal-primary-button" type="button" onClick={onStartUsing}>
             {zh ? "启动飞连VPN" : "Launch FlinkVPN"}
           </button>

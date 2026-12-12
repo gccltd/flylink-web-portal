@@ -65,7 +65,7 @@ describe("portal mobile scroll contract", () => {
   test("bottom nav fits all six items in one row", () => {
     // The sidebar groups are display: contents, so the six nav items are
     // the grid's direct children. Five columns wrapped the sixth item
-    // ("使用指南") onto a second row below the fixed bar's viewport edge.
+    // ("订阅使用指南") onto a second row below the fixed bar's viewport edge.
     expect(
       declaration(desktopCss, ".portal-v2-shell .portal-use-nav", "grid-template-columns", MOBILE)
     ).toBe("repeat(6, minmax(0, 1fr))");

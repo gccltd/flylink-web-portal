@@ -217,7 +217,7 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   // search, the dashboard shortcut and the payment flow.
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
-  { id: "start", label: "使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi }
+  { id: "start", label: "订阅使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi }
 ];
 
 type PortalNavigationGroup = {
@@ -458,7 +458,7 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
   return {
     dashboard: {
       label: uiText(locale, "概览", "Overview"),
-      description: uiText(locale, "查看账户状态、可用时间、流量和开始使用。", "View account status, available time, usage, and setup guide.")
+      description: uiText(locale, "查看账户状态、可用时间、流量和订阅使用指南。", "View account status, available time, usage, and the subscription guide.")
     },
     usage: {
       label: uiText(locale, "用量", "Usage"),
@@ -481,7 +481,7 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
       description: uiText(locale, "查看推荐链接、邀请进度和奖励。", "Review your referral link, invitation progress, and rewards.")
     },
     start: {
-      label: uiText(locale, "开始使用", "Start using"),
+      label: uiText(locale, "订阅使用指南", "Subscription guide"),
       description: uiText(locale, "选择设备、下载客户端并完成连接。", "Choose a device, download a client, and connect step by step.")
     },
     profile: {
@@ -504,7 +504,7 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   marketplace: { zh: "套餐商城", en: "Marketplace" },
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   referrals: { zh: "推荐", en: "Referral" },
-  start: { zh: "使用指南", en: "User guide" }
+  start: { zh: "订阅使用指南", en: "Subscription guide" }
 };
 
 function localizedNavItems(locale: PortalAuthLocale) {
@@ -4847,7 +4847,7 @@ function UseGuide({
       screenTitle: locale === "zh" ? "订阅 URL 导入" : "Subscription URL Import",
       imageSrc: portalAssetPath("guide/clash-subscription-import.png"),
       imageAlt: locale === "zh"
-        ? "Clash Verge Rev 订阅页面导入订阅文件链接教程截图"
+        ? "Clash Verge Rev 订阅页面导入订阅文件链接说明截图"
         : "Clash Verge Rev subscription import screenshot",
       sideItems: locale === "zh" ? ["首页", "代理", "订阅", "连接", "规则", "日志", "设置"] : ["Home", "Proxies", "Subscriptions", "Connections", "Rules", "Logs", "Settings"],
       activeSideItem: locale === "zh" ? "订阅" : "Subscriptions",
@@ -5153,7 +5153,7 @@ function UseGuide({
 
   return (
     <section
-      aria-label={uiText(locale, "开始使用", "Start guide")}
+      aria-label={uiText(locale, "订阅使用指南", "Subscription guide")}
       className="portal-use-card portal-start-guide"
       data-access={needsPlanDesktop ? "needs-plan" : undefined}
     >
@@ -5162,7 +5162,7 @@ function UseGuide({
           <span className="portal-start-kicker">
             {needsPlanDesktop
               ? uiText(locale, "开始前", "Before you start")
-              : uiText(locale, "快速使用指南", "Quick start guide")}
+              : uiText(locale, "订阅使用指南", "Subscription guide")}
           </span>
           <h2>
             {needsPlanDesktop
@@ -5225,7 +5225,7 @@ function UseGuide({
             <p>
               {currentPlatform
                 ? uiText(locale, `${currentPlatform.title} 推荐如下。新手优先选默认客户端，装好后回到这里继续。`, `Recommended for ${currentPlatform.title}. New users should choose the default client, install it, then return here.`)
-                : uiText(locale, "选择后进入对应教程。", "Choose a client to continue.")}
+                : uiText(locale, "选择后进入对应导入说明。", "Choose a client to continue.")}
             </p>
           </div>
           <div className="portal-start-option-list portal-start-client-options">
@@ -5369,7 +5369,7 @@ function UseGuide({
               ) : null}
               {activeGuideStep.action === "import" ? (
                 activeImportTutorial ? (
-                  <div className="portal-start-visual-guide-card portal-start-import-tutorial-card" aria-label={uiText(locale, "导入订阅链接图形教程", "Subscription import visual guide")}>
+                  <div className="portal-start-visual-guide-card portal-start-import-tutorial-card" aria-label={uiText(locale, "导入订阅链接图形说明", "Subscription import visual guide")}>
                     <div className="portal-start-import-reference">
                       <span>{activeImportTutorial.sourceHint}</span>
                       <a href={activeImportTutorial.sourceUrl} target="_blank" rel="noreferrer">
@@ -5512,7 +5512,7 @@ function UseGuide({
                     <figure className="portal-start-guide-screenshot-frame">
                       <img
                         src={portalAssetPath("guide/clash-system-proxy.png")}
-                        alt={uiText(locale, "Clash Verge Rev 设置页面开启系统代理教程截图", "Clash Verge Rev system proxy screenshot")}
+                        alt={uiText(locale, "Clash Verge Rev 设置页面开启系统代理说明截图", "Clash Verge Rev system proxy screenshot")}
                         loading="lazy"
                       />
                       <figcaption>
@@ -5599,14 +5599,14 @@ function UseGuide({
                 {activeGuideStep?.action === "copy"
                   ? visibleSubscriptionUrl
                     ? uiText(locale, "我已复制，下一步", "Copied, next")
-                    : uiText(locale, "先查看导入教程", "Preview import guide")
+                    : uiText(locale, "先查看导入说明", "Preview import instructions")
                   : uiText(locale, "下一步", "Next")}
                 <ChevronRight aria-hidden="true" />
               </button>
             ) : (
               <button className="portal-primary-button compact" type="button" onClick={() => setActiveView("dashboard")}>
                 <CheckCircle2 aria-hidden="true" />
-                {uiText(locale, "完成教程", "Finish guide")}
+                {uiText(locale, "完成", "Finish")}
               </button>
             )}
           </div>
