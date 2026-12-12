@@ -171,8 +171,12 @@ export function readPortalLocation(): PortalLocation {
 // a session exists. Empty for every other location.
 export function redeemReturnHash(): string {
   const location = readPortalLocation();
-  if (location.view !== "redeem" || !location.redeemCode) return "";
-  return `#portal=redeem&code=${location.redeemCode}`;
+  if (location.view !== "redeem") return "";
+  // The redeem intent itself survives registration even before a code
+  // is typed; the code rides along when one was captured.
+  return location.redeemCode
+    ? `#portal=redeem&code=${location.redeemCode}`
+    : "#portal=redeem";
 }
 export function hasExplicitPortalView(): boolean {
   if (typeof window === "undefined") return false;

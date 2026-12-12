@@ -149,7 +149,7 @@ test("redeem return hash survives the register/login round-trip only for gift ca
   window.location.hash = `#portal=redeem&code=${CODE}`;
   expect(redeemReturnHash()).toBe(`#portal=redeem&code=${CODE}`);
   window.location.hash = "#portal=redeem";
-  expect(redeemReturnHash()).toBe("");
+  expect(redeemReturnHash()).toBe("#portal=redeem");
   window.location.hash = "#portal=wallet";
   expect(redeemReturnHash()).toBe("");
 });

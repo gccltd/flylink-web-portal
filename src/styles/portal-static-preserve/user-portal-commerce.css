@@ -890,6 +890,177 @@
   }
 }
 
+/* Gift card public claim landing (signed-out) + confirm step. Font
+   sizes stay on the existing 13/14/15/16 tiers only. */
+.portal-giftcard-claim {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 28px;
+  min-width: 0;
+}
+.portal-giftcard-claim__face {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #30363d;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #161b22, #1d1430);
+  padding: 20px;
+  color: #f0f6fc;
+}
+.portal-giftcard-claim__face-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.portal-giftcard-claim__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.portal-giftcard-claim__brand svg { color: #a78bfa; }
+.portal-giftcard-claim__badge {
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: #c4b5fd;
+  font-size: 13px;
+  font-weight: 700;
+}
+.portal-giftcard-claim__kinds {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.portal-giftcard-claim__kinds span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.portal-giftcard-claim__kinds svg { color: #a78bfa; }
+.portal-giftcard-claim__face-note {
+  margin: 0;
+  color: #8b949e;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.portal-giftcard-claim__code-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  border: 1px solid rgba(63, 185, 80, 0.42);
+  border-radius: 10px;
+  background: rgba(46, 160, 67, 0.12);
+  padding: 12px 14px;
+  color: #56d364;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.portal-giftcard-claim__field {
+  display: grid;
+  gap: 8px;
+  color: #8b949e;
+  font-size: 13px;
+  font-weight: 700;
+}
+.portal-giftcard-claim__field input {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  background: #0d1117;
+  color: #f0f6fc;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  box-sizing: border-box;
+}
+.portal-giftcard-claim__field-hint {
+  color: #ffa198;
+  font-size: 13px;
+  font-weight: 400;
+}
+.portal-giftcard-claim__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.portal-giftcard-claim__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.portal-giftcard-claim__btn--primary {
+  border: 1px solid transparent;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #ffffff;
+}
+.portal-giftcard-claim__btn--secondary {
+  border: 1px solid #cbd5e1;
+  background: transparent;
+  color: #0b1120;
+}
+.portal-giftcard-claim__note {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.portal-giftcard-claim__register-note {
+  margin: 0 0 20px;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 10px;
+  background: rgba(124, 58, 237, 0.08);
+  padding: 12px 14px;
+  color: #5b21b6;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.portal-v2-shell .portal-giftcard-confirm {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 10px;
+  background: rgba(124, 58, 237, 0.1);
+  padding: 14px;
+}
+.portal-v2-shell .portal-giftcard-confirm p {
+  margin: 0;
+  color: #f0f6fc;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.portal-v2-shell .portal-giftcard-confirm__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-confirm p {
+  color: #1f2937;
+}
+
 @media (max-width: 720px) {
   .portal-v2-shell .portal-referral-hero {
     grid-template-columns: minmax(0, 1fr);

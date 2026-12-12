@@ -74,6 +74,10 @@ export function usePortalNavigation(session: PortalSession | null) {
   }, []);
 
   const clearRedeemCode = useCallback(() => setRedeemCode(null), []);
+  // A code typed on the public claim landing joins the same captured
+  // state as a link code, so the login/registration round-trip and the
+  // redeem panel prefill treat both identically.
+  const captureRedeemCode = useCallback((code: string) => setRedeemCode(code), []);
 
   return {
     activeView,
@@ -82,6 +86,7 @@ export function usePortalNavigation(session: PortalSession | null) {
     setOrderCenterFilter,
     redeemCode,
     clearRedeemCode,
+    captureRedeemCode,
     topbarUserMenuOpen,
     setTopbarUserMenuOpen,
     navigatePortalView,

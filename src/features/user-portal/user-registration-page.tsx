@@ -352,6 +352,13 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
           <div className="portal-registration-display-controls">
             <PublicLocaleSwitch ariaLabel={copy.language} locale={locale} onLocaleChange={setLocale} />
           </div>
+          {redeemReturnHash() ? (
+            <p className="portal-giftcard-claim__register-note" role="status">
+              {locale === "zh"
+                ? "你正在领取礼品卡：注册完成后将自动回到领取页，礼品卡码会保留。"
+                : "You are claiming a gift card: after registering you will return to the claim page automatically, with your code kept."}
+            </p>
+          ) : null}
           {children}
         </section>
       </main>

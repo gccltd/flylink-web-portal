@@ -58,6 +58,10 @@ function PortalGiftcardContent({
   const [code, setCode] = useState(() =>
     initialCode && GIFTCARD_CODE_PATTERN.test(initialCode) ? initialCode : "");
   const [submitting, setSubmitting] = useState(false);
+  // Two-step claim: the first click only asks for confirmation, so a
+  // stray tap (or a link opened while signed in as someone else) never
+  // spends the card. Only the confirm button calls the redeem endpoint.
+  const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<PortalGiftcardRedemption | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const mutation = useRef(false);
@@ -70,8 +74,15 @@ function PortalGiftcardContent({
   const trimmed = code.trim();
   const canSubmit = !unavailable && !submitting && GIFTCARD_CODE_PATTERN.test(trimmed);
 
-  async function submit(event: FormEvent) {
+  function requestConfirm(event: FormEvent) {
     event.preventDefault();
+    if (!canSubmit) return;
+    setFailure(null);
+    setResult(null);
+    setConfirming(true);
+  }
+
+  async function submit() {
     if (!giftcardClient || !sessionRef || mutation.current || !canSubmit) return;
     mutation.current = true;
     setSubmitting(true);
@@ -83,6 +94,7 @@ function PortalGiftcardContent({
       const redemption = await giftcardClient.redeem({
         sessionRef, code: trimmed, signal: pending.signal,
       });
+      setConfirming(false);
       setResult(redemption);
       // The code is spent (or already was, on an idempotent replay):
       // clear it from the form and from the captured link state so it
@@ -96,6 +108,7 @@ function PortalGiftcardContent({
       const known = error instanceof PortalGiftcardClientError;
       const failureCode = known ? error.code : "request_failed";
       if (failureCode === "request_aborted") return;
+      setConfirming(false);
       setFailure({
         code: failureCode,
         retryAfterSeconds: known ? error.retryAfterSeconds : null,
@@ -153,7 +166,7 @@ function PortalGiftcardContent({
             {zh ? "礼品卡领取尚未启用，敬请期待。" : "Gift card redemption is not enabled yet."}
           </p>
         ) : (
-          <form className="portal-giftcard-form" onSubmit={submit}>
+          <form className="portal-giftcard-form" onSubmit={requestConfirm}>
             <label className="portal-giftcard-field">
               <span>{zh ? "礼品卡码" : "Gift card code"}</span>
               <span className="portal-giftcard-input-box">
@@ -164,6 +177,7 @@ function PortalGiftcardContent({
                   onChange={(event) => {
                     setCode(event.target.value);
                     setFailure(null);
+                    setConfirming(false);
                   }}
                   placeholder={zh ? "请输入 32 位礼品卡码" : "Enter the 32-character code"}
                   autoComplete="off"
@@ -171,7 +185,7 @@ function PortalGiftcardContent({
                   autoCorrect="off"
                   spellCheck={false}
                   maxLength={64}
-                  disabled={submitting}
+                  disabled={submitting || confirming}
                   aria-invalid={failure?.code === "invalid_code" || undefined}
                 />
               </span>
@@ -179,14 +193,43 @@ function PortalGiftcardContent({
             <button
               type="submit"
               className="portal-giftcard-btn portal-giftcard-btn--primary"
-              disabled={!canSubmit}
+              disabled={!canSubmit || confirming}
             >
-              {submitting
-                ? (zh ? "领取中…" : "Redeeming…")
-                : (zh ? "立即领取" : "Redeem now")}
+              {zh ? "立即领取" : "Redeem now"}
             </button>
           </form>
         )}
+
+        {confirming && !unavailable ? (
+          <div className="portal-giftcard-confirm" role="group"
+            aria-label={zh ? "确认领取" : "Confirm redemption"}>
+            <p>
+              {zh
+                ? "确认将这张礼品卡领取到当前登录账号？领取后将直接发放，面额与有效期以到账结果为准。"
+                : "Claim this gift card to the account you are signed in with? It will be credited right away; the amount and validity are shown once credited."}
+            </p>
+            <div className="portal-giftcard-confirm__actions">
+              <button
+                type="button"
+                className="portal-giftcard-btn portal-giftcard-btn--primary"
+                disabled={submitting}
+                onClick={() => void submit()}
+              >
+                {submitting
+                  ? (zh ? "领取中…" : "Redeeming…")
+                  : (zh ? "确认领取" : "Confirm claim")}
+              </button>
+              <button
+                type="button"
+                className="portal-giftcard-btn portal-giftcard-btn--secondary"
+                disabled={submitting}
+                onClick={() => setConfirming(false)}
+              >
+                {zh ? "返回修改" : "Back"}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {failure && failureCopy ? (
           <p className="portal-giftcard-notice portal-giftcard-notice--error" role="alert">
