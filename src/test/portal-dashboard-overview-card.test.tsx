@@ -38,9 +38,9 @@ test("renders authoritative overview values and keeps unavailable traffic usage 
   expect(onRenewCurrentPlan).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "去充值" }));
   expect(onNavigate).toHaveBeenCalledWith("wallet");
-  fireEvent.click(screen.getByRole("button", { name: "我的订单" }));
-  expect(onNavigate).toHaveBeenCalledWith("orders");
-  fireEvent.click(screen.getByRole("button", { name: "开始使用" }));
+  // Orders/start entries live in the sidebar now, not the cardless home.
+  expect(screen.queryByRole("button", { name: "我的订单" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "去使用" }));
   expect(onNavigate).toHaveBeenCalledWith("start");
 });
 
