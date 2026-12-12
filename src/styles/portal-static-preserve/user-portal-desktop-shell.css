@@ -482,6 +482,43 @@
     background: #1e2f47;
   }
 
+  /* Bell notification panel (2026-12-12): mirror the account menu. */
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-notification-panel {
+    border: 1px solid #e3ebf3;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(16, 42, 67, 0.14);
+    color: #152441;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-notification-item {
+    color: #33475e;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-notification-item:hover,
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-notification-item:focus-visible {
+    background: #f0f5fa;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-notification-mark-read {
+    color: #0ea5c6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-notification-panel {
+    background: #16273f;
+    border-color: #1e2f47;
+    color: #e8eef6;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-notification-item {
+    color: #c4d3e4;
+  }
+
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-notification-item:hover,
+  .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-notification-item:focus-visible {
+    background: #1d3249;
+  }
+
   /* ---- Main: the single conventional scroller ---- */
   .portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
   .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
