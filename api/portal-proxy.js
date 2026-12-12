@@ -74,6 +74,7 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/subscription/reveal",
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
+  "/api/write/v1/me/giftcard/redeem",
 ]);
 
 const BFF_READ_QUERY_PARAMS = new Set([

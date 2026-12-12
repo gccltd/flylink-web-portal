@@ -33,6 +33,7 @@ import {
   refreshPortalSession,
 } from "./portal-cognito-auth";
 import { createPortalReferralClient, type PortalReferralClient } from "./referrals/referral-client";
+import { createPortalGiftcardClient, type PortalGiftcardClient } from "./giftcard/giftcard-client";
 import {
   backendFactor,
   backendHumanVerification,
@@ -407,7 +408,7 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
   return body;
 }
 
-// Flag-on money-write routing (money batch): exactly four user
+// Flag-on money-write routing (money batch): only the enumerated user
 // writes map to the BFF write proxy. Anything else (Admin money
 // writes, refund, subscription delivery, malformed body/key) returns null and fails closed locally.
 // adsClick attribution has no Worker surface (server-side switch
@@ -468,6 +469,22 @@ function mapCognitoMoneyWrite(
       path: "/api/write/v1/me/recharge/orders",
       idempotencyKey: record.idempotencyKey,
       body: { offerRef: record.offerRef },
+    };
+  }
+  if (path === "/api/portal/giftcard/redeem"
+      && keys === "channel,code"
+      && typeof record.code === "string"
+      && /^[A-Za-z0-9_-]{32}$/.test(record.code)
+      && record.channel === "web") {
+    // Redemption is idempotent by code on the Worker (replaying one's
+    // own code returns the original redemption), so a fresh key per
+    // attempt cannot double-credit. The Worker write gate stays
+    // default-off; while off this answers 503 and the UI shows the
+    // feature as not enabled.
+    return {
+      path: "/api/write/v1/me/giftcard/redeem",
+      idempotencyKey: `giftcard-${crypto.randomUUID()}`,
+      body: { code: record.code, channel: "web" },
     };
   }
   return null;
@@ -566,6 +583,7 @@ export function createHttpUserPortalClient(
   walletFirstCommerce: PortalWalletFirstCommerceClient;
   wallet: PortalWalletClient;
   referral: PortalReferralClient;
+  giftcard: PortalGiftcardClient;
   recharge: PortalRechargeClient;
   adsConsent: PortalAdsConsentClient;
 } {
@@ -677,9 +695,10 @@ export function createHttpUserPortalClient(
     if (!response.ok) throw portalError("注册建档失败，请稍后登录重试。");
   }
 
-  // Fetch handed to the commerce/wallet/referral/recharge sub-clients in
-  // flag-on mode. Mapped GETs go to the BFF read proxy; the four user
-  // money writes go to the BFF write proxy (Worker production gate);
+  // Fetch handed to the commerce/wallet/referral/recharge/giftcard
+  // sub-clients in flag-on mode. Mapped GETs go to the BFF read proxy;
+  // the enumerated user money writes go to the BFF write proxy (Worker
+  // production gate);
   // every other write/read gets a local 503 and never reaches the
   // network. No BWH fallback, no dual write. Worker write responses
   // pass through; strict client parsers fail closed where the Worker
@@ -813,6 +832,7 @@ export function createHttpUserPortalClient(
     walletFirstCommerce: createPortalWalletFirstCommerceClient({ fetchFn: subClientFetch }),
     wallet: createPortalWalletClient({ fetchFn: subClientFetch }),
     referral: createPortalReferralClient({ fetchFn: subClientFetch }),
+    giftcard: createPortalGiftcardClient({ fetchFn: subClientFetch }),
     recharge: createPortalRechargeClient({
       baseUrl,
       fetchFn: subClientFetch,

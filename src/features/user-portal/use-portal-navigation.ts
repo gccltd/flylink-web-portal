@@ -34,6 +34,13 @@ export function usePortalNavigation(session: PortalSession | null) {
   const [orderCenterFilter, setOrderCenterFilter] = useState<PortalOrderFilter>(
     () => readPortalLocation().orderFilter
   );
+  // Gift card code captured from a `#portal=redeem&code=…` link. It
+  // survives the login/registration round-trip in state while
+  // writePortalLocation strips it from the URL; the redeem panel clears
+  // it once the code has been consumed.
+  const [redeemCode, setRedeemCode] = useState<string | null>(
+    () => readPortalLocation().redeemCode ?? null
+  );
   const [topbarUserMenuOpen, setTopbarUserMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -66,11 +73,15 @@ export function usePortalNavigation(session: PortalSession | null) {
     resetPortalScrollPosition();
   }, []);
 
+  const clearRedeemCode = useCallback(() => setRedeemCode(null), []);
+
   return {
     activeView,
     setActiveView,
     orderCenterFilter,
     setOrderCenterFilter,
+    redeemCode,
+    clearRedeemCode,
     topbarUserMenuOpen,
     setTopbarUserMenuOpen,
     navigatePortalView,

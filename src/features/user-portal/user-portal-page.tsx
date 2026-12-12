@@ -25,6 +25,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  TicketPercent,
   WalletCards,
   Wifi,
   type LucideIcon
@@ -115,6 +116,7 @@ const ReferralRewardsPanel = lazy(() => import("./referrals/portal-referral-pane
 const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then((module) => ({ default: module.PortalOrdersPanel })));
 const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-first-orders-panel").then((module) => ({ default: module.PortalWalletFirstOrdersPanel })));
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
+const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
 
@@ -216,6 +218,7 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   // "查看全部"; the orders view itself stays for deep links, the topbar
   // search, the dashboard shortcut and the payment flow.
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
+  { id: "redeem", label: "礼品卡", description: "输入礼品卡码领取 Coins 或订阅。", icon: TicketPercent },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
   { id: "start", label: "订阅使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi }
 ];
@@ -238,7 +241,7 @@ const portalNavigationGroups: PortalNavigationGroup[] = [
     id: "subscription-assets",
     zh: "订阅与资产",
     en: "Plans & assets",
-    itemIds: ["marketplace", "wallet"]
+    itemIds: ["marketplace", "wallet", "redeem"]
   },
   {
     id: "referrals-help",
@@ -476,6 +479,10 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
       label: uiText(locale, "Coins 钱包", "Coins wallet"),
       description: uiText(locale, "查看可用余额、分类余额和钱包流水。", "Review spendable balance, balance categories, and Wallet activity.")
     },
+    redeem: {
+      label: uiText(locale, "礼品卡领取", "Gift card redemption"),
+      description: uiText(locale, "输入礼品卡码，领取 Coins 或订阅到当前账户。", "Enter a gift card code to credit Coins or a subscription to this account.")
+    },
     referrals: {
       label: uiText(locale, "推荐奖励", "Referral rewards"),
       description: uiText(locale, "查看推荐链接、邀请进度和奖励。", "Review your referral link, invitation progress, and rewards.")
@@ -503,6 +510,7 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   dashboard: { zh: "概览", en: "Overview" },
   marketplace: { zh: "套餐商城", en: "Marketplace" },
   wallet: { zh: "钱包余额", en: "Coins wallet" },
+  redeem: { zh: "礼品卡", en: "Gift card" },
   referrals: { zh: "推荐", en: "Referral" },
   start: { zh: "订阅使用指南", en: "Subscription guide" }
 };
@@ -1670,6 +1678,8 @@ export function UserPortalPage({
     setTopbarUserMenuOpen,
     orderCenterFilter,
     setOrderCenterFilter,
+    redeemCode,
+    clearRedeemCode,
     navigatePortalView: updatePortalView
   } = usePortalNavigation(portalSession);
 
@@ -2849,7 +2859,7 @@ export function UserPortalPage({
               </button>
               <p className="portal-login-register">
                 <span>{authCopy.noAccount}</span>
-                <a href={portalRoutePath("register")}>{authCopy.registerAccount}</a>
+                <a href={portalRoutePath("register") + (redeemCode ? `#portal=redeem&code=${redeemCode}` : "")}>{authCopy.registerAccount}</a>
               </p>
             </form>
             )}
@@ -3023,6 +3033,21 @@ export function UserPortalPage({
               model={walletModel}
               rechargeModel={rechargeModel}
               onOpenOrderActivity={() => navigatePortalView("orders")}
+            />
+            </Suspense>
+          ) : null}
+          {activeView === "redeem" ? (
+            <Suspense fallback={null}>
+            <PortalGiftcardPanel
+              locale={locale}
+              giftcardClient={portalClient.giftcard ?? null}
+              sessionRef={portalSession.sessionRef ?? null}
+              sessionGeneration={sessionGeneration}
+              initialCode={redeemCode}
+              onCodeConsumed={clearRedeemCode}
+              onSessionInvalid={invalidateSession}
+              onOpenWallet={() => setActiveView("wallet")}
+              onWalletMutation={walletModel.refreshWallet}
             />
             </Suspense>
           ) : null}

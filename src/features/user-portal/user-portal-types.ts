@@ -12,6 +12,7 @@ export type {
   PortalAdsConsentClient, PortalAdsConsentDecision, PortalAdsConsentState
 } from "../ads-attribution-contract";
 import type { PortalReferralClient } from "./referrals/referral-client";
+import type { PortalGiftcardClient } from "./giftcard/giftcard-client";
 import type {
   PortalRechargeClient,
   PortalRechargeTrustedActionOriginsByAdapter
@@ -571,6 +572,7 @@ export type UserPortalClient = {
   walletFirstCommerce?: PortalWalletFirstCommerceClient;
   wallet?: PortalWalletClient;
   referral?: PortalReferralClient;
+  giftcard?: PortalGiftcardClient;
   recharge?: PortalRechargeClient;
   adsConsent?: PortalAdsConsentClient;
   issueHumanChallenge(input?: PortalHumanChallengeRequestInput): Promise<PortalHumanVerificationChallenge>;

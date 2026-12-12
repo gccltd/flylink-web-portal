@@ -460,3 +460,41 @@ test("BFF write proxies with Bearer and Idempotency-Key; unlisted write and miss
   }), noKey);
   assert.equal(noKey.statusCode, 400);
 });
+
+test("BFF gift card redeem write proxies; the legacy portal surface stays closed", async () => {
+  let captured;
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured = { url: String(url), options };
+      return upstreamResponse({
+        status: 503,
+        body: { error: { code: "business_write_not_enabled", message: "giftcard writes are not enabled in this environment" } },
+      });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/redeem",
+    method: "POST",
+    body: { code: "A".repeat(32), channel: "web" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-1234567890abcdef",
+    },
+  }), res);
+  // The proxy forwards; the Worker write gate (default off) answers 503.
+  assert.equal(res.statusCode, 503);
+  assert.equal(captured.url, "https://portal.gccwebos.com/api/write/v1/me/giftcard/redeem");
+
+  const legacy = makeResponse();
+  await handler(makeRequest({
+    path: "giftcard/redeem",
+    method: "POST",
+    body: { code: "A".repeat(32), channel: "web" },
+    headers: { "content-type": "application/json" },
+  }), legacy);
+  assert.equal(legacy.statusCode, 403);
+  assert.deepEqual(JSON.parse(legacy.body), { error: "portal_write_not_enabled" });
+});

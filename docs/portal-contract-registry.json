@@ -33,7 +33,8 @@
     "/api/write/v1/me/subscription/generate",
     "/api/write/v1/me/subscription/reveal",
     "/api/write/v1/me/subscription/reset",
-    "/api/write/v1/me/registration/provision"
+    "/api/write/v1/me/registration/provision",
+    "/api/write/v1/me/giftcard/redeem"
   ],
   "degraded": [
     { "surface": "ads-consent write", "state": "read-only in Cognito mode; no BFF write route; attribution stays off" },
@@ -42,6 +43,7 @@
     { "surface": "passkey export/enable", "state": "no server surface; entry removed" },
     { "surface": "email-code login", "state": "not enabled; no entry" },
     { "surface": "commerce model", "state": "no Worker projection yet; legacy panel degradation registered, orders remain readable" },
-    { "surface": "checkout refund (self-service)", "state": "BFF route exists server-side; Web entry not wired in this batch, refund via support/Admin" }
+    { "surface": "checkout refund (self-service)", "state": "BFF route exists server-side; Web entry not wired in this batch, refund via support/Admin" },
+    { "surface": "giftcard redeem relay", "state": "Worker POST /v1/me/giftcard/redeem merged behind default-off write gate (batch 2); BFF write-proxy/relay route and authority registry entry still pending in main repo; Web entry wired and presents 404/503 as not enabled until then" }
   ]
 }
