@@ -1,0 +1,48 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
+
+const CODE = "B".repeat(32);
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+test("captured link code shows generic card face without inventing an amount", () => {
+  const onSignIn = vi.fn();
+  render(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={CODE}
+      registerHref={`/register#portal=redeem&code=${CODE}`}
+      onCodeCaptured={vi.fn()}
+      onSignIn={onSignIn}
+    />,
+  );
+  expect(screen.getByText("礼品卡码已填入，登录后确认领取即可。")).toBeInTheDocument();
+  expect(screen.getByText(/面额与有效期以领取到账结果为准/)).toBeInTheDocument();
+  // The code itself is never echoed back on the public face.
+  expect(document.body.textContent).not.toContain(CODE);
+  expect(screen.getByRole("link", { name: "注册新账号领取" }))
+    .toHaveAttribute("href", `/register#portal=redeem&code=${CODE}`);
+  fireEvent.click(screen.getByRole("button", { name: "登录领取" }));
+  expect(onSignIn).toHaveBeenCalledTimes(1);
+});
+
+test("typed well-formed code joins captured state; malformed does not", () => {
+  const onCodeCaptured = vi.fn();
+  render(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={null}
+      registerHref="/register#portal=redeem"
+      onCodeCaptured={onCodeCaptured}
+      onSignIn={vi.fn()}
+    />,
+  );
+  const input = screen.getByLabelText("礼品卡码");
+  fireEvent.change(input, { target: { value: "short" } });
+  expect(onCodeCaptured).not.toHaveBeenCalled();
+  expect(screen.getByText(/礼品卡码为 32 位/)).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: CODE } });
+  expect(onCodeCaptured).toHaveBeenCalledWith(CODE);
+});

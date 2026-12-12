@@ -117,6 +117,7 @@ const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then
 const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-first-orders-panel").then((module) => ({ default: module.PortalWalletFirstOrdersPanel })));
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
+const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
 const PortalSupportPanel = lazy(() => import("./support/portal-support-panel").then((module) => ({ default: module.PortalSupportPanel })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
@@ -1683,6 +1684,7 @@ export function UserPortalPage({
     setOrderCenterFilter,
     redeemCode,
     clearRedeemCode,
+    captureRedeemCode,
     navigatePortalView: updatePortalView
   } = usePortalNavigation(portalSession);
 
@@ -2749,6 +2751,20 @@ export function UserPortalPage({
             onThemeChange={setTheme}
           />
           <div className="portal-login-form-card">
+            {activeView === "redeem" ? (
+              <Suspense fallback={null}>
+                <PortalGiftcardClaimLanding
+                  locale={locale}
+                  capturedCode={redeemCode}
+                  registerHref={portalRoutePath("register") + `#portal=redeem${redeemCode ? `&code=${redeemCode}` : ""}`}
+                  onCodeCaptured={captureRedeemCode}
+                  onSignIn={() => {
+                    document.getElementById("portal-account-id")?.focus();
+                    document.getElementById("portal-account-id")?.scrollIntoView({ block: "center" });
+                  }}
+                />
+              </Suspense>
+            ) : null}
             <div className="portal-login-header">
               <h1>{authCopy.loginTitle}</h1>
               <p>{authCopy.loginDescription}</p>
