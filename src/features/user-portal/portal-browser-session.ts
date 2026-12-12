@@ -128,23 +128,42 @@ export function subscribePortalSessionChange(invalidate: () => void) {
   };
 }
 
-const VIEWS = ["start", "dashboard", "usage", "marketplace", "orders", "wallet", "referrals", "profile", "settings", "support"] as const;
+const VIEWS = ["start", "dashboard", "usage", "marketplace", "orders", "wallet", "redeem", "referrals", "profile", "settings", "support"] as const;
 const ORDER_FILTERS = ["all", "coins_consumption", "coin_recharge", "plans_services"] as const;
-export type PortalLocation = { view: typeof VIEWS[number]; orderFilter: typeof ORDER_FILTERS[number] };
+// Gift card codes are 32 chars of the Worker's code alphabet. The hash
+// `code` parameter is whitelisted for the redeem view only, and only in
+// this exact shape; anything else is dropped, never prefilled.
+const GIFTCARD_CODE = /^[A-Za-z0-9_-]{32}$/u;
+export type PortalLocation = {
+  view: typeof VIEWS[number];
+  orderFilter: typeof ORDER_FILTERS[number];
+  redeemCode?: string;
+};
 const DEFAULT_LOCATION: PortalLocation = { view: "start", orderFilter: "all" };
 export function readPortalLocation(): PortalLocation {
   if (typeof window === "undefined") return { ...DEFAULT_LOCATION };
   const query = new URLSearchParams(window.location.hash.slice(1));
   // The merged account & security page has no subviews. A legacy
   // `profile=profile|security` hash is still accepted so old links land
-  // on the profile view; its value is ignored.
-  if ([...query.keys()].some((key) => !["portal", "orders", "profile"].includes(key))) return { ...DEFAULT_LOCATION };
+  // on the profile view; its value is ignored. `code` is the gift card
+  // prefill for `#portal=redeem&code=…` links; it is captured into
+  // navigation state and stripped from the URL by writePortalLocation
+  // once a session exists, so the code does not linger in the address
+  // bar or history.
+  if ([...query.keys()].some((key) => !["portal", "orders", "profile", "code"].includes(key))) return { ...DEFAULT_LOCATION };
   const view = query.get("portal");
   const filter = query.get("orders") ?? "all";
   const profile = query.get("profile") ?? "profile";
+  const code = query.get("code");
   if (!VIEWS.includes(view as PortalLocation["view"]) || !ORDER_FILTERS.includes(filter as PortalLocation["orderFilter"])
-    || !["profile", "security"].includes(profile)) return { ...DEFAULT_LOCATION };
-  return { view: view as PortalLocation["view"], orderFilter: filter as PortalLocation["orderFilter"] };
+    || !["profile", "security"].includes(profile)
+    || (code !== null && view !== "redeem")) return { ...DEFAULT_LOCATION };
+  const location: PortalLocation = {
+    view: view as PortalLocation["view"],
+    orderFilter: filter as PortalLocation["orderFilter"],
+  };
+  if (code !== null && GIFTCARD_CODE.test(code)) location.redeemCode = code;
+  return location;
 }
 export function hasExplicitPortalView(): boolean {
   if (typeof window === "undefined") return false;
@@ -152,6 +171,8 @@ export function hasExplicitPortalView(): boolean {
 }
 export function writePortalLocation(location: PortalLocation) {
   if (typeof window === "undefined") return;
+  // Deliberately never writes redeemCode back: the gift card code lives
+  // only in navigation state after capture (see readPortalLocation).
   const hash = new URLSearchParams({ portal: location.view });
   if (location.view === "orders") hash.set("orders", location.orderFilter);
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${hash}`);

@@ -1,0 +1,139 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
+import {
+  PortalGiftcardClientError,
+  type PortalGiftcardRedemption,
+} from "../features/user-portal/giftcard/giftcard-client";
+
+const CODE = "A".repeat(32);
+
+const coinsResult: PortalGiftcardRedemption = {
+  redemptionRef: "gcr_test1",
+  status: "credited",
+  kind: "coins",
+  title: "新春礼包",
+  creditedAt: "2026-12-12T00:00:00.000Z",
+  replayed: false,
+  amountUnits: 500,
+  coinsUsage: { issuedUnits: 500, availableUnits: 500, expiresAt: "2026-12-19T00:00:00.000Z" },
+  subscriptionUsage: null,
+};
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+test("prefilled code submits once, shows credited coins, clears the code", async () => {
+  const redeem = vi.fn(async () => coinsResult);
+  const onCodeConsumed = vi.fn();
+  const onWalletMutation = vi.fn();
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+      onCodeConsumed={onCodeConsumed}
+      onWalletMutation={onWalletMutation}
+    />,
+  );
+  const input = screen.getByLabelText("礼品卡码");
+  expect(input).toHaveValue(CODE);
+  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
+  expect(redeem).toHaveBeenCalledTimes(1);
+  expect(redeem).toHaveBeenCalledWith(expect.objectContaining({ code: CODE }));
+  expect(input).toHaveValue("");
+  expect(onCodeConsumed).toHaveBeenCalledTimes(1);
+  expect(onWalletMutation).toHaveBeenCalledTimes(1);
+});
+
+test("queued subscription shows the queue wording and window", async () => {
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  const until = new Date(Date.now() + 60 * 86_400_000).toISOString();
+  const redeem = vi.fn(async (): Promise<PortalGiftcardRedemption> => ({
+    ...coinsResult,
+    kind: "subscription",
+    amountUnits: null,
+    coinsUsage: null,
+    subscriptionUsage: { plan: "monthly", status: "queued", validFrom: future, validUntil: until },
+  }));
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  expect(await screen.findByText("领取成功，订阅已排队")).toBeInTheDocument();
+  expect(screen.getByText(/将在现有套餐之后生效/)).toBeInTheDocument();
+});
+
+test("generic failure does not reveal card state and keeps the code for correction", async () => {
+  const redeem = vi.fn(async () => {
+    throw new PortalGiftcardClientError("invalid_code", false);
+  });
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("礼品卡码无效或已过期，请检查后重试。");
+  expect(screen.getByLabelText("礼品卡码")).toHaveValue(CODE);
+});
+
+test("429 and 503 present distinct copy", async () => {
+  const limited = vi.fn(async () => {
+    throw new PortalGiftcardClientError("rate_limited", true, 60);
+  });
+  const { unmount } = render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem: limited }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/尝试次数过多，请约 60 秒后再试/);
+  unmount();
+
+  const gated = vi.fn(async () => {
+    throw new PortalGiftcardClientError("not_enabled", false);
+  });
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem: gated }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("礼品卡领取尚未启用，敬请期待。");
+});
+
+test("submit stays disabled until a well-formed code is entered", async () => {
+  const redeem = vi.fn(async () => coinsResult);
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+    />,
+  );
+  const button = screen.getByRole("button", { name: "立即领取" });
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: "short" } });
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: CODE } });
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(() => expect(redeem).toHaveBeenCalledTimes(1));
+});

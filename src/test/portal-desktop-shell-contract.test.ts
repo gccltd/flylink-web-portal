@@ -221,7 +221,7 @@ describe("portal desktop shell contract (Yi concept 2026-12-11)", () => {
     expect(pageSource).toContain("id: \"referrals-help\"");
     expect(pageSource).toContain("zh: \"推广与帮助\"");
     expect(pageSource).toContain("itemIds: [\"dashboard\"]");
-    expect(pageSource).toContain("itemIds: [\"marketplace\", \"wallet\"]");
+    expect(pageSource).toContain("itemIds: [\"marketplace\", \"wallet\", \"redeem\"]");
     expect(pageSource).toContain("itemIds: [\"referrals\", \"start\"]");
   });
 

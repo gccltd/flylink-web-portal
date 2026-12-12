@@ -444,8 +444,8 @@ export async function portalReadFetch(
 /** Same-origin BFF money-write proxy call (money batch). Bearer
  *  Cognito token + Idempotency-Key only, no ingress key, credentials
  *  omitted: flag-on writes go to the Worker via BFF/relay and never
- *  fall back to a BWH session (no dual write). Only the four user
- *  money writes are allowed; anything else throws before network. */
+ *  fall back to a BWH session (no dual write). Only the enumerated
+ *  user writes are allowed; anything else throws before network. */
 export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/checkout/quote",
   "/api/write/v1/me/checkout/confirm",
@@ -456,6 +456,7 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/subscription/reveal",
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
+  "/api/write/v1/me/giftcard/redeem",
 ] as const;
 
 export async function portalWriteFetch(

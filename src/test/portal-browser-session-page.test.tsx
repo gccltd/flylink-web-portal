@@ -384,8 +384,10 @@ test.each([390, 1280])("Dashboard keeps the same concept hierarchy at %i px", as
     const navigation = await screen.findByRole("navigation", { name: "用户中心导航" });
     // Wallet/orders merge (2026-12-12): no "我的订单" nav entry. Orders
     // and Wallet activity share the merged page reached from the wallet.
-    expect(within(navigation).getAllByRole("button")).toHaveLength(5);
+    // Gift card redemption (batch 4) adds the "礼品卡" entry after wallet.
+    expect(within(navigation).getAllByRole("button")).toHaveLength(6);
     expect(within(navigation).queryByRole("button", { name: "我的订单" })).not.toBeInTheDocument();
+    expect(within(navigation).getByRole("button", { name: "礼品卡" })).toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: "推荐" })).toBeInTheDocument();
 
     expect(await screen.findByRole("region", { name: "账户总览" })).toBeInTheDocument();
