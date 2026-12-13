@@ -228,20 +228,24 @@ test.describe('orders rebuild: desktop interactions', () => {
     await expect(page.getByRole('region', { name: 'Coins 充值订单详情' })).toContainText('payorder_9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6');
     await expect(firstAction()).toContainText('查看');
 
-    // Type filter, search, status filter, sort.
-    await page.getByLabel('订单类型').selectOption('coin_recharge');
+    // Type filter, search, status filter, sort (custom dropdowns).
+    const choose = async (label: string, option: string) => {
+      await page.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+      await page.getByRole('option', { name: option }).click();
+    };
+    await choose('订单类型', 'Coins充值订单');
     await expect(table.getByText('50 Coins')).toBeVisible();
     await expect(table.getByText('月付 50 GB')).toHaveCount(0);
-    await page.getByLabel('订单类型').selectOption('all');
-    await page.getByPlaceholder('订单 / 商品或服务 / 状态').fill('50 Coins');
+    await choose('订单类型', '全部');
+    await page.getByPlaceholder('订单号 / 商品或服务 / 状态').fill('50 Coins');
     await expect(table.getByText('CNY 50.00')).toBeVisible();
     await expect(table.getByText('CNY 10.00')).toHaveCount(0);
-    await page.getByPlaceholder('订单 / 商品或服务 / 状态').fill('');
-    await page.getByLabel('状态').selectOption('closed');
+    await page.getByPlaceholder('订单号 / 商品或服务 / 状态').fill('');
+    await choose('状态', '已关闭');
     await expect(table.getByText('CNY 10.00')).toBeVisible();
     await expect(table.getByText('CNY 50.00')).toHaveCount(0);
-    await page.getByLabel('状态').selectOption('all');
-    await page.getByLabel('排序').selectOption('oldest');
+    await choose('状态', '全部状态');
+    await choose('排序', '最早创建');
     const firstRow = table.locator('tbody tr.portal-order-summary-row').first();
     await expect(firstRow).toContainText('需要处理');
 

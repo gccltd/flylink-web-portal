@@ -250,15 +250,18 @@ test.describe('wallet-orders merge: desktop interactions', () => {
     await expect(table.locator('tbody tr.portal-order-summary-row').nth(1)).toContainText('CNY 10.00');
 
     // Record-kind filter: activity only, then orders only, then all.
-    await page.getByLabel('记录类型').selectOption('ledger');
+    await page.getByRole('button', { name: /^记录类型/ }).click();
+    await page.getByRole('option', { name: '账变记录' }).click();
     await expect(table.locator('tbody tr.portal-order-summary-row')).toHaveCount(2);
     await expect(table.getByText('月付 50 GB')).toHaveCount(0);
-    await expect(page.getByLabel('订单类型')).toBeDisabled();
-    await page.getByLabel('记录类型').selectOption('orders');
+    await expect(page.getByRole('button', { name: /^订单类型/ })).toBeDisabled();
+    await page.getByRole('button', { name: /^记录类型/ }).click();
+    await page.getByRole('option', { name: '订单记录' }).click();
     await expect(table.locator('tbody tr.portal-order-summary-row')).toHaveCount(5);
     await expect(table.getByText('Coins 入账')).toHaveCount(0);
-    await expect(page.getByLabel('订单类型')).toBeEnabled();
-    await page.getByLabel('记录类型').selectOption('all');
+    await expect(page.getByRole('button', { name: /^订单类型/ })).toBeEnabled();
+    await page.getByRole('button', { name: /^记录类型/ }).click();
+    await page.getByRole('option', { name: '全部记录' }).click();
     await expect(table.locator('tbody tr.portal-order-summary-row')).toHaveCount(7);
 
     // Ledger expand: bucket breakdown, related order, no credit claim.
