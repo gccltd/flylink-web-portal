@@ -4,7 +4,17 @@
 // code kept; redemption itself needs an explicit confirm step (zero
 // redeem calls before it) and clears the code on success.
 // All network is page.route mocks — no real card, no real account.
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+// Open the gift box and skip the animation when it is still playing;
+// on a slow runner it may already have settled (dialog/confirm up),
+// in which case there is nothing to skip.
+async function openGiftBox(page: Page) {
+  await page.getByRole('button', { name: '开启礼盒' }).click({ timeout: 15000 });
+  await page.getByRole('button', { name: '跳过动画' })
+    .click({ timeout: 4000 })
+    .catch(() => {});
+}
 
 const CODE = 'C'.repeat(32);
 const CLAIM_HASH = `#portal=redeem&code=${CODE}`;
@@ -17,8 +27,7 @@ test('signed-out claim link lands on the card face with sign-in/register paths',
   await expect(page.getByText('礼品卡码已填入，开启礼盒看看你的礼物。')).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/面额与有效期以领取到账结果为准/)).toBeVisible();
   // Unboxing first; the auth dialog follows when it settles (skip it).
-  await page.getByRole('button', { name: '开启礼盒' }).click();
-  await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 15000 });
+  await openGiftBox(page);
   const dialog = page.getByRole('dialog', { name: '登录或注册领取礼品卡' });
   await expect(dialog).toBeVisible({ timeout: 15000 });
   await expect(dialog.getByRole('button', { name: '登录领取' })).toBeVisible();
@@ -32,8 +41,7 @@ test('signed-out claim link lands on the card face with sign-in/register paths',
 
 test('register round-trip keeps the redeem intent and code', async ({ page }) => {
   await page.goto(`/${CLAIM_HASH}`, { waitUntil: 'load' });
-  await page.getByRole('button', { name: '开启礼盒' }).click();
-  await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 15000 });
+  await openGiftBox(page);
   await page.getByRole('dialog', { name: '登录或注册领取礼品卡' })
     .getByRole('link', { name: '注册新账号领取' }).click();
 
@@ -106,9 +114,8 @@ test('signed-in claim needs confirm, then success clears the code', async ({ pag
   await page.goto(`/${CLAIM_HASH}`, { waitUntil: 'load' });
   // Signed-in claim: unboxing first, then confirm. Nothing redeems
   // before the confirm button.
-  await page.getByRole('button', { name: '开启礼盒' }).click({ timeout: 15000 });
+  await openGiftBox(page);
   expect(redeemCalls).toBe(0);
-  await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 15000 });
   await expect(page.getByText(/确认将这张礼品卡兑换到当前登录账号/)).toBeVisible({ timeout: 15000 });
   const input = page.getByLabel('礼品卡码');
   await expect(input).toHaveValue(CODE);
