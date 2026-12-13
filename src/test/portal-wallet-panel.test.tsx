@@ -182,27 +182,27 @@ describe("PortalWalletPanel", () => {
     expect(screen.getByText("120", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getByText("30", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getByText("5", { selector: "dd" })).toBeInTheDocument();
-    expect(screen.getByText("155", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByText("155", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText("9", { selector: "dd" })).toBeInTheDocument();
-    expect(screen.getByText("4", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByText("4", { selector: "strong" })).toBeInTheDocument();
 
     // The recent table keeps the four overview columns. The full bucket
     // breakdown (related order, overall / available / pending / held) now
     // lives in the merged order-activity page behind "查看全部".
     const table = screen.getByRole("table", { name: "Recent Coins Wallet activity" });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-      "Category",
-      "Coin type",
+      "Type",
+      "Description",
       "Occurred at",
       "Change"
     ]);
-    const heldRow = screen.getByText("Reserved for order").closest("tr");
+    const heldRow = within(table).getByText(/Reserved for order$/).closest("tr");
     expect(heldRow).not.toBeNull();
     const heldCells = within(heldRow as HTMLElement)
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
     expect(heldCells).toEqual([
-      "Reserved for order",
+      "\u2212Reserved for order",
       "Bonus Coins",
       expect.not.stringContaining("2026-07-27T11:00:00.000Z"),
       "-5"
@@ -224,9 +224,9 @@ describe("PortalWalletPanel", () => {
 
     const primaryBalances = document.querySelector(".portal-wallet-balance-grid");
     expect(primaryBalances).not.toBeNull();
-    expect(within(primaryBalances as HTMLElement).getAllByRole("term")).toHaveLength(5);
-    expect(within(primaryBalances as HTMLElement).getByText("Spendable balance"))
-      .toBeInTheDocument();
+    expect(within(primaryBalances as HTMLElement).getAllByRole("term")).toHaveLength(4);
+    expect(screen.getByText("Spendable balance")).toBeInTheDocument();
+    expect(screen.getByText("Account active")).toBeInTheDocument();
     expect(within(primaryBalances as HTMLElement).getByText("Purchased available"))
       .toBeInTheDocument();
     expect(within(primaryBalances as HTMLElement).getByText("Bonus available"))
@@ -236,11 +236,10 @@ describe("PortalWalletPanel", () => {
     expect(within(primaryBalances as HTMLElement).getByText("Order reserved"))
       .toBeInTheDocument();
 
-    const secondaryBalances = document.querySelector(".portal-wallet-status-grid");
-    expect(secondaryBalances).not.toBeNull();
-    expect(within(secondaryBalances as HTMLElement).getAllByRole("term")).toHaveLength(1);
-    expect(within(secondaryBalances as HTMLElement).getByText("Pending rewards"))
-      .toBeInTheDocument();
+    const pendingNote = document.querySelector(".portal-wallet-pending-note");
+    expect(pendingNote).not.toBeNull();
+    expect(pendingNote).toHaveTextContent(/Pending rewards 4/);
+    expect(pendingNote).toHaveTextContent(/not counted in the spendable balance/);
   });
 
   test("keeps the balance region named without a heading or manual refresh action", () => {
@@ -258,7 +257,7 @@ describe("PortalWalletPanel", () => {
     renderPanel({ ...walletModel(), retrySummary,
       summaryRefreshError: { phase: "error", retryable: true }
     }, locale);
-    expect(screen.getByText("155", { selector: "dd" })).toBeVisible();
+    expect(screen.getByText("155", { selector: "strong" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(locale === "zh"
       ? "余额更新失败，当前为上次数据。"
       : "Balance update failed. Showing the last available data.");
@@ -272,7 +271,7 @@ describe("PortalWalletPanel", () => {
       ledgerRefreshError: { phase: "error", retryable: false }
     }, "zh");
     expect(screen.getByRole("alert")).toHaveTextContent("账单更新失败，当前为上次数据。");
-    expect(screen.getByText("Coins 入账")).toBeVisible();
+    expect(within(screen.getByRole("table", { name: "近期 Coins 钱包流水" })).getByText(/Coins 入账$/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "重试流水" })).not.toBeInTheDocument();
     expect(retryLedger).not.toHaveBeenCalled();
   });
@@ -309,14 +308,14 @@ describe("PortalWalletPanel", () => {
       name: "Recent Coins Wallet activity"
     });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent))
-      .toEqual(["Category", "Coin type", "Occurred at", "Change"]);
-    expect(within(screen.getByText("Coins credited").closest("tr") as HTMLElement)
+      .toEqual(["Type", "Description", "Occurred at", "Change"]);
+    expect(within(within(table).getByText(/Coins credited$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("+40");
-    expect(within(screen.getByText("Reserved for order").closest("tr") as HTMLElement)
+    expect(within(within(table).getByText(/Reserved for order$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("-5");
-    expect(within(screen.getByText("Purchase completed").closest("tr") as HTMLElement)
+    expect(within(within(table).getByText(/Purchase completed$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("-7");
-    expect(within(screen.getByText("Available balance expired").closest("tr") as HTMLElement)
+    expect(within(within(table).getByText(/Available balance expired$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("-3");
   });
 
@@ -350,13 +349,13 @@ describe("PortalWalletPanel", () => {
     ];
     const onOpenOrderActivity = vi.fn();
     renderPanel(walletModel({ ledger: { phase: "ready", value: entries } }), locale, onOpenOrderActivity);
-    const cells = (label: string) => within(screen.getByText(label).closest("tr") as HTMLElement)
+    const cells = (label: string) => within(screen.getByText(new RegExp(label + "$")).closest("tr") as HTMLElement)
       .getAllByRole("cell").map(cell => cell.textContent);
     expect(cells(pending).at(-1)).toBe("-7");
     expect(cells(available).at(-1)).toBe("-11");
     expect(screen.queryByText("-14")).not.toBeInTheDocument();
     expect(screen.queryByText("-22")).not.toBeInTheDocument();
-    expect(screen.getByText("155", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByText("155", { selector: "strong" })).toBeInTheDocument();
 
     // The bucket breakdown (overall / available / pending / held) now
     // lives in the merged order-activity page behind "查看全部".
@@ -411,6 +410,44 @@ describe("PortalWalletPanel", () => {
     expect(within(guide).getByText("Order reserves and pending rewards"))
       .toBeInTheDocument();
     expect(guide).not.toHaveTextContent(/30 days|expires in|PayPal|Sandbox|Store orders/i);
+  });
+
+  test("filters recent bills by type locally without refetching, and folds FAQ answers", () => {
+    const retryLedger = vi.fn();
+    const refreshWallet = vi.fn();
+    renderPanel(walletModel({
+      ledger: {
+        phase: "ready",
+        value: [CREDIT_ENTRY, HELD_ENTRY, CONSUMED_ENTRY, EXPIRED_ENTRY]
+      },
+      retryLedger,
+      refreshWallet
+    }), "zh");
+
+    const table = () => screen.getByRole("table", { name: "近期 Coins 钱包流水" });
+    expect(within(table()).getAllByRole("row")).toHaveLength(5);
+    const filter = screen.getByLabelText("账单类型");
+    fireEvent.change(filter, { target: { value: "credit" } });
+    expect(within(table()).getAllByRole("row")).toHaveLength(2);
+    expect(within(table()).getByText(/Coins 入账$/)).toBeInTheDocument();
+    expect(within(table()).queryByText(/消费完成$/)).not.toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "held" } });
+    expect(within(table()).getByText(/订单预留$/)).toBeInTheDocument();
+    expect(within(table()).getByText("-5")).toHaveClass("portal-wallet-ledger-delta--negative");
+    fireEvent.change(filter, { target: { value: "all" } });
+    expect(within(table()).getByText("+40")).toHaveClass("portal-wallet-ledger-delta--positive");
+    // Filtering is local over the loaded page: no wallet refetch.
+    expect(retryLedger).not.toHaveBeenCalled();
+    expect(refreshWallet).not.toHaveBeenCalled();
+
+    const faq = screen.getByRole("button", { name: /充值后多久到账？/ });
+    expect(faq).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(faq);
+    expect(faq).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/实际支付结果及 Coins 到账状态以系统为准/)).toBeInTheDocument();
+    fireEvent.click(faq);
+    expect(faq).toHaveAttribute("aria-expanded", "false");
+    expect(retryLedger).not.toHaveBeenCalled();
   });
 
   test("does not add a ledger-scroll focus stop to the mobile layout", () => {
@@ -516,7 +553,7 @@ describe("PortalWalletPanel", () => {
       summary: { phase: "empty", value: NOT_CREATED_SUMMARY }
     }), locale);
 
-    expect(screen.getByText(statusLabel, { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText(statusLabel)).toHaveClass("portal-wallet-status-pill");
     expect(screen.getByText(emptyMessage)).toHaveAttribute("role", "status");
   });
 
