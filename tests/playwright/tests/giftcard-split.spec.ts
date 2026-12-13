@@ -55,7 +55,8 @@ async function mockSession(page: Page, redeemStatus: number) {
   return { apiCalls, redeemCalls: () => redeemCalls };
 }
 
-test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page }) => {
+test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'desktop layout only');
   const net = await mockSession(page, 503);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
@@ -127,7 +128,8 @@ test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page })
   console.log('API_CALLS', JSON.stringify(net.apiCalls));
 });
 
-test('mobile stacks title, input, guide, FAQ, support', async ({ page }) => {
+test('mobile stacks title, input, guide, FAQ, support', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'mobile layout only');
   await mockSession(page, 503);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#portal=redeem', { waitUntil: 'load' });

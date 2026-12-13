@@ -1214,7 +1214,7 @@
   box-shadow: none;
   padding: 0;
   color: #172b50;
-  font-size: 15px;
+  font-size: 14px;
   outline: none;
 }
 
@@ -1231,7 +1231,7 @@
   min-height: 54px;
   border-radius: 13px;
   padding: 0 28px;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.1s ease;
@@ -1341,7 +1341,7 @@
 
 .portal-v2-shell .portal-giftcard-result strong {
   color: #172b50;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .portal-v2-shell .portal-giftcard-result p {
@@ -1363,7 +1363,7 @@
   gap: 8px;
   margin: 0;
   color: #7586a2;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .portal-v2-shell .portal-giftcard-note svg {
@@ -1388,7 +1388,7 @@
   border-left: 0;
   padding-left: 0;
   color: #172b50;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -1427,14 +1427,14 @@
 .portal-v2-shell .portal-giftcard-guide strong {
   display: block;
   color: #172b50;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .portal-v2-shell .portal-giftcard-guide p {
   margin: 4px 0 0;
   color: #7586a2;
-  font-size: 13.5px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
@@ -1480,7 +1480,7 @@
   margin: 0;
   padding: 0 2px 14px;
   color: #7586a2;
-  font-size: 13.5px;
+  font-size: 12px;
   line-height: 1.65;
 }
 
