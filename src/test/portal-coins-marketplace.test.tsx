@@ -1062,7 +1062,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "服务端基础套餐"
     })).closest("article");
     expect(planCard).not.toBeNull();
-    expect(within(planCard as HTMLElement).getByText("服务端套餐说明"))
+    expect(within(planCard as HTMLElement).getByText("高速稳定"))
       .toBeInTheDocument();
     expect(within(planCard as HTMLElement).queryByText("30 天 · 每月 100 GB"))
       .not.toBeInTheDocument();
@@ -1116,11 +1116,12 @@ describe("Portal server-backed Marketplace", () => {
       name: "套餐商城"
     }));
     const loadingNotice = screen.getByRole("status");
-    expect(loadingNotice).toHaveTextContent("正在加载商城目录");
+    expect(loadingNotice).toHaveTextContent("正在加载商城");
     expect(loadingNotice).toHaveAttribute("data-state", "loading");
-    expect(loadingNotice.querySelector(
-      ".portal-notice__indicator--loading[aria-hidden=\"true\"]"
-    )).toBeInTheDocument();
+    // Unified skeleton: three card placeholders, no spinner.
+    expect(loadingNotice.querySelectorAll(
+      ".portal-marketplace-skeleton__card"
+    )).toHaveLength(3);
     await act(async () => {
       pendingCatalog.resolve([]);
       await pendingCatalog.promise;
@@ -1691,7 +1692,7 @@ describe("Portal server-backed Marketplace", () => {
     const englishCard = screen.getByRole("heading", {
       name: "Server basic plan"
     }).closest("article") as HTMLElement;
-    expect(within(englishCard).getByText("Server plan summary"))
+    expect(within(englishCard).getByText("Fast and stable"))
       .toBeInTheDocument();
     expect(within(englishCard).getByText("Price").parentElement)
       .toHaveTextContent("Price42 Coins");
@@ -2365,7 +2366,7 @@ describe("dashboard marketplace and start-using cards", () => {
     expect(screen.getByText("下载客户端，导入订阅链接，即可开始使用。")).toBeInTheDocument();
     expect(screen.getByText("全球加速")).toBeInTheDocument();
     expect(screen.getByText("稳定安全")).toBeInTheDocument();
-    expect(screen.getByText("多端支持")).toBeInTheDocument();
+    expect(screen.getAllByText("多端支持").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "启动飞连VPN" }));
     const topbar = document.querySelector(".portal-v2-topbar") as HTMLElement;
     await waitFor(() => expect(

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { MarketplaceRegionFlags } from "./marketplace-regions";
+import { MarketplaceCardFeatures } from "./marketplace-bluewhite";
 import type {
   PortalCoinCommerceClientErrorCode,
   PortalCoinOffer,
@@ -156,11 +157,12 @@ export function MarketplaceOfferCard({
   // state (an unavailable switch with no blocking reason code is exactly
   // the queue case); when no current plan exists the box shows the server
   // summary instead, and a blocked switch keeps its server reason.
-  const queueText = zh
-    ? "新套餐将在当前套餐到期后排队生效，可叠加购买。"
-    : "The new plan queues after your current plan ends. Stacking is supported.";
-  const infoText = unavailableReasonText
-    ?? (planAction?.currentValidUntil ? queueText : offer.summary[locale]);
+  // The stacking/queue rule lives in the subscription-notice bar
+  // under the grid. The card keeps the server summary verbatim; a
+  // blocked-switch reason takes its place.
+  const infoText = buyMore
+    ? offer.summary[locale]
+    : unavailableReasonText ?? offer.summary[locale];
   const delivery = offer.delivery;
   // Per-card click feedback: only the clicked card shows the spinner
   // while the purchase flow loads; it clears when the flow settles.
@@ -225,13 +227,17 @@ export function MarketplaceOfferCard({
         </dl>
         {!dashboardAccent ? (
           <>
+            <MarketplaceCardFeatures
+              annual={delivery?.kind === "subscription_plan" && delivery.durationDays >= 365}
+              locale={locale}
+            />
             {delivery ? (
               <div className="portal-marketplace-card__benefits">
                 {delivery.kind === "subscription_plan" ? (
                   <>
                     <span>
                       <Check aria-hidden="true" />
-                      {zh ? `每月 ${delivery.monthlyTrafficGb} GB` : `${delivery.monthlyTrafficGb} GB monthly`}
+                      {zh ? `每月 ${delivery.monthlyTrafficGb} GB 流量` : `${delivery.monthlyTrafficGb} GB monthly data`}
                     </span>
                     <span>
                       <Check aria-hidden="true" />
@@ -252,10 +258,12 @@ export function MarketplaceOfferCard({
                 )}
               </div>
             ) : null}
-            <p className="portal-marketplace-card__info" title={infoText}>
-              <Check aria-hidden="true" />
-              {infoText}
-            </p>
+            {infoText ? (
+              <p className="portal-marketplace-card__info" title={infoText}>
+                <Check aria-hidden="true" />
+                {infoText}
+              </p>
+            ) : null}
             <MarketplaceRegionFlags locale={locale} />
           </>
         ) : null}
