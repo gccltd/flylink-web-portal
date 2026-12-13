@@ -226,3 +226,29 @@ test("card face: no theme name in visible text or aria-label, any theme/locale",
     }
   }
 });
+
+test("unbox stage is fullscreen with per-theme packaging; continue dismisses", () => {
+  const onDismiss = vi.fn();
+  const { container } = render(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={CODE}
+      registerHref={`/register#portal=redeem&code=${CODE}`}
+      onCodeCaptured={vi.fn()}
+      onSignIn={vi.fn()}
+      theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }}
+    />,
+  );
+  const stage = container.querySelector(".portal-giftcard-unbox");
+  expect(stage).toHaveAttribute("data-fullscreen", "true");
+  expect(stage).toHaveAttribute("data-theme", "cute-flink");
+  expect(stage).toHaveAttribute("data-packaging", "cute-robot");
+  openGiftBox();
+  // Settled fullscreen card offers continue; dialog is already up, so
+  // close it first, then continue reopens it and hides the stage.
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
+  expect(container.querySelector(".portal-giftcard-unbox")).toBeNull();
+  expect(screen.getByRole("dialog", { name: "登录或注册领取礼品卡" })).toBeInTheDocument();
+  expect(onDismiss).not.toHaveBeenCalled(); // landing wires its own handler
+});

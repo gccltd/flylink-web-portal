@@ -81,13 +81,40 @@ export function PortalGiftcardThemeCard({
       aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
       <span className="portal-giftcard-theme-card__glow" aria-hidden="true" />
-      <img
-        className="portal-giftcard-theme-card__art"
-        src={meta.art}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-      />
+      {snapshot.themeId === "cute-flink" ? (
+        // Cute packaging keeps the Flink robot identity (ears +
+        // antenna); no cat/dog art stands in for the robot.
+        <svg
+          className="portal-giftcard-theme-card__art portal-giftcard-theme-card__robot"
+          viewBox="0 0 240 240"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect x="38" y="52" width="34" height="52" rx="16" fill="#fff" stroke="#ec4899" strokeWidth="5" />
+          <rect x="168" y="52" width="34" height="52" rx="16" fill="#fff" stroke="#ec4899" strokeWidth="5" />
+          <rect x="48" y="64" width="14" height="28" rx="7" fill="#ffd3e8" />
+          <rect x="178" y="64" width="14" height="28" rx="7" fill="#ffd3e8" />
+          <line x1="120" y1="66" x2="120" y2="34" stroke="#ec4899" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="120" cy="26" r="11" fill="#ec4899" />
+          <rect x="52" y="66" width="136" height="122" rx="42" fill="#fff" stroke="#ec4899" strokeWidth="5" />
+          <ellipse cx="94" cy="118" rx="10" ry="15" fill="#27356b" />
+          <ellipse cx="146" cy="118" rx="10" ry="15" fill="#27356b" />
+          <circle cx="97" cy="112" r="3.5" fill="#fff" />
+          <circle cx="149" cy="112" r="3.5" fill="#fff" />
+          <path d="M102 148 Q120 164 138 148" fill="none" stroke="#27356b" strokeWidth="5" strokeLinecap="round" />
+          <ellipse cx="74" cy="144" rx="13" ry="8" fill="rgba(244,114,182,0.65)" />
+          <ellipse cx="166" cy="144" rx="13" ry="8" fill="rgba(244,114,182,0.65)" />
+          <rect x="88" y="196" width="64" height="26" rx="13" fill="#ec4899" opacity="0.85" />
+        </svg>
+      ) : (
+        <img
+          className="portal-giftcard-theme-card__art"
+          src={meta.art}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
+      )}
       <span className="portal-giftcard-theme-card__shine" aria-hidden="true" />
       <span className="portal-giftcard-theme-card__burst" aria-hidden="true">
         <i /><i /><i /><i /><i /><i />

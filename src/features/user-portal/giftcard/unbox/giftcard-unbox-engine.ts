@@ -1,5 +1,14 @@
 // Gift card unboxing engine (Nova, performance-fixed port).
 //
+// Fullscreen stage (the component pins it to the viewport, like the
+// Nova source): each theme has its own packaging geometry, not just
+// a palette — tech-future = hologram rings + floating shards around
+// the box, cute-flink = Flink robot packaging (ears + antenna on the
+// lid, glowing robot face on the box front; the robot identity is
+// kept, no cat/dog substitution), black-gold = gold-foil trim bands,
+// corner protectors and a pedestal. Card faces are drawn per theme
+// too (circuit traces / robot portrait / gold double frame).
+//
 // Adapted from the standalone Nova unboxing source (Three.js WebGL):
 // same box/lid/ribbon geometry, satin shader and 0–3.8s timeline, but
 // the diagnosed jank sources are removed:
@@ -117,6 +126,86 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftcardUn
     c.stroke();
   }
   c.globalAlpha = 1;
+  // Per-theme card-face presentation (decor only; business data below
+  // is dynamic, theme names never appear).
+  if (theme === 0) {
+    // Tech: circuit traces with nodes, top-right.
+    c.strokeStyle = p.accent;
+    c.fillStyle = p.accent;
+    c.lineWidth = 3;
+    c.globalAlpha = 0.75;
+    const traces: [number, number, number, number][] = [
+      [0.66, 0.16, 0.84, 0.16], [0.84, 0.16, 0.84, 0.30],
+      [0.72, 0.26, 0.92, 0.26], [0.92, 0.26, 0.92, 0.40],
+      [0.78, 0.36, 0.88, 0.36],
+    ];
+    for (const [x1, y1, x2, y2] of traces) {
+      c.beginPath(); c.moveTo(w * x1, h * y1); c.lineTo(w * x2, h * y2); c.stroke();
+      c.beginPath(); c.arc(w * x2, h * y2, 6, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 0.5;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
+      c.beginPath(); c.arc(w * (0.70 + i * 0.055), h * (0.72 + j * 0.09), 3.5, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1;
+  } else if (theme === 1) {
+    // Cute: Flink robot portrait (ears, antenna, face, blush).
+    const cx = w * 0.815;
+    const cy = h * 0.40;
+    const rw = w * 0.115;
+    const rh = h * 0.19;
+    c.fillStyle = "#ffffff";
+    c.strokeStyle = p.accent;
+    c.lineWidth = 5;
+    for (const sgn of [-1, 1]) {
+      c.beginPath();
+      c.roundRect(cx + sgn * rw - rw * 0.30, cy - rh * 1.28, rw * 0.60, rh * 0.72, rw * 0.28);
+      c.fill(); c.stroke();
+      c.fillStyle = "#ffd3e8";
+      c.beginPath();
+      c.roundRect(cx + sgn * rw - rw * 0.16, cy - rh * 1.12, rw * 0.32, rh * 0.44, rw * 0.15);
+      c.fill();
+      c.fillStyle = "#ffffff";
+    }
+    c.strokeStyle = p.accent;
+    c.lineWidth = 6;
+    c.beginPath(); c.moveTo(cx, cy - rh); c.lineTo(cx, cy - rh * 1.34); c.stroke();
+    c.fillStyle = p.accent;
+    c.beginPath(); c.arc(cx, cy - rh * 1.44, rh * 0.14, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ffffff";
+    c.strokeStyle = p.accent;
+    c.lineWidth = 5;
+    c.beginPath(); c.roundRect(cx - rw, cy - rh, rw * 2, rh * 2, rh * 0.55); c.fill(); c.stroke();
+    c.fillStyle = "#27356b";
+    for (const sgn of [-1, 1]) {
+      c.beginPath(); c.ellipse(cx + sgn * rw * 0.42, cy - rh * 0.18, rw * 0.13, rh * 0.20, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#ffffff";
+      c.beginPath(); c.arc(cx + sgn * rw * 0.42 + rw * 0.04, cy - rh * 0.26, rw * 0.045, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#27356b";
+    }
+    c.strokeStyle = "#27356b";
+    c.lineWidth = 5;
+    c.beginPath(); c.arc(cx, cy + rh * 0.28, rw * 0.30, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    c.fillStyle = "rgba(244,114,182,0.65)";
+    for (const sgn of [-1, 1]) {
+      c.beginPath(); c.ellipse(cx + sgn * rw * 0.68, cy + rh * 0.30, rw * 0.20, rh * 0.13, 0, 0, Math.PI * 2); c.fill();
+    }
+  } else {
+    // Black-gold: double gold frame + corner diamonds.
+    c.strokeStyle = p.accent;
+    c.globalAlpha = 0.9;
+    c.lineWidth = 4;
+    c.beginPath(); c.roundRect(22, 22, w - 44, h - 44, 34); c.stroke();
+    c.globalAlpha = 0.55;
+    c.lineWidth = 2;
+    c.beginPath(); c.roundRect(38, 38, w - 76, h - 76, 26); c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = p.accent;
+    for (const [dx, dy] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]] as const) {
+      c.save(); c.translate(dx, dy); c.rotate(Math.PI / 4);
+      c.fillRect(-9, -9, 18, 18); c.restore();
+    }
+  }
   c.fillStyle = p.text;
   c.textBaseline = "alphabetic";
   const pad = w * 0.07;
@@ -514,7 +603,8 @@ export function createGiftcardUnboxEngine(
     const aura = add(logo, geo, 6, -27.9, -25.5, -0.5);
     aura.scale.set(1.065, 1.075, 0.8);
   }
-  emblem(base, 0.024, -0.485, 1.125, 0, 0.017);
+  // Cute packaging shows the robot face on the front instead.
+  if (theme !== 1) emblem(base, 0.024, -0.485, 1.125, 0, 0.017);
 
   function silk(points: number[][], width: number, twists: number[], mode: number, mirror: number) {
     const curve = new T.CatmullRomCurve3(
@@ -568,6 +658,72 @@ export function createGiftcardUnboxEngine(
     0.36, [0.08, 0.15, 0.07, -0.1, -0.15, -0.12, 0.025, 0.22], 1, s);
   }
   box(bow, 0, 0.165, 0.086, 0.46, 0.364, 0.484, 0.157, 4).rotation.set(0.08, -0.1, 0.08);
+
+  // --- Per-theme packaging (geometry, not just palette) ---
+  // Same shader programs as the box, so idle prewarm still compiles
+  // everything before the click; extras dissolve with the box.
+  let hologramRings: T.Group | null = null;
+  const robotEars: T.Group[] = [];
+  let antennaBall: T.Mesh | null = null;
+  let pedestalRing: T.Mesh | null = null;
+  if (theme === 0) {
+    // Tech hologram: orbiting rings + floating shards around the box.
+    hologramRings = group(root, 0, -0.18, 0);
+    const ring1 = add(hologramRings, new T.TorusGeometry(2.08, 0.02, 10, 96), 6, 0, 0, 0);
+    ring1.rotation.x = Math.PI / 2 - 0.42;
+    const ring2 = add(hologramRings, new T.TorusGeometry(2.34, 0.013, 10, 96), 5, 0, 0.12, 0);
+    ring2.rotation.x = Math.PI / 2 + 0.30;
+    ring2.rotation.y = 0.5;
+    const ring3 = add(hologramRings, new T.TorusGeometry(1.86, 0.011, 10, 96), 6, 0, -0.55, 0);
+    ring3.rotation.x = Math.PI / 2 - 0.10;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      const shard = add(hologramRings,
+        new T.OctahedronGeometry(0.085 + (i % 3) * 0.035), i % 2 ? 5 : 6,
+        Math.cos(a) * 2.2, Math.sin(a * 2.3) * 0.85 - 0.1, Math.sin(a) * 1.15);
+      shard.rotation.set(a, a * 1.7, 0.4);
+    }
+  } else if (theme === 1) {
+    // Cute robot packaging: ears + antenna ride the lid; the glowing
+    // robot face sits on the box front. Flink robot identity kept.
+    for (const sgn of [-1, 1]) {
+      const ear = group(lid, sgn * 1.24, 0.66, -0.1);
+      ear.rotation.z = -sgn * 0.16;
+      box(ear, 0, 0, 0, 0.54, 0.68, 0.20, 0.20, 2);
+      box(ear, 0, -0.02, 0.115, 0.32, 0.44, 0.05, 0.14, 4);
+      robotEars.push(ear);
+    }
+    const antenna = add(lid, new T.CylinderGeometry(0.035, 0.045, 0.62, 10), 5, 0.62, 0.66, -0.55);
+    antenna.rotation.x = 0.22;
+    antennaBall = add(lid, new T.SphereGeometry(0.16, 20, 16), 6, 0.62, 1.04, -0.62);
+    for (const sgn of [-1, 1]) {
+      const eye = add(base, new T.SphereGeometry(0.115, 18, 14), 6, sgn * 0.44, -0.38, 1.10);
+      eye.scale.set(1, 1.35, 0.45);
+      const blush = add(base, new T.CircleGeometry(0.105, 20), 2, sgn * 0.74, -0.66, 1.115);
+      blush.scale.set(1.35, 0.8, 1);
+    }
+    const smile = add(base, new T.TorusGeometry(0.21, 0.038, 10, 32, Math.PI), 6, 0, -0.60, 1.11);
+    smile.rotation.z = Math.PI;
+  } else {
+    // Black-gold box: gold-foil trim bands, corner protectors, pedestal.
+    box(base, 0, -1.40, 0, 3.08, 0.09, 2.52, 0.04, 4);
+    pedestalRing = add(root, new T.TorusGeometry(1.92, 0.02, 10, 96), 4, 0, -1.48, 0);
+    pedestalRing.rotation.x = Math.PI / 2;
+    for (const y of [-0.22, -1.24]) {
+      box(base, 0, y, 1.115, 2.78, 0.075, 0.045, 0.02, 4);
+      box(base, 0, y, -1.115, 2.78, 0.075, 0.045, 0.02, 4);
+      box(base, 1.385, y, 0, 0.045, 0.075, 2.24, 0.02, 4);
+      box(base, -1.385, y, 0, 0.045, 0.075, 2.24, 0.02, 4);
+    }
+    box(lid, 0, -0.20, 1.20, 2.97, 0.07, 0.045, 0.02, 4);
+    box(lid, 0, -0.20, -1.20, 2.97, 0.07, 0.045, 0.02, 4);
+    box(lid, 1.48, -0.20, 0, 0.045, 0.07, 2.41, 0.02, 4);
+    box(lid, -1.48, -0.20, 0, 0.045, 0.07, 2.41, 0.02, 4);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      box(base, sx * 1.34, -1.28, sz * 1.07, 0.20, 0.34, 0.20, 0.05, 4);
+      box(base, sx * 1.34, -0.30, sz * 1.07, 0.20, 0.26, 0.20, 0.05, 4);
+    }
+  }
 
   // Card with dynamic face texture (1024×640, drawn once per face).
   const token = group(scene);
@@ -675,8 +831,8 @@ export function createGiftcardUnboxEngine(
     const size = new Float32Array(STAR_COUNT);
     const phase = new Float32Array(STAR_COUNT);
     for (let i = 0; i < STAR_COUNT; i++) {
-      pos[i * 3] = (rng() - 0.5) * 17;
-      pos[i * 3 + 1] = (rng() - 0.5) * 10;
+      pos[i * 3] = (rng() - 0.5) * 24;
+      pos[i * 3 + 1] = (rng() - 0.5) * 14;
       pos[i * 3 + 2] = -2.5 - rng() * 4;
       size[i] = 1.4 + rng() ** 3 * 4.2;
       phase[i] = rng() * Math.PI * 2;
@@ -732,6 +888,14 @@ export function createGiftcardUnboxEngine(
     applyDpr();
   }
 
+  // Fullscreen framing unit (Nova main.js): wide stages scale by
+  // height, narrow by width, so the box fills the viewport either way.
+  function stageUnit() {
+    return width > height
+      ? Math.min(width * 0.114, height * 0.176)
+      : Math.min(width * 0.198, height * 0.30, 190);
+  }
+
   // Timeline poses (Nova motion.js, verbatim math).
   function poseAt(time: number, t: number) {
     const push = at(t, 0.01, 0.75);
@@ -765,8 +929,8 @@ export function createGiftcardUnboxEngine(
     const bounce = pulse(t, 2.488, 0.161);
     const surge = 0.075 * pulse(t, 2.43, 0.172) - 0.023 * pulse(t, 2.688, 0.12);
     // Card width target: ~86% of stage width at settle.
-    const unit = Math.min(width * 0.198, height * 0.30, 190);
-    const cardW = Math.min(width * 0.88, unit * 5.6);
+    const unit = stageUnit();
+    const cardW = Math.min(width * (width > height ? 0.54 : 0.88), unit * 5.6);
     return {
       rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI) + settle * 0.016 * Math.sin(time * 1.65),
       ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce + settle * 0.027 * Math.sin(time * 1.245),
@@ -774,7 +938,7 @@ export function createGiftcardUnboxEngine(
       x: -0.154 * Math.sin(rise * Math.PI) + 0.11 * Math.sin(flip * Math.PI),
       y: -0.31 + 1.17 * rise - 0.86 * coast + 0.076 * arc + settle * 0.058 * Math.sin(time * 1.67),
       z: 0.001 + 0.69 * Math.sin(flip * Math.PI) + 0.295 * bounce,
-      scale: (cardW / (5 * unit)) * (0.085 + 0.264 * rise + 0.298 * at(t, 1.46, 1.86) + 0.353 * coast + surge) * (unit / 120),
+      scale: (cardW / (5 * unit)) * (0.085 + 0.264 * rise + 0.298 * at(t, 1.46, 1.86) + 0.353 * coast + surge),
       scan: at(t, 2.454, 3.365),
     };
   }
@@ -802,12 +966,25 @@ export function createGiftcardUnboxEngine(
     lid.position.set(pose.throwX, 0.59 + pose.throwY, -pose.lift * 1.12);
     bow.rotation.z = Math.sin(21 * time) * pose.charge * 0.026 + 0.11 * Math.sin(pose.lift * 8);
     bow.scale.y = 1 - 0.11 * pose.charge + 0.15 * Math.sin(pose.lift * 9);
+    if (hologramRings) {
+      hologramRings.rotation.y = time * 0.55;
+      hologramRings.rotation.z = Math.sin(time * 0.8) * 0.08;
+      hologramRings.scale.setScalar(1 + pose.charge * 0.07 + pose.blast * 0.38);
+    }
+    robotEars.forEach((ear, i) => {
+      ear.rotation.z = (i === 0 ? 0.16 : -0.16)
+        + Math.sin(time * 2.4 + i * 1.3) * (0.05 + pose.charge * 0.16);
+    });
+    if (antennaBall) {
+      antennaBall.scale.setScalar(1 + 0.16 * Math.sin(time * 3.2) + pose.charge * 0.35);
+    }
+    if (pedestalRing) pedestalRing.rotation.z = time * 0.35;
     base.rotation.x = pose.tumble;
     base.rotation.z = pose.tumble * 0.42;
     base.position.y = -pose.fall;
     lid.visible = pose.lift < 0.96;
-    // Camera framing: box unit ~ min(w*0.198, h*0.30) like the source.
-    const unit = Math.min(width * 0.198, height * 0.30, 190);
+    // Camera framing per the Nova source (wide vs narrow stage).
+    const unit = stageUnit();
     camera.fov = 2 * Math.atan(height / (26 * unit)) * 180 / Math.PI;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();

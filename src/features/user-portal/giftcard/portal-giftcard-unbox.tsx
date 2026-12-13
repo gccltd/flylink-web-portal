@@ -17,6 +17,9 @@ type Props = {
   face: GiftcardUnboxFace;
   /** Fired once when the unboxing settles (or is skipped). */
   onOpened: () => void;
+  /** Continue button on the settled fullscreen card (landing reopens
+   *  the sign-in dialog). The stage hides itself either way. */
+  onDismiss?: () => void;
 };
 
 type Phase = "idle" | "opening" | "opened";
@@ -36,19 +39,28 @@ function webgl2Available(): boolean {
   }
 }
 
-// Unboxing stage for the claim flow. three.js is dynamic-imported in
+// Fullscreen unboxing stage for the claim flow (fixed to the
+// viewport like the Nova source, per-theme packaging in the engine).
+// three.js is dynamic-imported in
 // idle time (never in the first-screen bundle) and prewarmed —
 // shaders compiled, card texture uploaded — before the user can
 // click. Reduced-motion or WebGL-unavailable visitors get the
 // existing CSS card version instead. Silent: no audio anywhere.
 // Always skippable; onOpened fires exactly once.
-export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Props) {
+export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDismiss }: Props) {
   const zh = locale === "zh";
   const snapshot = resolveGiftcardTheme(theme);
+  // Theme locks once opening starts: a late preview response must
+  // not swap packaging mid-flight (or remount the GL canvas). Before
+  // the click, a preview theme change recreates the engine on a
+  // fresh canvas (keyed below) so packaging matches the batch.
+  const [lockedTheme, setLockedTheme] = useState<typeof snapshot | null>(null);
+  const active = lockedTheme ?? snapshot;
   const [phase, setPhase] = useState<Phase>("idle");
   const [engineReady, setEngineReady] = useState(false);
   const [fallback, setFallback] = useState<"css" | "reduced" | null>(null);
   const [cssKey, setCssKey] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GiftcardUnboxEngine | null>(null);
@@ -91,7 +103,7 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
         .then((mod) => {
           if (cancelled || !canvasRef.current) return null;
           const engine = mod.createGiftcardUnboxEngine(
-            canvasRef.current, snapshot.themeId, faceRef.current);
+            canvasRef.current, active.themeId, faceRef.current);
           if (!engine) return null;
           engineRef.current = engine;
           const stage = stageRef.current;
@@ -134,9 +146,15 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
       engineRef.current = null;
       enginePromise.current = null;
     };
-    // Theme is fixed for the life of one unboxing stage; a new batch
-    // theme remounts via key from the parent when it matters.
-  }, [snapshot.themeId]);
+  }, [active.themeId]);
+
+  // Fullscreen stage: lock page scroll while it covers the viewport.
+  useEffect(() => {
+    if (dismissed) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [dismissed]);
 
   // Face updates (preview arriving) redraw the texture before play.
   useEffect(() => {
@@ -145,6 +163,7 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
 
   async function open() {
     if (phase !== "idle") return;
+    setLockedTheme(active);
     if (fallback === "reduced") {
       fireOpened();
       return;
@@ -179,12 +198,32 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
     }
   }
 
+  function dismiss() {
+    setDismissed(true);
+    onDismiss?.();
+  }
+
+  if (dismissed) return null;
+
+  const continueButton = phase === "opened" ? (
+    <button type="button" className="portal-giftcard-unbox__action" onClick={dismiss}>
+      <Gift aria-hidden="true" />
+      {zh ? "继续领取" : "Continue to claim"}
+    </button>
+  ) : null;
+
   if (fallback) {
     return (
-      <div className="portal-giftcard-unbox" data-theme={snapshot.themeId} data-phase={phase}>
+      <div
+        className="portal-giftcard-unbox"
+        data-theme={active.themeId}
+        data-packaging={active.packagingId}
+        data-fullscreen="true"
+        data-phase={phase}
+      >
         <PortalGiftcardThemeCard
           locale={locale}
-          theme={snapshot}
+          theme={active}
           headline={face.headline}
           detail={face.detail}
           badge={face.badge}
@@ -207,6 +246,7 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
             {zh ? "跳过动画" : "Skip animation"}
           </button>
         ) : null}
+        {continueButton}
       </div>
     );
   }
@@ -215,13 +255,15 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
     <div
       ref={stageRef}
       className="portal-giftcard-unbox portal-giftcard-unbox--gl"
-      data-theme={snapshot.themeId}
+      data-theme={active.themeId}
+      data-packaging={active.packagingId}
+      data-fullscreen="true"
       data-phase={phase}
       data-engine-ready={engineReady || undefined}
       role="img"
       aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
-      <canvas ref={canvasRef} className="portal-giftcard-unbox__canvas" aria-hidden="true" />
+      <canvas key={active.themeId} ref={canvasRef} className="portal-giftcard-unbox__canvas" aria-hidden="true" />
       <span className="portal-giftcard-unbox__sr-face">
         {face.brand} · {face.headline}
         {face.detail ? ` · ${face.detail}` : ""}
@@ -246,6 +288,7 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
           {zh ? "跳过动画" : "Skip animation"}
         </button>
       ) : null}
+      {continueButton}
     </div>
   );
 }

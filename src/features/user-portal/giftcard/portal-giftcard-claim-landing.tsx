@@ -113,6 +113,7 @@ export function PortalGiftcardClaimLanding({
             setOpened(true);
             setAuthDialogOpen(true);
           }}
+          onDismiss={() => setAuthDialogOpen(true)}
         />
       ) : (
         <PortalGiftcardThemeCard
