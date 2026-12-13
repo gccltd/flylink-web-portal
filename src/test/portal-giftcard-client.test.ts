@@ -172,7 +172,7 @@ test("unauthenticated preview parses the face and sends no session header", asyn
       monthlyTrafficGb: 50, durationDays: 30,
     },
   }));
-  const result = await client.preview!(CODE);
+  const result = await client.previewFace!(CODE);
   expect(result).toMatchObject({
     kind: "subscription", title: "月卡", monthlyTrafficGb: 50,
     durationDays: 30, amountUnits: null,
@@ -189,14 +189,14 @@ test("preview generic failure, rate limit and gate-off map without leaking", asy
   const invalid = clientWith(jsonResponse(400, {
     error: { code: "giftcard_code_invalid", message: "code is invalid or expired" },
   })).client;
-  await expect(invalid.preview!(CODE)).rejects.toMatchObject({ code: "invalid_code" });
+  await expect(invalid.previewFace!(CODE)).rejects.toMatchObject({ code: "invalid_code" });
   const limited = clientWith(jsonResponse(429, {
     error: { code: "giftcard_rate_limited" },
   }, { "retry-after": "30" })).client;
-  await expect(limited.preview!(CODE))
+  await expect(limited.previewFace!(CODE))
     .rejects.toMatchObject({ code: "rate_limited", retryAfterSeconds: 30 });
   const gated = clientWith(jsonResponse(503, {
     error: { code: "business_write_not_enabled" },
   })).client;
-  await expect(gated.preview!(CODE)).rejects.toMatchObject({ code: "not_enabled" });
+  await expect(gated.previewFace!(CODE)).rejects.toMatchObject({ code: "not_enabled" });
 });

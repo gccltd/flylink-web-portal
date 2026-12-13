@@ -19,6 +19,7 @@ const coinsResult: PortalGiftcardRedemption = {
   amountUnits: 500,
   coinsUsage: { issuedUnits: 500, availableUnits: 500, expiresAt: "2026-12-19T00:00:00.000Z" },
   subscriptionUsage: null,
+  theme: { themeId: "tech-future", themeVersion: "v1", packagingId: "tech-hologram", isFallback: true },
 };
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

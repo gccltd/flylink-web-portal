@@ -84,6 +84,10 @@
 }
 
 /* Display exceptions above the title tier. */
+/* Gift card theme face headline (amount/plan) is a display value. */
+.portal-v2-shell .portal-giftcard-theme-card .portal-giftcard-theme-card__headline {
+  font-size: 28px !important;
+}
 .portal-v2-shell .portal-v2-greeting h2 {
   font-size: 26px !important;
 }
