@@ -76,6 +76,11 @@ import {
   type PortalNotificationSeenMap
 } from "./notifications/portal-notifications";
 import type { PortalSupportTicket } from "./support/support-client";
+import type {
+  PortalSupportPrefill,
+  SupportRelatedOrderSelection,
+} from "./support/portal-support-panel";
+import { PortalGuideCenter, type GuideWizardIntent } from "./guide/portal-guide-center";
 import {
   AndroidPlatformIcon,
   ApplePlatformIcon,
@@ -136,7 +141,7 @@ const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-f
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
-const PortalSupportPanel = lazy(() => import("./support/portal-support-panel").then((module) => ({ default: module.PortalSupportPanel })));
+const PortalSupportPopup = lazy(() => import("./support/portal-support-popup").then((module) => ({ default: module.PortalSupportPopup })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
 
@@ -240,7 +245,7 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "redeem", label: "礼品卡", description: "输入礼品卡码领取 Coins 或订阅。", icon: TicketPercent },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
-  { id: "start", label: "订阅使用指南", description: "选择设备、下载客户端并完成连接。", icon: Wifi },
+  { id: "start", label: "指导中心", description: "搜索教程、下载客户端并完成连接。", icon: Wifi },
   { id: "support", label: "支持中心", description: "提交工单并查看客服回复。", icon: LifeBuoy }
 ];
 
@@ -482,7 +487,7 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
   return {
     dashboard: {
       label: uiText(locale, "概览", "Overview"),
-      description: uiText(locale, "查看账户状态、可用时间、流量和订阅使用指南。", "View account status, available time, usage, and the subscription guide.")
+      description: uiText(locale, "查看账户状态、可用时间、流量和指导中心。", "View account status, available time, usage, and the guide center.")
     },
     usage: {
       label: uiText(locale, "用量", "Usage"),
@@ -509,8 +514,8 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
       description: uiText(locale, "查看推荐链接、邀请进度和奖励。", "Review your referral link, invitation progress, and rewards.")
     },
     start: {
-      label: uiText(locale, "订阅使用指南", "Subscription guide"),
-      description: uiText(locale, "选择设备、下载客户端并完成连接。", "Choose a device, download a client, and connect step by step.")
+      label: uiText(locale, "指导中心", "Guide center"),
+      description: uiText(locale, "搜索教程、下载客户端并完成连接。", "Search tutorials, download a client, and connect step by step.")
     },
     profile: {
       label: uiText(locale, "个人中心", "Personal center"),
@@ -533,7 +538,7 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   redeem: { zh: "礼品卡", en: "Gift card" },
   referrals: { zh: "推荐", en: "Referral" },
-  start: { zh: "订阅使用指南", en: "Subscription guide" },
+  start: { zh: "指导中心", en: "Guide center" },
   support: { zh: "支持中心", en: "Support center" }
 };
 
@@ -1711,6 +1716,23 @@ export function UserPortalPage({
   // of leaving the user stuck mid-wizard with no way back.
   const [guideResetKey, setGuideResetKey] = useState(0);
 
+  // Global support popup: mounted once on first summon, then kept
+  // mounted (hidden) so drafts/list cache survive close/reopen.
+  // Summoning never navigates: the underlying view, scroll position
+  // and form state are untouched.
+  const [supportPopupOpen, setSupportPopupOpen] = useState(false);
+  const [supportPopupMounted, setSupportPopupMounted] = useState(false);
+  const [supportPrefill, setSupportPrefill] = useState<PortalSupportPrefill | null>(null);
+  const supportPrefillSeq = useRef(0);
+  const openSupportPopup = useCallback((intent?: Omit<PortalSupportPrefill, "seq">) => {
+    if (intent && Object.keys(intent).length > 0) {
+      supportPrefillSeq.current += 1;
+      setSupportPrefill({ ...intent, seq: supportPrefillSeq.current });
+    }
+    setSupportPopupMounted(true);
+    setSupportPopupOpen(true);
+  }, []);
+
   useEffect(() => {
     document.title = portalSession ? authCopy.shellDocumentTitle : authCopy.documentTitle;
   }, [authCopy.documentTitle, authCopy.shellDocumentTitle, portalSession]);
@@ -2429,12 +2451,30 @@ export function UserPortalPage({
   }
 
   function navigatePortalView(view: PortalView) {
+    // Support center is a global popup now (Cognito surface): the
+    // sidebar entry summons it over the current view instead of
+    // navigating. The legacy (non-Cognito) support form keeps its
+    // standalone view.
+    if (view === "support" && portalClient.cognitoMode) {
+      openSupportPopup();
+      return;
+    }
     setActivePaymentOrderRef(null);
     if (view === "start" && activeView === "start") {
       setGuideResetKey((key) => key + 1);
     }
     updatePortalView(view);
   }
+
+  // Legacy #portal=support deep link compatibility: land on the
+  // dashboard with the popup open instead of a standalone page.
+  useEffect(() => {
+    if (activeView === "support" && portalClient.cognitoMode && portalSession) {
+      openSupportPopup();
+      updatePortalView("dashboard");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, portalClient.cognitoMode, portalSession]);
 
   // Bell notification center (2026-12-12): aggregate support-ticket
   // replies and order/credit events from surfaces that already exist;
@@ -2443,7 +2483,6 @@ export function UserPortalPage({
   const [notificationTicketsLoading, setNotificationTicketsLoading] = useState(false);
   const [notificationSeen, setNotificationSeen] = useState<PortalNotificationSeenMap>(() =>
     readNotificationSeenMap(typeof window === "undefined" ? null : window.localStorage));
-  const [supportFocusTicketId, setSupportFocusTicketId] = useState<string | null>(null);
   const notificationSessionRef = portalSession?.sessionRef ?? null;
   const refreshNotificationTickets = useCallback(async () => {
     const supportClient = portalClient.support ?? null;
@@ -2481,8 +2520,7 @@ export function UserPortalPage({
   function selectPortalNotification(notification: PortalNotification) {
     persistNotificationSeen(markNotificationsSeen(notificationSeen, [notification]));
     if (notification.kind === "support" && notification.ticketId) {
-      setSupportFocusTicketId(notification.ticketId);
-      navigatePortalView("support");
+      openSupportPopup({ ticketId: notification.ticketId });
     } else {
       navigatePortalView("orders");
     }
@@ -3043,7 +3081,7 @@ export function UserPortalPage({
                 locale={locale}
                 pageTitle={activeView === "dashboard" ? uiText(locale, "账户概览", "Account overview") : activeViewCopy.label}
                 mobileTitle={activeView === "dashboard" ? uiText(locale, "概览", "Dashboard") : activeViewCopy.label}
-                supportActive={activeView === "support"}
+                supportActive={supportPopupOpen}
                 orderSearch={orderSearch}
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
@@ -3174,8 +3212,22 @@ export function UserPortalPage({
             onOpenWallet={() => setActiveView("wallet")}
           /></Suspense> : null}
           {activeView === "start" ? (
+            <PortalGuideCenter
+              locale={locale}
+              onOpenSupport={(category) => {
+                if (portalClient.cognitoMode) {
+                  openSupportPopup({ tab: "submit", category });
+                } else {
+                  navigatePortalView("support");
+                }
+              }}
+              onNavigate={(view) => navigatePortalView(view)}
+            >
+              {(intent: GuideWizardIntent) => (
             <UseGuide
-              key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}`}
+              key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}-${intent.seq}`}
+              initialPlatform={intent.platform ?? null}
+              autoStart={intent.autoStart}
               actionError={actionError}
               copiedOrderRef={copiedOrderRef}
               created={created}
@@ -3195,20 +3247,8 @@ export function UserPortalPage({
               rereadSubscriptionLink={rereadSubscriptionLink}
               currentSubscriptionReadGeneration={currentSubscriptionReadGeneration}
             />
-          ) : null}
-          {activeView === "support" && portalClient.cognitoMode ? (
-            <Suspense fallback={null}>
-            <PortalSupportPanel
-              locale={locale}
-              supportClient={portalClient.support ?? null}
-              sessionRef={portalSession.sessionRef ?? null}
-              sessionGeneration={sessionGeneration}
-              onSessionInvalid={invalidateSession}
-              initialTicketId={supportFocusTicketId}
-              contactEmail={readStoredPortalCognitoEmail()}
-              onNavigate={(view) => setActiveView(view)}
-            />
-            </Suspense>
+              )}
+            </PortalGuideCenter>
           ) : null}
           {activeView === "support" && !portalClient.cognitoMode ? (
             <SupportPanel
@@ -3273,6 +3313,13 @@ export function UserPortalPage({
               legacyPaymentOrders={paymentOrders}
               locale={locale}
               onOpenMarketplace={openMarketplace}
+              onOpenSupportOrder={(order: SupportRelatedOrderSelection) => {
+                if (portalClient.cognitoMode) {
+                  openSupportPopup({ tab: "submit", category: "subscription", relatedOrder: order });
+                } else {
+                  navigatePortalView("support");
+                }
+              }}
               onOpenServiceOrder={viewOrder}
               onOrderSearchChange={setOrderSearch}
               onSessionInvalid={invalidateSession}
@@ -3360,6 +3407,27 @@ export function UserPortalPage({
                   : undefined
               }}
             />
+            </Suspense>
+          ) : null}
+          {supportPopupMounted && portalClient.cognitoMode ? (
+            <Suspense fallback={null}>
+              <PortalSupportPopup
+                locale={locale}
+                open={supportPopupOpen}
+                onClose={() => setSupportPopupOpen(false)}
+                supportClient={portalClient.support ?? null}
+                sessionRef={portalSession.sessionRef ?? null}
+                sessionGeneration={sessionGeneration}
+                onSessionInvalid={invalidateSession}
+                contactEmail={readStoredPortalCognitoEmail()}
+                orderClients={{
+                  commerceClient: portalClient.commerce ?? null,
+                  rechargeClient: portalClient.recharge ?? null,
+                  sessionRef: portalSession.sessionRef ?? null,
+                }}
+                prefill={supportPrefill}
+                onNavigate={(view) => navigatePortalView(view)}
+              />
             </Suspense>
           ) : null}
       </PortalAppShell>
@@ -4691,7 +4759,9 @@ function UseGuide({
   revealOrCreateSubscriptionLink,
   resetSubscriptionLink,
   rereadSubscriptionLink,
-  currentSubscriptionReadGeneration
+  currentSubscriptionReadGeneration,
+  initialPlatform = null,
+  autoStart = false
 }: {
   actionError: string;
   copiedOrderRef: string | null;
@@ -4713,14 +4783,17 @@ function UseGuide({
   resetSubscriptionLink: (idempotencyKey: string, requestRef: string) => Promise<string>;
   rereadSubscriptionLink: () => Promise<string | null>;
   currentSubscriptionReadGeneration: () => number;
+  /** Guide-center intent: preselect a platform / skip the welcome stage. */
+  initialPlatform?: "windows" | "macos" | "android" | "ios" | null;
+  autoStart?: boolean;
 }) {
   const desktopViewport = useDesktopScrollRegion();
   type GuidePlatformId = "ios" | "android" | "harmony" | "macos" | "windows" | "linux";
   type GuideClientId = "clash" | "clashmi" | "hiddify";
   type GuideStepAction = "download" | "copy" | "import" | "connect" | "verify";
 
-  const [guideStarted, setGuideStarted] = useState(false);
-  const [guidePlatform, setGuidePlatform] = useState<GuidePlatformId | null>(null);
+  const [guideStarted, setGuideStarted] = useState(autoStart);
+  const [guidePlatform, setGuidePlatform] = useState<GuidePlatformId | null>(initialPlatform);
   const [guideClient, setGuideClient] = useState<GuideClientId | null>(null);
   const [tutorialStepIndex, setTutorialStepIndex] = useState(0);
   const [visibleSubscriptionUrl, setVisibleSubscriptionUrl] = useState("");
@@ -5377,7 +5450,7 @@ function UseGuide({
 
   return (
     <section
-      aria-label={uiText(locale, "订阅使用指南", "Subscription guide")}
+      aria-label={uiText(locale, "配置向导", "Setup wizard")}
       className="portal-use-card portal-start-guide"
       data-access={needsPlanDesktop ? "needs-plan" : undefined}
     >
@@ -5386,7 +5459,7 @@ function UseGuide({
           <span className="portal-start-kicker">
             {needsPlanDesktop
               ? uiText(locale, "开始前", "Before you start")
-              : uiText(locale, "订阅使用指南", "Subscription guide")}
+               : uiText(locale, "配置向导", "Setup wizard")}
           </span>
           <h2>
             {needsPlanDesktop

@@ -82,10 +82,10 @@ for (const width of [1920, 1600, 1440, 1366, 1280, 1024, 768, 390]) {
       return !!el && menuEl.contains(el);
     });
     expect(painted, 'menu left edge is painted (not clipped by an ancestor)').toBe(true);
-    // Scoped to the menu: the page also has a "查看订阅使用指南" button outside it.
+    // Scoped to the menu: the page also has a "查看指导中心" button outside it.
     await expect(menu.getByRole('button', { name: '查看订阅' })).toBeVisible();
     await expect(menu.getByRole('button', { name: '重置订阅链接' })).toBeVisible();
-    await expect(menu.getByRole('button', { name: '订阅使用指南' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: '指导中心' })).toBeVisible();
     expect(errors).toEqual([]);
     // Toggle closes the menu again.
     await more.click();
