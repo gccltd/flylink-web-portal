@@ -52,8 +52,8 @@ export const GIFTCARD_THEME_META: Record<PortalGiftcardThemeId, {
     art: "/assets/giftcard-themes/tech-future.webp",
   },
   "cute-flink": {
-    taglineZh: "萌宠陪伴 · 轻松上网",
-    taglineEn: "A cute companion for easy browsing",
+    taglineZh: "萌系机器人 · 轻松上网",
+    taglineEn: "A robot companion for easy browsing",
     art: "/assets/giftcard-themes/cute-flink.webp",
   },
   "black-gold": {

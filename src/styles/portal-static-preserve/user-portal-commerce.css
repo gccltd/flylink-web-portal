@@ -7090,16 +7090,38 @@
 }
 
 /* Gift card unboxing stage + auth dialog + arrival notice
-   (2026-12-13). One WebGL canvas over a CSS gradient backdrop —
-   no stacked 2D layers. Reduced-motion / no-WebGL render the CSS
-   theme card in the same box. */
+   (2026-12-13). Fullscreen stage pinned to the viewport like the
+   Nova source (not a local card-area effect): one WebGL canvas over
+   a per-theme CSS gradient backdrop — no stacked 2D layers. Each
+   theme carries its own packaging in the engine (hologram rings /
+   Flink robot / black-gold trim + pedestal). Reduced-motion /
+   no-WebGL render the CSS theme card centered on the same
+   fullscreen backdrop. Auth dialog (z 90) sits above the stage. */
 .portal-giftcard-unbox {
-  position: relative;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  height: 100dvh;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 20px;
-  min-height: 320px;
   display: grid;
+  place-items: center;
+  background:
+    radial-gradient(90% 130% at 85% 0%, rgba(56, 225, 255, 0.35), transparent 55%),
+    radial-gradient(80% 120% at 8% 110%, rgba(124, 58, 237, 0.45), transparent 60%),
+    linear-gradient(150deg, #03051b 0%, #0a1e52 60%, #123a8f 100%);
+}
+.portal-giftcard-unbox[data-theme="cute-flink"] {
+  background:
+    radial-gradient(90% 130% at 85% 0%, rgba(255, 183, 213, 0.55), transparent 55%),
+    radial-gradient(80% 120% at 8% 110%, rgba(147, 197, 253, 0.5), transparent 60%),
+    linear-gradient(150deg, #2a0a2e 0%, #60204f 60%, #9442ed 130%);
+}
+.portal-giftcard-unbox[data-theme="black-gold"] {
+  background:
+    radial-gradient(90% 130% at 85% 0%, rgba(212, 175, 55, 0.3), transparent 55%),
+    radial-gradient(80% 120% at 8% 110%, rgba(146, 110, 32, 0.35), transparent 60%),
+    linear-gradient(150deg, #050505 0%, #171410 60%, #262017 100%);
 }
 .portal-giftcard-unbox--gl {
   background:
@@ -7147,7 +7169,7 @@
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: 20px;
+  bottom: max(28px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
@@ -7178,8 +7200,8 @@
 .portal-giftcard-unbox__skip {
   position: absolute;
   z-index: 3;
-  right: 14px;
-  bottom: 14px;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.35);
@@ -7191,7 +7213,8 @@
   cursor: pointer;
 }
 .portal-giftcard-unbox:not(.portal-giftcard-unbox--gl) .portal-giftcard-theme-card {
-  min-height: 320px;
+  width: min(880px, 92vw);
+  min-height: min(56dvh, 480px);
 }
 .portal-giftcard-result__actions {
   display: flex;
@@ -7315,9 +7338,9 @@
 .portal-giftcard-arrival__dismiss svg { width: 16px; height: 16px; }
 
 @media (max-width: 560px) {
-  .portal-giftcard-unbox { min-height: 280px; }
   .portal-giftcard-unbox:not(.portal-giftcard-unbox--gl) .portal-giftcard-theme-card {
-    min-height: 280px;
+    width: min(92vw, 560px);
+    min-height: min(58dvh, 420px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -7333,4 +7356,12 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+.portal-giftcard-theme-card__robot {
+  width: 44%;
+  object-fit: contain;
+  -webkit-mask-image: none;
+  mask-image: none;
+  padding: 4% 3% 4% 0;
+  box-sizing: border-box;
 }
