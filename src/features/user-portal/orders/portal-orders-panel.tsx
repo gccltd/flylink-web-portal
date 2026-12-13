@@ -34,6 +34,13 @@ import {
 import type { PortalPaymentOrder } from "../user-portal-client";
 import type { PortalWalletLedgerEntry } from "../wallet/api-contract";
 import { useDesktopScrollRegion } from "../use-desktop-scroll-region";
+import { PortalOrderDropdown } from "./portal-order-dropdown";
+import { PortalOrderPagination } from "./portal-order-pagination";
+import {
+  readStoredOrderPageSize,
+  storeOrderPageSize,
+  type PortalOrderPageSize
+} from "./portal-order-pagination-model";
 import type { SupportRelatedOrderSelection } from "../support/support-order-types";
 import {
   buildPortalOrderCenterItems,
@@ -520,6 +527,20 @@ export function PortalOrdersPanel({
   const [statusFilter, setStatusFilter] = useState<"all" | PortalOrderCenterStatus>("all");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
   const [recordKind, setRecordKind] = useState<PortalActivityRecordKind>("all");
+  /*
+   * Pagination (2026-12-13): the backends expose cursor batches without a
+   * total count and there is no unified order-activity endpoint, so the
+   * page bar pages over loaded records and the next-page control fetches
+   * the next cursor batch from the server when the loaded pages run out.
+   * It never claims a server-side total. Page size drives the commerce
+   * list limit (server re-request on change) and is persisted per account.
+   */
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PortalOrderPageSize>(() =>
+    readStoredOrderPageSize(sessionRef)
+  );
+  const [loadingMoreCoins, setLoadingMoreCoins] = useState(false);
+  const pendingAdvanceRef = useRef(false);
   const [selectedLedgerDetailRef, setSelectedLedgerDetailRef] =
     useState<string | null>(null);
   // Without a ledger source the panel is orders-only and the record-kind
@@ -606,6 +627,16 @@ export function PortalOrdersPanel({
   const [rechargeContinuationError, setRechargeContinuationError] = useState<
     Exclude<PortalRechargePaymentRedirectResult, "redirected"> | null
   >(null);
+  useEffect(() => {
+    setPage(1);
+    pendingAdvanceRef.current = false;
+  }, [filter, recordKind, statusFilter, sort, orderSearch]);
+
+  useEffect(() => {
+    setPageSize(readStoredOrderPageSize(sessionRef));
+    setPage(1);
+  }, [sessionRef]);
+
   const showsCoins = filter === "all" || filter === "coins_consumption";
   const showsRecharge = filter === "all" || filter === "coin_recharge";
 
@@ -733,8 +764,8 @@ export function PortalOrdersPanel({
     if (!append && listCurrent(current, requestId)) setListState({ phase: "loading" });
     try {
       const page = await current.commerceClient.listOrders(cursor
-        ? { sessionRef: current.sessionRef, limit: 25, ...cursor }
-        : { sessionRef: current.sessionRef, limit: 25 });
+        ? { sessionRef: current.sessionRef, limit: pageSize, ...cursor }
+        : { sessionRef: current.sessionRef, limit: pageSize });
       if (!listCurrent(current, requestId)) return;
       const pageRefs = new Set(page.orders.map((order) => order.orderRef));
       if (pageRefs.size !== page.orders.length || (append && page.orders.some((order) => visibleOrderRefsRef.current.has(order.orderRef)))) {
@@ -762,7 +793,7 @@ export function PortalOrdersPanel({
     } catch (error) {
       applyListFailure(error, current, requestId, append);
     }
-  }, [applyListFailure, listCurrent]);
+  }, [applyListFailure, listCurrent, pageSize]);
 
   useEffect(() => {
     listRequestRef.current += 1;
@@ -787,7 +818,9 @@ export function PortalOrdersPanel({
     const loadMoreRequestId = loadMoreRequestRef.current + 1;
     loadMoreRequestRef.current = loadMoreRequestId;
     loadingCursorsRef.current.set(cursorKey, loadMoreRequestId);
+    setLoadingMoreCoins(true);
     void loadList(nextCursor, true).finally(() => {
+      setLoadingMoreCoins(false);
       if (
         currentRef.current === current
         && loadingCursorsRef.current.get(cursorKey) === loadMoreRequestId
@@ -942,6 +975,49 @@ export function PortalOrdersPanel({
       item
     }));
   }, [activityRows, ledgerAvailable, visibleItems]);
+  const pageCount = Math.max(1, Math.ceil(displayedRows.length / pageSize));
+  const currentPage = Math.min(Math.max(1, page), pageCount);
+  const pagedRows = useMemo(
+    () => displayedRows.slice(
+      (currentPage - 1) * pageSize,
+      currentPage * pageSize
+    ),
+    [currentPage, displayedRows, pageSize]
+  );
+  const hasMoreOnServer = Boolean(
+    (showsCoins && nextCursor)
+    || (showsLedger && ledger?.nextCursor)
+  );
+  const loadingMoreActivity = loadingMoreCoins
+    || Boolean(showsLedger && ledger?.loadingMore);
+  // Next-page overflow: once the fetched batch lands and there are rows
+  // beyond the current page, advance. If the batch adds nothing visible
+  // (filters) or the server is exhausted, stay on the current page.
+  useEffect(() => {
+    if (!pendingAdvanceRef.current || loadingMoreActivity) return;
+    if (displayedRows.length > currentPage * pageSize) {
+      pendingAdvanceRef.current = false;
+      setPage(currentPage + 1);
+    } else if (!hasMoreOnServer) {
+      pendingAdvanceRef.current = false;
+    }
+  }, [currentPage, displayedRows.length, hasMoreOnServer, loadingMoreActivity, pageSize]);
+  const loadMoreActivity = useCallback(() => {
+    pendingAdvanceRef.current = true;
+    if (showsCoins && nextCursor) loadMore();
+    if (showsLedger && ledger?.nextCursor && !ledger.loadingMore) {
+      ledger.loadMore();
+    }
+  }, [ledger, loadMore, nextCursor, showsCoins, showsLedger]);
+  const changePageSize = useCallback((next: PortalOrderPageSize) => {
+    storeOrderPageSize(sessionRef, next);
+    setPage(1);
+    pendingAdvanceRef.current = false;
+    // Changing the size re-requests the commerce list from the server
+    // with the new limit (loadList depends on pageSize); filters, search
+    // and sort are preserved and the page returns to the first page.
+    setPageSize(next);
+  }, [sessionRef]);
   const coinSourceFailed = showsCoins
     && (visibleListState.phase === "unavailable" || visibleListState.phase === "error");
   const ledgerSourceFailed = showsLedger
@@ -1319,33 +1395,48 @@ export function PortalOrdersPanel({
         </span>
       </p>
 
+      <div className="portal-orders-header">
+        <h2 className="portal-orders-title">
+          {copy(locale, "订单记录", "Order records")}
+        </h2>
+        <button
+          aria-hidden={useContextualEmptyState ? "true" : undefined}
+          className="portal-primary-button compact portal-toolbar-create portal-orders-marketplace-button"
+          data-empty-hidden={useContextualEmptyState ? "true" : undefined}
+          ref={toolbarMarketplaceButtonRef}
+          tabIndex={useContextualEmptyState ? -1 : undefined}
+          type="button"
+          onClick={onOpenMarketplace}
+        >
+          {copy(locale, "前往商城", "Go to Marketplace")}
+        </button>
+      </div>
+
       <div className="portal-order-toolbar">
         {ledgerAvailable ? (
-          <label>
-            <span>{copy(locale, "记录类型", "Record type")}</span>
-            <select
-              value={recordKind}
-              onChange={(event) => setRecordKind(event.target.value as PortalActivityRecordKind)}
-            >
-              <option value="all">{copy(locale, "全部记录", "All records")}</option>
-              <option value="orders">{copy(locale, "仅订单", "Orders only")}</option>
-              <option value="ledger">{copy(locale, "仅账变", "Activity only")}</option>
-            </select>
-          </label>
+          <PortalOrderDropdown
+            label={copy(locale, "记录类型", "Record type")}
+            value={recordKind}
+            options={[
+              { value: "all", label: copy(locale, "全部记录", "All records") },
+              { value: "orders", label: copy(locale, "订单记录", "Orders") },
+              { value: "ledger", label: copy(locale, "账变记录", "Wallet activity") }
+            ]}
+            onChange={setRecordKind}
+          />
         ) : null}
-        <label>
-            <span>{copy(locale, "订单类型", "Order type")}</span>
-            <select
-              value={filter}
-              disabled={effectiveRecordKind === "ledger"}
-              onChange={(event) => onFilterChange(event.target.value as PortalOrdersFilter)}
-            >
-              <option value="all">{copy(locale, "全部", "All")}</option>
-              <option value="coins_consumption">{copy(locale, "商城消费", "Marketplace purchases")}</option>
-              <option value="coin_recharge">{copy(locale, "充值订单", "Coins recharges")}</option>
-              <option value="plans_services">{copy(locale, "套餐与服务", "Plans and services")}</option>
-            </select>
-          </label>
+        <PortalOrderDropdown
+          label={copy(locale, "订单类型", "Order type")}
+          value={filter}
+          disabled={effectiveRecordKind === "ledger"}
+          options={[
+            { value: "all", label: copy(locale, "全部", "All") },
+            { value: "coins_consumption", label: copy(locale, "商城消费", "Marketplace purchases") },
+            { value: "coin_recharge", label: copy(locale, "Coins充值订单", "Coins recharges") },
+            { value: "plans_services", label: copy(locale, "套餐与服务", "Plans and services") }
+          ]}
+          onChange={onFilterChange}
+        />
         <label className="portal-order-search-control">
           <span>{copy(locale, "搜索订单", "Search orders")}</span>
           <span
@@ -1358,42 +1449,32 @@ export function PortalOrdersPanel({
               className="portal-order-search-input"
               value={orderSearch}
               onChange={(event) => onOrderSearchChange(event.target.value)}
-              placeholder={copy(locale, "订单 / 商品或服务 / 状态", "Order / product or service / status")}
+              placeholder={copy(locale, "订单号 / 商品或服务 / 状态", "Order no. / product or service / status")}
             />
           </span>
         </label>
-        <label>
-          <span>{copy(locale, "状态", "Status")}</span>
-          <select
-            value={statusFilter}
-            disabled={effectiveRecordKind === "ledger"}
-            onChange={(event) => setStatusFilter(event.target.value as "all" | PortalOrderCenterStatus)}
-          >
-            <option value="all">{copy(locale, "全部状态", "All statuses")}</option>
-            <option value="in_progress">{copy(locale, "处理中", "In progress")}</option>
-            <option value="successful">{copy(locale, "已完成", "Completed")}</option>
-            <option value="attention">{copy(locale, "需要处理", "Needs attention")}</option>
-            <option value="closed">{copy(locale, "已关闭", "Closed")}</option>
-          </select>
-        </label>
-        <label>
-          <span>{copy(locale, "排序", "Sort")}</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value as "newest" | "oldest")}>
-            <option value="newest">{copy(locale, "最新创建", "Newest")}</option>
-            <option value="oldest">{copy(locale, "最早创建", "Oldest")}</option>
-          </select>
-        </label>
-        <button
-          aria-hidden={useContextualEmptyState ? "true" : undefined}
-          className="portal-primary-button compact portal-toolbar-create"
-          data-empty-hidden={useContextualEmptyState ? "true" : undefined}
-          ref={toolbarMarketplaceButtonRef}
-          tabIndex={useContextualEmptyState ? -1 : undefined}
-          type="button"
-          onClick={onOpenMarketplace}
-        >
-          {copy(locale, "前往商城", "Go to Marketplace")}
-        </button>
+        <PortalOrderDropdown
+          label={copy(locale, "状态", "Status")}
+          value={statusFilter}
+          disabled={effectiveRecordKind === "ledger"}
+          options={[
+            { value: "all", label: copy(locale, "全部状态", "All statuses") },
+            { value: "in_progress", label: copy(locale, "处理中", "In progress") },
+            { value: "successful", label: copy(locale, "已完成", "Completed") },
+            { value: "attention", label: copy(locale, "需要处理", "Needs attention") },
+            { value: "closed", label: copy(locale, "已关闭", "Closed") }
+          ]}
+          onChange={setStatusFilter}
+        />
+        <PortalOrderDropdown
+          label={copy(locale, "排序", "Sort")}
+          value={sort}
+          options={[
+            { value: "newest", label: copy(locale, "最新创建", "Newest") },
+            { value: "oldest", label: copy(locale, "最早创建", "Oldest") }
+          ]}
+          onChange={setSort}
+        />
       </div>
 
       {visibleListState.phase === "loading" && showsCoins ? (
@@ -1540,7 +1621,7 @@ export function PortalOrdersPanel({
                         : copy(locale, "暂无符合条件的订单", "No matching orders")}
                 </td>
               </tr>
-            ) : displayedRows.map((row) => {
+            ) : pagedRows.map((row) => {
               if (row.kind === "ledger") return renderLedgerRow(row.entry);
               const item = row.item;
               const expanded = selectedDetailKey === item.key;
@@ -1680,15 +1761,6 @@ export function PortalOrdersPanel({
           </tbody>
         </table>
       </div>
-      {nextCursor && coinOrders.length > 0 && showsCoins && (visibleListState.phase === "ready" || visibleListState.phase === "empty") ? (
-        <button
-          className="portal-orders-load-more"
-          type="button"
-          onClick={loadMore}
-        >
-          {copy(locale, "加载更多消费订单", "Load more consumption orders")}
-        </button>
-      ) : null}
       {showsLedger && ledger?.loadMoreError ? (
         <div
           className="portal-wallet-state"
@@ -1705,19 +1777,18 @@ export function PortalOrdersPanel({
             </button>
           ) : null}
         </div>
-      ) : showsLedger && ledger?.nextCursor && ledgerState?.phase === "ready" ? (
-        <button
-          aria-busy={ledger.loadingMore}
-          className="portal-orders-load-more"
-          disabled={ledger.loadingMore}
-          type="button"
-          onClick={() => ledger.loadMore()}
-        >
-          {ledger.loadingMore
-            ? copy(locale, "正在加载更多流水…", "Loading more activity…")
-            : copy(locale, "加载更多流水", "Load more activity")}
-        </button>
       ) : null}
+      <PortalOrderPagination
+        locale={locale}
+        loadedCount={displayedRows.length}
+        page={currentPage}
+        pageSize={pageSize}
+        hasMoreOnServer={hasMoreOnServer}
+        loadingMore={loadingMoreActivity}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        onLoadMore={loadMoreActivity}
+      />
     </section>
   );
 }

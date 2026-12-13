@@ -210,16 +210,16 @@ describe("orders panel load states", () => {
       .mockResolvedValueOnce({ orders: [OLDER_ORDER], nextCursor: null });
     renderPanel({ commerceClient: commerceClient(listOrders as never) });
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    fireEvent.click(screen.getByRole("button", { name: "加载更多消费订单" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     await screen.findByRole("button", { name: /order_consumption_000/ });
     expect(listOrders).toHaveBeenCalledTimes(2);
     expect(listOrders.mock.calls[1]?.[0]).toEqual({
       sessionRef: "session_alpha",
-      limit: 25,
+      limit: 10,
       afterCreatedAt: ORDER.createdAt,
       afterOrderRef: ORDER.orderRef
     });
-    expect(screen.queryByRole("button", { name: "加载更多消费订单" })).toBeNull();
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
   });
 
   test("load more: double-clicking load-more issues only one page fetch (cursor guard)", async () => {
@@ -232,7 +232,7 @@ describe("orders panel load states", () => {
       .mockImplementationOnce(() => gate.promise);
     renderPanel({ commerceClient: commerceClient(listOrders as never) });
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    const button = screen.getByRole("button", { name: "加载更多消费订单" });
+    const button = screen.getByRole("button", { name: "下一页" });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(listOrders).toHaveBeenCalledTimes(2);
@@ -266,7 +266,7 @@ describe("orders panel load states", () => {
     });
     await screen.findByRole("button", { name: /order_consumption_001/ });
     expect(screen.getByText("Coins 入账")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "加载更多流水" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     expect(loadMore).toHaveBeenCalledTimes(1);
   });
 
@@ -279,7 +279,7 @@ describe("orders panel load states", () => {
       })
     });
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    const button = screen.getByRole("button", { name: "正在加载更多流水…" });
+    const button = screen.getByRole("button", { name: "下一页" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-busy", "true");
   });

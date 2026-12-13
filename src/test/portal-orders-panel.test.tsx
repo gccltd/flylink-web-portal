@@ -36,7 +36,16 @@ import type {
   PortalSubscriptionRequest
 } from "../features/user-portal/user-portal-client";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+// Custom dropdown interaction: open the labelled trigger, click the option.
+function chooseOrderDropdown(label: string, optionLabel: string) {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}`) }));
+  fireEvent.click(screen.getByRole("option", { name: optionLabel }));
+}
 
 test("opening a delivered data-pack order automatically reads delivery and drops it when closed", async () => {
   const packOrder: PortalCoinOrder = {
@@ -538,45 +547,52 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
     expect(screen.queryByRole("group", { name: "订单类型" })).toBeNull();
-    expect(screen.getByRole("combobox", { name: "订单类型" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^订单类型/ })).toBeInTheDocument();
+    expect(document.querySelector(".portal-orders-panel select")).toBeNull();
     expect(document.querySelector(".portal-orders-filters")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^(全部|商城消费|充值订单|套餐与服务)$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(全部|商城消费|Coins充值订单|套餐与服务)$/ })).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Coins 消费订单" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Coins 充值订单" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "历史订单" })).toBeNull();
   });
 
-  test.each(["zh", "en"] as const)("%s retains a native controlled order-type selector on narrow screens", async (locale) => {
+  test.each(["zh", "en"] as const)("%s retains a custom controlled order-type dropdown on narrow screens", async (locale) => {
     const restoreViewport = installMobileViewport();
     try {
       const fixture = compactOrderFixture(locale);
       const onFilterChange = vi.fn();
       render(createElement(PortalOrdersPanel, { ...fixture.props, onFilterChange }));
       await screen.findByRole("button", { name: new RegExp(fixture.refs.coin) });
-      const select = screen.getByRole("combobox", {
-        name: locale === "zh" ? "订单类型" : "Order type"
-      });
-      expect(select.tagName).toBe("SELECT");
-      expect(select).toHaveValue("all");
-      expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(
+      const label = locale === "zh" ? "订单类型" : "Order type";
+      const trigger = screen.getByRole("button", { name: new RegExp(`^${label}`) });
+      expect(trigger.tagName).toBe("BUTTON");
+      expect(trigger).toHaveAttribute("data-value", "all");
+      expect(document.querySelector(".portal-orders-panel select")).toBeNull();
+      fireEvent.click(trigger);
+      expect(within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent)).toEqual(
         locale === "zh"
-          ? ["全部", "商城消费", "充值订单", "套餐与服务"]
+          ? ["全部", "商城消费", "Coins充值订单", "套餐与服务"]
           : ["All", "Marketplace purchases", "Coins recharges", "Plans and services"]
       );
+      fireEvent.keyDown(trigger, { key: "Escape" });
+      expect(screen.queryByRole("listbox")).toBeNull();
+      const optionLabels: Record<string, string> = locale === "zh"
+        ? { plans_services: "套餐与服务", coin_recharge: "Coins充值订单", coins_consumption: "商城消费", all: "全部" }
+        : { plans_services: "Plans and services", coin_recharge: "Coins recharges", coins_consumption: "Marketplace purchases", all: "All" };
       for (const [filter, visibleRef, hiddenRef] of [
         ["plans_services", fixture.refs.service, fixture.refs.coin],
         ["coin_recharge", fixture.refs.recharge, fixture.refs.service],
         ["coins_consumption", fixture.refs.coin, fixture.refs.recharge]
       ] as const) {
-        fireEvent.change(select, { target: { value: filter } });
-        expect(select).toHaveValue(filter);
+        chooseOrderDropdown(label, optionLabels[filter]);
+        expect(trigger).toHaveAttribute("data-value", filter);
         expect(onFilterChange).toHaveBeenLastCalledWith(filter);
         expect(await screen.findByRole("button", { name: new RegExp(visibleRef) })).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: new RegExp(hiddenRef) })).toBeNull();
       }
-      fireEvent.change(select, { target: { value: "all" } });
-      expect(select).toHaveValue("all");
+      chooseOrderDropdown(label, optionLabels.all);
+      expect(trigger).toHaveAttribute("data-value", "all");
       expect(onFilterChange).toHaveBeenCalledTimes(4);
       expect(onFilterChange).toHaveBeenLastCalledWith("all");
       expect(document.querySelector(".portal-orders-filters")).toBeNull();
@@ -675,11 +691,11 @@ describe("PortalOrdersPanel", () => {
       });
     }
     render(createElement(Harness));
-    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "attention" } });
+    chooseOrderDropdown("Status", "Needs attention");
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     expect(onFilterChange).toHaveBeenCalledExactlyOnceWith("all");
     expect(onOrderSearchChange).toHaveBeenCalledExactlyOnceWith("");
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("all");
+    expect(screen.getByRole("button", { name: /^Status/ })).toHaveAttribute("data-value", "all");
     const search = screen.getByRole("textbox", { name: "Search orders" });
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
@@ -1869,7 +1885,7 @@ describe("PortalOrdersPanel", () => {
       expect(tableWrap).not.toHaveAttribute("data-empty");
       expect(tableWrap).toHaveAttribute("role", "region");
       expect(tableWrap).toHaveAttribute("tabindex", "0");
-      fireEvent.change(screen.getByLabelText("Status"), { target: { value: "closed" } });
+      chooseOrderDropdown("Status", "Closed");
       await waitFor(() => {
         expect(tableWrap?.querySelector(".portal-order-empty-state")).toBeInTheDocument();
         expect(tableWrap).toHaveAttribute("data-empty", "true");
@@ -2002,7 +2018,7 @@ describe("PortalOrdersPanel", () => {
       await act(async () => root.render(renderPanel("old")));
       const panel = within(container);
       fireEvent.click(await panel.findByRole("button", { name: new RegExp(ORDER.orderRef) }));
-      fireEvent.click(panel.getByRole("button", { name: "Load more consumption orders" }));
+      fireEvent.click(panel.getByRole("button", { name: "Next page" }));
       await waitFor(() => {
         expect(oldClient.getOrder).toHaveBeenCalledTimes(1);
         expect(oldClient.listOrders).toHaveBeenCalledTimes(2);
@@ -2056,13 +2072,13 @@ describe("PortalOrdersPanel", () => {
 
     await waitFor(() => expect(client.listOrders).toHaveBeenCalledWith({
       sessionRef: "session_current",
-      limit: 25
+      limit: 10
     }));
     expect(await screen.findByRole("button", { name: /order_consumption_001/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Load more consumption orders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await waitFor(() => expect(client.listOrders).toHaveBeenLastCalledWith({
       sessionRef: "session_current",
-      limit: 25,
+      limit: 10,
       afterCreatedAt: "2026-07-27T12:00:00.000Z",
       afterOrderRef: "order_consumption_001"
     }));
@@ -2189,13 +2205,13 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    const more = screen.getByRole("button", { name: "Load more consumption orders" });
+    const more = screen.getByRole("button", { name: "Next page" });
     fireEvent.click(more);
     fireEvent.click(more);
     expect(client.listOrders).toHaveBeenCalledTimes(2);
     expect(client.listOrders).toHaveBeenLastCalledWith({
       sessionRef: "session_paged",
-      limit: 25,
+      limit: 10,
       afterCreatedAt: ORDER.createdAt,
       afterOrderRef: ORDER.orderRef
     });
@@ -2459,7 +2475,7 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    fireEvent.click(screen.getByRole("button", { name: "Load more consumption orders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     view.rerender(createElement(PortalOrdersPanel, {
       locale: "en",
       commerceClient: newClient,
@@ -2468,16 +2484,16 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
     await waitFor(() => expect(newClient.listOrders).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "Load more consumption orders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await act(async () => oldPage.resolve({ orders: [ORDER], nextCursor: null }));
-    fireEvent.click(screen.getByRole("button", { name: "Load more consumption orders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(newClient.listOrders).toHaveBeenCalledTimes(2);
     await act(async () => newPage.resolve({ orders: [ORDER], nextCursor: null }));
     expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry consumption orders" }));
     await waitFor(() => expect(newClient.listOrders).toHaveBeenLastCalledWith({
       sessionRef: "session_same_cursor",
-      limit: 25,
+      limit: 10,
       afterCreatedAt: ORDER.createdAt,
       afterOrderRef: ORDER.orderRef
     }));
@@ -2501,17 +2517,17 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
     await screen.findByRole("button", { name: /order_consumption_001/ });
-    fireEvent.click(screen.getByRole("button", { name: "Load more consumption orders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /order_consumption_001/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Load more consumption orders" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
     const retry = screen.getByRole("button", { name: "Retry consumption orders" });
     fireEvent.click(retry);
     fireEvent.click(retry);
     expect(client.listOrders).toHaveBeenCalledTimes(3);
     await waitFor(() => expect(client.listOrders).toHaveBeenLastCalledWith({
       sessionRef: "session_retry_cursor",
-      limit: 25,
+      limit: 10,
       ...cursor
     }));
     await act(async () => retryPage.resolve({ orders: [secondOrder], nextCursor: null }));
@@ -2604,20 +2620,20 @@ describe("PortalOrdersPanel", () => {
     const table = screen.getByRole("table", { name: "订单流水" });
     const rowCount = () => within(table).getAllByRole("row").length - 1;
 
-    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "ledger" } });
+    chooseOrderDropdown("记录类型", "账变记录");
     expect(rowCount()).toBe(1);
     expect(screen.getByText("Coins 入账")).toBeInTheDocument();
     expect(screen.queryByText("月付 50 GB")).not.toBeInTheDocument();
     // Order-only selects do not scope ledger rows, so they disable.
-    expect(screen.getByLabelText("订单类型")).toBeDisabled();
-    expect(screen.getByLabelText("状态")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^订单类型/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^状态/ })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "orders" } });
+    chooseOrderDropdown("记录类型", "订单记录");
     expect(rowCount()).toBe(4);
     expect(screen.queryByText("Coins 入账")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("订单类型")).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^订单类型/ })).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText("记录类型"), { target: { value: "all" } });
+    chooseOrderDropdown("记录类型", "全部记录");
     expect(rowCount()).toBe(5);
   });
 
@@ -2627,7 +2643,7 @@ describe("PortalOrdersPanel", () => {
     for (const ref of Object.values(fixture.refs)) {
       await screen.findByRole("button", { name: new RegExp(ref) });
     }
-    expect(screen.queryByLabelText("记录类型")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^记录类型/ })).not.toBeInTheDocument();
     const table = screen.getByRole("table", { name: "订单流水" });
     expect(within(table).getAllByRole("row")).toHaveLength(5);
   });
