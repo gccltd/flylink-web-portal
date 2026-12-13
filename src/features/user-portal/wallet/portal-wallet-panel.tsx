@@ -498,10 +498,8 @@ function WalletGuide({
               <span className="portal-wallet-guide__rule-icon" aria-hidden="true">
                 <Icon size={17} />
               </span>
-              <div>
-                <strong>{rule.title}</strong>
-                <p>{rule.body}</p>
-              </div>
+              <strong>{rule.title}</strong>
+              <p>{rule.body}</p>
             </li>
           );
         })}
