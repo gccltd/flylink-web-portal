@@ -3188,6 +3188,7 @@ export function UserPortalPage({
               model={walletModel}
               rechargeModel={rechargeModel}
               onOpenOrderActivity={() => navigatePortalView("orders")}
+              onOpenSupport={() => navigatePortalView("support")}
             />
             </Suspense>
           ) : null}

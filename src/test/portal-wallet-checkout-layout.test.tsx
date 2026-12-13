@@ -35,46 +35,62 @@ function recharge(overrides: Partial<PortalRechargeModel> = {}): PortalRechargeM
   };
 }
 
-test.each(["zh", "en"] as const)("%s wallet keeps balance, recharge, activity and guide in four ordered regions", (locale) => {
+test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split regions, tier select, capsule recharge, no provider branding", (locale) => {
   const model = recharge();
-  render(createElement(PortalWalletPanel, { locale, model: wallet, rechargeModel: model }));
+  const onOpenSupport = vi.fn();
+  render(createElement(PortalWalletPanel, { locale, model: wallet, rechargeModel: model, onOpenSupport }));
   const zh = locale === "zh";
-  expect(screen.queryByRole("heading", { name: zh ? "钱包总览" : "Wallet overview" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: zh ? "账户总览" : "Account overview" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  const offers = screen.getByRole("list", { name: zh ? "Coins 充值档位" : "Coins recharge denominations" });
-  const cards = within(offers).getAllByRole("listitem");
-  expect(cards).toHaveLength(6);
-  expect(within(offers).queryAllByText(zh ? "到账 Coins" : "Coins to receive")).toHaveLength(0);
-  expect(within(offers).queryAllByText(zh ? "支付金额" : "Payment amount")).toHaveLength(0);
-  expect(within(cards[2]).getByText("50 Coins")).toBeInTheDocument();
-  expect(within(cards[2]).getByText("CNY 50.00")).toBeInTheDocument();
+  // Server denominations render as a radio group; picking one creates nothing.
+  const offers = screen.getByRole("radiogroup", { name: zh ? "Coins 充值档位" : "Coins recharge denominations" });
+  const options = within(offers).getAllByRole("radio");
+  expect(options).toHaveLength(6);
+  expect(within(options[2]).getByText("50 Coins")).toBeInTheDocument();
+  expect(within(options[2]).getByText("¥50.00")).toBeInTheDocument();
+  expect(options[0]).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(options[2]);
+  expect(options[2]).toHaveAttribute("aria-checked", "true");
+  expect(options[2]).toHaveClass("portal-recharge-offer-option--selected");
+  expect(model.openDialog).not.toHaveBeenCalled();
+  expect(model.createOrder).not.toHaveBeenCalled();
   const balance = screen.getByRole("region", { name: zh ? "余额" : "Balance" });
-  expect(within(balance).queryByRole("heading")).not.toBeInTheDocument();
-  expect(within(balance).queryByRole("button", { name: zh ? "刷新钱包" : "Refresh Wallet" })).not.toBeInTheDocument();
-  expect(within(balance).queryByText(zh ? "正常" : "Active")).not.toBeInTheDocument();
-  expect(within(offers).queryAllByText(zh ? "支付宝" : "Alipay", { exact: true })).toHaveLength(0);
-  expect(within(cards[2]).getByRole("button")).toHaveTextContent(zh ? "支付宝支付" : "Pay with Alipay");
-  expect(balance.compareDocumentPosition(offers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(balance).getByText(zh ? "账户正常" : "Account active")).toBeInTheDocument();
+  expect(within(balance).getByText("155", { selector: "strong" })).toBeInTheDocument();
   const amounts = balance.querySelector(".portal-wallet-balance-grid");
-  expect(amounts?.children).toHaveLength(5);
-  expect(amounts?.firstElementChild).toHaveClass("portal-wallet-balance-grid__spendable");
-  expect(amounts?.firstElementChild).toHaveTextContent("155");
-  expect(amounts?.children[1]).toHaveTextContent("120");
-  expect(amounts?.children[2]).toHaveTextContent("30");
-  expect(amounts?.children[3]).toHaveTextContent("5");
-  expect(amounts?.children[4]).toHaveTextContent(zh ? "订单预留9" : "Order reserved9");
-  expect(balance.querySelector(".portal-wallet-status-grid")).toHaveTextContent(zh ? "待确认奖励4" : "Pending rewards4");
-  const activity = screen.getByRole("region", { name: zh ? "近期账变明细" : "Recent Wallet activity" });
+  expect(amounts?.children).toHaveLength(4);
+  expect(amounts?.children[0]).toHaveTextContent("120");
+  expect(amounts?.children[1]).toHaveTextContent("30");
+  expect(amounts?.children[2]).toHaveTextContent("5");
+  expect(amounts?.children[3]).toHaveTextContent(zh ? "9订单预留" : "9Order reserved");
+  expect(balance.querySelector(".portal-wallet-pending-note")).toHaveTextContent(zh ? /待确认奖励 4/ : /Pending rewards 4/);
+  const activity = screen.getByRole("region", { name: zh ? "近期账单明细" : "Recent Wallet activity" });
   const guide = screen.getByRole("complementary", { name: zh ? "钱包规则指南" : "Wallet guide" });
   const rechargeRegion = screen.getByRole("region", { name: zh ? "充值 Coins" : "Recharge Coins" });
-  expect(balance.parentElement).toBe(rechargeRegion.parentElement);
-  expect(balance.parentElement).toBe(activity.parentElement);
-  expect(balance.parentElement).toBe(guide.parentElement);
-  expect(activity.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(within(cards[2]).getByRole("button"));
+  // Left column owns balance/recharge/activity; the guide sits in the rail.
+  const main = document.querySelector(".portal-wallet-overview__main");
+  const rail = document.querySelector(".portal-wallet-overview__rail");
+  expect(main?.contains(balance)).toBe(true);
+  expect(main?.contains(rechargeRegion)).toBe(true);
+  expect(main?.contains(activity)).toBe(true);
+  expect(rail?.contains(guide)).toBe(true);
+  expect(balance.compareDocumentPosition(rechargeRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(rechargeRegion.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // No payment-provider branding anywhere on the wallet surface.
+  expect(document.body).not.toHaveTextContent(/支付宝|Alipay|微信支付|WeChat Pay|PayPal/i);
+  expect(document.querySelector('img[src*="alipay"]')).toBeNull();
+  // One capsule button creates exactly one order for the selected tier,
+  // even on a double click in the same tick.
+  const submit = screen.getByRole("button", { name: zh ? "立即充值" : "Recharge now" });
+  expect(submit).toHaveClass("portal-wallet-recharge__submit");
+  fireEvent.click(submit);
+  fireEvent.click(submit);
   expect(model.openDialog).toHaveBeenCalledTimes(1);
   expect(model.createOrder).toHaveBeenCalledExactlyOnceWith("layout_offer_50");
   expect(vi.mocked(model.openDialog).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(model.createOrder).mock.invocationCallOrder[0]);
+  // Support summon delegates to the caller (global popup / support view).
+  fireEvent.click(screen.getByRole("button", { name: zh ? "前往支持中心" : "Open support center" }));
+  expect(onOpenSupport).toHaveBeenCalledTimes(1);
 });
 
 test.each([
@@ -98,20 +114,24 @@ test.each([
 test("unknown creation recovers the original attempt instead of offering a different denomination", () => {
   const model = recharge({ unresolvedCreateOfferRef: "layout_offer_30", error: "create_unknown" });
   render(createElement(PortalWalletPanel, { locale: "zh", model: wallet, rechargeModel: model }));
-  expect(screen.queryByRole("list", { name: "Coins 充值档位" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup", { name: "Coins 充值档位" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "立即充值" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "确认本次充值订单" }));
   expect(model.openDialog).toHaveBeenCalledTimes(1);
   expect(model.createOrder).not.toHaveBeenCalled();
 });
 
-test("busy inline denominations cannot open a second create attempt", () => {
+test("busy wallet cannot open a second create attempt from tiers or the capsule", () => {
   const model = recharge({ busy: true });
   render(createElement(PortalWalletPanel, { locale: "en", model: wallet, rechargeModel: model }));
-  const offers = screen.getByRole("list", { name: "Coins recharge denominations" });
-  for (const button of within(offers).getAllByRole("button")) {
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
+  const offers = screen.getByRole("radiogroup", { name: "Coins recharge denominations" });
+  for (const option of within(offers).getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+    fireEvent.click(option);
   }
+  const submit = screen.getByRole("button", { name: "Creating order…" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
   expect(model.openDialog).not.toHaveBeenCalled();
   expect(model.createOrder).not.toHaveBeenCalled();
 });

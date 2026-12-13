@@ -294,8 +294,8 @@ test.describe('wallet-orders merge: desktop interactions', () => {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
     await installMergeMocks(page);
     await page.goto('/#portal=wallet', { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: '近期账变明细' })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText('Coins 入账')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '近期账单明细' })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('table', { name: '近期 Coins 钱包流水' }).getByText(/Coins 入账$/)).toBeVisible();
     // The left nav no longer carries a "我的订单" entry.
     const nav = page.getByRole('navigation', { name: '用户中心导航' });
     await expect(nav.getByRole('button', { name: '我的订单' })).toHaveCount(0);
