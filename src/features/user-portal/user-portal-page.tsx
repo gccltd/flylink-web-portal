@@ -80,7 +80,7 @@ import type {
   PortalSupportPrefill,
   SupportRelatedOrderSelection,
 } from "./support/portal-support-panel";
-import { PortalGuideCenter, type GuideWizardIntent } from "./guide/portal-guide-center";
+import type { GuideWizardIntent } from "./guide/portal-guide-center";
 import {
   AndroidPlatformIcon,
   ApplePlatformIcon,
@@ -141,6 +141,7 @@ const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-f
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
+const PortalGuideCenter = lazy(() => import("./guide/portal-guide-center").then((module) => ({ default: module.PortalGuideCenter })));
 const PortalSupportPopup = lazy(() => import("./support/portal-support-popup").then((module) => ({ default: module.PortalSupportPopup })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
@@ -3212,6 +3213,7 @@ export function UserPortalPage({
             onOpenWallet={() => setActiveView("wallet")}
           /></Suspense> : null}
           {activeView === "start" ? (
+            <Suspense fallback={null}>
             <PortalGuideCenter
               locale={locale}
               onOpenSupport={(category) => {
@@ -3249,6 +3251,7 @@ export function UserPortalPage({
             />
               )}
             </PortalGuideCenter>
+            </Suspense>
           ) : null}
           {activeView === "support" && !portalClient.cognitoMode ? (
             <SupportPanel
