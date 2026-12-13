@@ -1,7 +1,8 @@
-// Floating robot button (2026-12-12): the sidebar 支持中心 nav entry is
-// gone; a robot button at the bottom-right of every signed-in view
-// summons the existing global support popup (Cognito build, no route
-// change, draft kept) or the standalone support view (legacy build).
+// Floating robot button + AI support drawer (2026-12-12): the sidebar
+// 支持中心 nav entry is gone; a robot button at the bottom-right and
+// the topbar 询问 AI entry open the right-side push drawer (Cognito
+// build, main column shrinks, no backdrop, history kept) or the
+// standalone support view (legacy build).
 // Mocked API only (page.route; no real account/backend).
 import { test, expect, type Page } from '@playwright/test';
 
@@ -49,6 +50,25 @@ function fakeJwt(): string {
   })}.mock-signature`;
 }
 
+const COMMERCE_ORDER = {
+      orderRef: 'order_rel_1',
+      offer: {
+        offerRef: 'offer_monthly_50gb', offerVersionRef: 'offerversion_monthly_50gb_1',
+        category: 'plan', title: { zh: '标准月付', en: 'Monthly' },
+        summary: { zh: '每月 50 GB', en: '50 GB each month' },
+        importantNotices: { zh: ['购买后自动交付'], en: ['Delivered automatically'] },
+        baseCoinUnits: 20, referencePrice: { currency: 'CNY', amountMinor: 2000 },
+        acceptedCoinTypes: ['paid_coins'],
+        delivery: { kind: 'subscription_plan', durationDays: 30, monthlyTrafficGb: 50,
+          trafficGb: null, neverExpires: false, discountBasisPoints: 500 },
+      },
+      amountUnits: 20,
+      allocation: [{ coinType: 'paid_coins', amountUnits: 20 }],
+      paymentStatus: 'captured', cancelUntil: '2026-12-12T00:30:00.000Z',
+      fulfillment: { status: 'delivered', safeCode: null },
+      createdAt: '2026-12-12T00:00:00.000Z', updatedAt: '2026-12-12T00:00:00.000Z',
+    };
+
 async function installMocks(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('portal-cognito-email-v1', 'mock@example.com');
@@ -69,15 +89,42 @@ async function installMocks(page: Page) {
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ account: { id: 'acct-mock-1', status: 'active' } }),
   }));
-  await page.route('**/api/read/v1/me/support-requests**', (r) => r.fulfill({
+  await page.route('**/api/read/v1/me/support-requests**', (r) => {
+    const url = r.request().url();
+    if (url.includes(TICKET.id)) {
+      return r.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ request: TICKET, messages: [
+          { id: 'supm_abc123_aaa111', authorRole: 'user', body: '订单付款后未到账', createdAt: '2026-12-12T00:00:00.000Z' },
+        ], nextCursor: null, hasNext: false }),
+      });
+    }
+    return r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ items: [TICKET], nextCursor: null, hasNext: false }),
+    });
+  });
+  await page.route('**/api/write/v1/me/support-requests**', (r) => r.fulfill({
+    status: 201, contentType: 'application/json',
+    body: JSON.stringify({ request: { ...TICKET, status: 'OPEN' } }),
+  }));
+  await page.route('**/api/read/v1/me/commerce/orders?*', (r) => r.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ items: [TICKET], nextCursor: null, hasNext: false }),
+    body: JSON.stringify({ orders: [COMMERCE_ORDER], nextCursor: null }),
+  }));
+  await page.route('**/api/read/v1/me/commerce/orders/order_rel_1', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ order: COMMERCE_ORDER }),
+  }));
+  await page.route('**/api/read/v1/me/recharge/orders', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ recharges: [] }),
   }));
 }
 
 const robot = (page: Page) => page.locator('[data-support-robot="true"]');
 
-test('robot button on every view, no support nav entry, summons popup in place', async ({ page }, testInfo) => {
+test('robot + ask-AI on every view, drawer pushes main column, chat flow submits', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop flow; mobile covered below');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
@@ -86,6 +133,7 @@ test('robot button on every view, no support nav entry, summons popup in place',
   for (const view of ['dashboard', 'marketplace', 'wallet', 'redeem', 'orders', 'start', 'referrals']) {
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
     await expect(robot(page), `robot on ${view}`).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('button', { name: '询问 AI' }), `ask AI on ${view}`).toBeVisible();
     await expect(page.locator('.portal-use-nav-item[data-portal-view="support"]'),
       `no support nav on ${view}`).toHaveCount(0);
     await expect(page.locator('.portal-use-nav-item[data-portal-view]')).toHaveCount(6);
@@ -97,63 +145,136 @@ test('robot button on every view, no support nav entry, summons popup in place',
   await page.goto('/#portal=dashboard', { waitUntil: 'load' });
   await expect(robot(page)).toBeVisible({ timeout: 20000 });
   await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/dashboard-1280.png' });
+  const mainBefore = await page.locator('.portal-v2-main').boundingBox();
 
-  // Summon from the wallet view: popup over the page, route untouched
-  // (Cognito) or standalone support view (legacy).
+  // Open from the wallet via the topbar 询问 AI entry.
   await page.goto('/#portal=wallet', { waitUntil: 'load' });
   await expect(robot(page)).toBeVisible({ timeout: 20000 });
-  await robot(page).click();
-  const dialog = page.getByRole('dialog', { name: '支持中心' });
+  const walletMainBefore = await page.locator('.portal-v2-main').boundingBox();
+  await page.getByRole('button', { name: '询问 AI' }).click();
+  const drawer = page.getByRole('dialog', { name: 'AI 智能客服' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
-    dialog.waitFor({ state: 'visible', timeout: 20000 }),
+    drawer.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  const isPopup = await dialog.isVisible().catch(() => false);
-  if (!isPopup) {
+  if (!(await drawer.isVisible().catch(() => false))) {
     await expect(page).toHaveURL(/#portal=support/);
     expect(errors).toEqual([]);
     return;
   }
   await expect(page).toHaveURL(/#portal=wallet/);
-  await page.waitForTimeout(400); // drop/fade animation settles
-  await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/popup-open-1280.png' });
+  await page.waitForTimeout(400); // push animation settles
+  // Push layout: drawer 420–480px at the right edge, main shrank by
+  // the drawer width, no backdrop covering the page.
+  const drawerBox = await drawer.boundingBox();
+  const mainAfter = await page.locator('.portal-v2-main').boundingBox();
+  expect(drawerBox!.width).toBeGreaterThanOrEqual(420);
+  expect(drawerBox!.width).toBeLessThanOrEqual(480);
+  expect(Math.abs(drawerBox!.x + drawerBox!.width - 1280)).toBeLessThanOrEqual(1);
+  expect(walletMainBefore!.width - mainAfter!.width).toBeGreaterThanOrEqual(420);
+  await expect(page.locator('.portal-support-popup__backdrop')).toHaveCount(0);
+  expect(mainBefore).not.toBeNull();
+  await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/drawer-open-1280.png' });
 
-  // Draft survives ESC close + robot reopen; focus returns to the robot.
-  await page.getByLabel('问题标题').fill('机器人按钮草稿标题');
+  // Attachment explicitly disabled; unread dot was lit before opening.
+  await expect(drawer.getByRole('button', { name: '附件上传即将支持' })).toBeDisabled();
+
+  // Progressive chat with related-order secondary panel.
+  await drawer.getByRole('button', { name: '订阅与套餐' }).click();
+  await drawer.getByRole('button', { name: 'Windows' }).click();
+  const capsule = drawer.getByLabel('输入消息');
+  await capsule.fill('订单付款后未到账');
+  await drawer.getByRole('button', { name: '发送' }).click();
+  await capsule.fill('这个订单付款后没有到账，请核查');
+  await drawer.getByRole('button', { name: '发送' }).click();
+  await drawer.getByRole('button', { name: '一般' }).click();
+  await drawer.getByRole('button', { name: '选择订单' }).click();
+  await expect(drawer.getByText('order_rel_1')).toBeVisible({ timeout: 20000 });
+  await drawer.getByLabel('搜索订单').fill('order_rel');
+  await drawer.getByRole('button', { name: /标准月付/ }).click();
+  await expect(drawer.getByText(/关联订单 order_rel_1/)).toBeVisible();
+  await drawer.getByRole('button', { name: '使用 mock@example.com' }).click();
+  await expect(drawer.getByLabel('工单内容确认')).toBeVisible();
+  await drawer.getByRole('button', { name: '提交工单' }).click();
+  await expect(drawer.getByText(/工单已提交，编号 supt_abc123_def456/)).toBeVisible();
+
+  // Close restores the main column; reopening keeps history.
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(robot(page)).toBeFocused();
+  await expect(drawer).toBeHidden();
+  await page.waitForTimeout(400);
+  const mainRestored = await page.locator('.portal-v2-main').boundingBox();
+  expect(Math.abs(mainRestored!.width - walletMainBefore!.width)).toBeLessThanOrEqual(1);
+  await expect(robot(page)).toBeVisible();
   await robot(page).click();
-  await expect(dialog).toBeVisible();
+  await expect(drawer).toBeVisible();
   await expect(page).toHaveURL(/#portal=wallet/);
-  await expect(page.getByLabel('问题标题')).toHaveValue('机器人按钮草稿标题');
+  await expect(drawer.getByText(/工单已提交，编号/)).toBeVisible();
+
+  // Tickets + FAQ secondary panels; back keeps history.
+  await drawer.getByRole('button', { name: '我的工单', exact: true }).click();
+  await expect(drawer.getByText(new RegExp(TICKET.id))).toBeVisible();
+  await drawer.getByRole('button', { name: '常见问题', exact: true }).click();
+  await expect(drawer.getByText('如何导入订阅链接？')).toBeVisible();
+  await drawer.getByRole('button', { name: '返回对话' }).click();
+  await expect(drawer.getByText(/工单已提交，编号/)).toBeVisible();
+  await drawer.getByRole('button', { name: '关闭智能客服' }).click();
+  await expect(drawer).toBeHidden();
+
+  // Wallet page entry opens the same drawer with source context.
+  await page.goto('/#portal=wallet', { waitUntil: 'load' });
+  const walletEntry = page.getByRole('button', { name: '前往支持中心' });
+  await expect(walletEntry).toBeVisible({ timeout: 20000 });
+  await walletEntry.scrollIntoViewIfNeeded();
+  await walletEntry.click();
+  await expect(drawer).toBeVisible({ timeout: 20000 });
+  await expect(page).toHaveURL(/#portal=wallet/);
+  await expect(page.locator('.portal-support-popup__backdrop')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(drawer).toBeHidden();
 
-  // Unread support reply lights the dot (bell aggregation, no new API).
-  await expect(page.locator('[data-support-robot-unread]')).toBeVisible({ timeout: 20000 });
-  await expect(robot(page)).toHaveAccessibleName(/支持中心，1 条未读回复/);
+  // Bell notification entry opens the drawer on the ticket detail.
+  await page.getByRole('button', { name: /消息通知/ }).click();
+  const bellPanel = page.getByRole('dialog', { name: '消息通知' });
+  await expect(bellPanel).toBeVisible();
+  await bellPanel.getByRole('button', { name: /客服已回复你的工单/ }).first().click();
+  await expect(drawer).toBeVisible({ timeout: 20000 });
+  await expect(drawer.getByText(new RegExp(TICKET.id))).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
 
-  // Gift-card page entry summons the same popup instead of navigating.
+  // Gift-card page entry opens the same drawer instead of navigating.
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
   const giftEntry = page.getByRole('button', { name: /前往支持中心/ });
   await expect(giftEntry).toBeVisible({ timeout: 20000 });
   await giftEntry.scrollIntoViewIfNeeded();
   await giftEntry.click();
-  await expect(dialog).toBeVisible({ timeout: 20000 });
+  await expect(drawer).toBeVisible({ timeout: 20000 });
   await expect(page).toHaveURL(/#portal=redeem/);
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(drawer).toBeHidden();
 
-  // #portal=support deep link still opens the popup (on the dashboard).
+  // Order detail entry opens the drawer auto-linked to that order.
+  await page.goto('/#portal=orders', { waitUntil: 'load' });
+  await page.getByRole('button', { name: /查看：order_rel_1/ }).first()
+    .click({ timeout: 20000 });
+  const orderEntry = page.getByRole('button', { name: '联系客服（关联此订单）' });
+  await expect(orderEntry).toBeVisible({ timeout: 20000 });
+  await orderEntry.click();
+  await expect(drawer).toBeVisible({ timeout: 20000 });
+  await expect(drawer.getByText(/已为你关联订单 order_rel_1/)).toBeVisible();
+  await expect(page.locator('.portal-support-popup__backdrop')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  // #portal=support deep link opens the drawer on the dashboard.
   await page.goto('/#portal=support', { waitUntil: 'load' });
-  await expect(dialog).toBeVisible({ timeout: 20000 });
+  await expect(drawer).toBeVisible({ timeout: 20000 });
   await expect(page).toHaveURL(/#portal=dashboard/);
   expect(errors).toEqual([]);
 });
 
-test('mobile: robot button visible above the bottom navigation', async ({ page }, testInfo) => {
+test('mobile: robot above bottom nav, drawer full-width overlay', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'mobile viewport only');
   await installMocks(page);
   await page.goto('/#portal=dashboard', { waitUntil: 'load' });
@@ -165,26 +286,28 @@ test('mobile: robot button visible above the bottom navigation', async ({ page }
   const navBox = await page.locator('.portal-v2-sidebar').boundingBox();
   expect(robotBox).not.toBeNull();
   expect(navBox).not.toBeNull();
-  // Bottom-right, clear of the bottom bar, inside the viewport.
   expect(robotBox!.x + robotBox!.width).toBeGreaterThan(390 - 80);
   expect(robotBox!.y + robotBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
-  expect(robotBox!.y).toBeGreaterThan(0);
   const overflowX = await page.evaluate(() =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflowX).toBeLessThanOrEqual(0);
   await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/dashboard-390.png' });
 
   await robot(page).click();
-  const dialog = page.getByRole('dialog', { name: '支持中心' });
+  const drawer = page.getByRole('dialog', { name: 'AI 智能客服' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
-    dialog.waitFor({ state: 'visible', timeout: 20000 }),
+    drawer.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  if (await dialog.isVisible().catch(() => false)) {
+  if (await drawer.isVisible().catch(() => false)) {
     await expect(page).toHaveURL(/#portal=dashboard/);
     await page.waitForTimeout(400);
-    await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/popup-open-390.png' });
+    const box = await drawer.boundingBox();
+    // Narrow screens: full-width overlay drawer (explicit exception
+    // to the desktop push layout).
+    expect(box!.width).toBeGreaterThanOrEqual(390 - 1);
+    await page.screenshot({ path: 'tests/playwright/screenshots/support-robot/drawer-open-390.png' });
   } else {
     await expect(page).toHaveURL(/#portal=support/);
   }

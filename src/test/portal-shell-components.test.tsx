@@ -160,7 +160,7 @@ describe("Portal desktop shell components", () => {
     expect(onNotificationSelect).toHaveBeenCalledTimes(1);
     expect(onNotificationSelect.mock.calls[0][0].ticketId).toBe("supt_abc123_def456");
     expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "帮助" }));
+    fireEvent.click(screen.getByRole("button", { name: "询问 AI" }));
     expect(onOpenSupport).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("menuitem", { name: "个人资料" }));

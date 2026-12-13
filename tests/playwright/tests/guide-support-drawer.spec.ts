@@ -1,7 +1,7 @@
-// Guide center + global support popup (2026-12-12). Mocked API only
+// Guide center + AI support drawer (2026-12-12). Mocked API only
 // (page.route; no real account/backend). The Cognito build renders the
-// guide center + popup; the legacy CI build keeps the standalone
-// support page, so popup assertions skip there.
+// guide center + drawer; the legacy CI build keeps the standalone
+// support page, so drawer assertions skip there.
 import { test, expect, type Page } from '@playwright/test';
 
 const now = new Date();
@@ -78,7 +78,7 @@ async function installMocks(page: Page, counts: { supportList: number }) {
   });
 }
 
-test('guide center search/fold/summon + popup draft/tab request counts', async ({ page }) => {
+test('guide center search/fold/summon + drawer history/request counts', async ({ page }) => {
   const counts = { supportList: 0 };
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
@@ -104,53 +104,58 @@ test('guide center search/fold/summon + popup draft/tab request counts', async (
   await expect(page.getByText(/先更新订阅，或换一条线路再试/)).toBeVisible();
 
   // Baseline: the bell notification center also reads the support list
-  // once at page load; popup assertions use the delta from here.
+  // once at page load; drawer assertions use the delta from here.
   await page.waitForTimeout(500);
   const baselineList = counts.supportList;
 
-  // Bottom human entry summons the popup without a route change
+  // Bottom human entry opens the drawer without a route change
   // (Cognito build); legacy build navigates to the support page.
   const human = page.getByRole('button', { name: '联系人工客服' }).last();
   await human.scrollIntoViewIfNeeded();
   await human.click();
-  const dialog = page.getByRole('dialog', { name: '支持中心' });
+  const dialog = page.getByRole('dialog', { name: 'AI 智能客服' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
     dialog.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  test.skip(!(await dialog.isVisible().catch(() => false)), 'legacy build: no popup');
+  test.skip(!(await dialog.isVisible().catch(() => false)), 'legacy build: no drawer');
   await expect(page).toHaveURL(/#portal=start/);
-  await expect(page.getByText('附件上传即将支持')).toBeVisible();
+  // No backdrop: the drawer pushes in beside the main column.
+  await expect(page.locator('.portal-support-popup__backdrop')).toHaveCount(0);
+  await expect(dialog.getByText('附件上传即将支持')).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  // Opening the drawer alone issues no ticket-list request.
+  await page.waitForTimeout(400);
+  expect(counts.supportList).toBe(baselineList);
 
-  // First open: exactly one support list request.
+  // Category was prefilled by the guide entry: platform question first.
+  await dialog.getByRole('button', { name: '跳过' }).click();
+  const capsule = dialog.getByLabel('输入消息');
+  await capsule.fill('草稿标题六个字');
+  await dialog.getByRole('button', { name: '发送' }).click();
+  await expect(dialog.getByText('草稿标题六个字')).toBeVisible();
+
+  // Tickets secondary panel: first open loads the list exactly once.
+  await dialog.getByRole('button', { name: '我的工单', exact: true }).click();
+  await expect(dialog.getByText(new RegExp(TICKET.id))).toBeVisible();
   await expect.poll(() => counts.supportList).toBe(baselineList + 1);
-
-  // Draft + tab round-trip: no remount, no duplicate request.
-  await page.getByLabel('问题标题').fill('草稿标题六个字');
-  await page.getByRole('tab', { name: '我的工单' }).click();
-  await expect(page.getByText(TICKET.id)).toBeVisible();
-  await expect(page.getByText(/关联订单 ord-rel-1/)).toBeVisible();
-  await page.getByRole('tab', { name: '常见问题' }).click();
-  await page.getByRole('tab', { name: '提交工单' }).click();
-  await expect(page.getByLabel('问题标题')).toHaveValue('草稿标题六个字');
+  await dialog.getByRole('button', { name: '常见问题', exact: true }).click();
+  await expect(dialog.getByText('如何导入订阅链接？')).toBeVisible();
+  await dialog.getByRole('button', { name: '返回对话' }).click();
+  await expect(dialog.getByText('草稿标题六个字')).toBeVisible();
   expect(counts.supportList).toBe(baselineList + 1);
 
-  // ESC closes; reopening restores the draft without refetching.
+  // ESC closes; reopening via the robot restores history, no refetch.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.locator('[data-support-robot="true"]').click();
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/#portal=start/);
-  await expect(page.getByLabel('问题标题')).toHaveValue('草稿标题六个字');
+  await expect(dialog.getByText('草稿标题六个字')).toBeVisible();
   expect(counts.supportList).toBe(baselineList + 1);
 
-  // Backdrop click closes too.
-  const viewport = page.viewportSize();
-  await page.locator('.portal-support-popup__backdrop').click({
-    position: { x: 5, y: (viewport?.height ?? 800) - 5 },
-  });
+  await dialog.getByRole('button', { name: '关闭智能客服' }).click();
   await expect(dialog).toBeHidden();
   expect(errors).toEqual([]);
 });

@@ -236,7 +236,7 @@ test("concept topbar: brand in header, bell opens the notification panel (not or
   expect(badge ? Number(badge.getAttribute("data-unread-badge")) : 0).toBe(unreadItems.length);
   fireEvent.click(bell);
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull());
-  fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "帮助" }));
+  fireEvent.click(within(topbar as HTMLElement).getByRole("button", { name: "询问 AI" }));
   await waitFor(() => expect(
     within(topbar as HTMLElement).getByRole("heading", { name: "支持中心" })
   ).toBeInTheDocument());
@@ -394,7 +394,7 @@ test.each([390, 1280])("Dashboard keeps the same concept hierarchy at %i px", as
     // and Wallet activity share the merged page reached from the wallet.
     // Gift card redemption (batch 4) adds the "礼品卡" entry after wallet;
     // the support entry left the nav (2026-12-12): the floating robot
-    // button summons the support popup instead.
+    // button opens the AI support drawer instead.
     expect(within(navigation).getAllByRole("button")).toHaveLength(6);
     expect(within(navigation).queryByRole("button", { name: "支持中心" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /支持中心/ })).toBeInTheDocument();

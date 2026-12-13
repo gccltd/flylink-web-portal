@@ -28,7 +28,7 @@ async function installSessionMocks(page: import('@playwright/test').Page) {
 }
 
 // Support left the nav (2026-12-12): six entries; the floating robot
-// button summons the support popup / legacy support view instead.
+// button opens the AI support drawer / legacy support view instead.
 const VIEWS = ['dashboard', 'marketplace', 'wallet', 'redeem', 'referrals', 'start'] as const;
 // #F3F7FC, #E5F0FF, #1677FF, #FFFFFF, #EDF4FC as rgb()
 const NAV_BG = 'rgb(243, 247, 252)';
@@ -60,7 +60,7 @@ async function shellStyles(page: import('@playwright/test').Page) {
   });
 }
 
-test('desktop: light rail/topbar, six views, dropdown, bell, help, reload', async ({ page }, testInfo) => {
+test('desktop: light rail/topbar, six views, dropdown, bell, ask-ai, reload', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop rail; mobile covered below');
   await page.setViewportSize({ width: 1440, height: 900 });
   await installSessionMocks(page);
@@ -121,14 +121,14 @@ test('desktop: light rail/topbar, six views, dropdown, bell, help, reload', asyn
   await page.mouse.click(500, 34); // backdrop click on the topbar closes the menu
   await expect(menu).toBeHidden();
 
-  // Bell opens the notification panel; help goes to support.
+  // Bell opens the notification panel; 询问 AI goes to support.
   await page.getByRole('button', { name: /消息通知/ }).click();
   await expect(page.locator('.portal-v2-notification-panel')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.portal-v2-notification-panel')).toBeHidden();
   await page.locator('.portal-use-nav-item[data-portal-view="dashboard"]').click();
-  await page.getByRole('button', { name: '帮助', exact: true }).click();
-  // Legacy build: help opens the standalone support view; there is no
+  await page.getByRole('button', { name: '询问 AI', exact: true }).click();
+  // Legacy build: 询问 AI opens the standalone support view; there is no
   // support nav item to mark active any more.
   await expect(page).toHaveURL(/#portal=support/, { timeout: 10000 });
   await expect(page.locator('[data-portal-view="support"]')).toHaveCount(0);

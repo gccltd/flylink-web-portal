@@ -1,4 +1,4 @@
-import { Globe2, ChevronDown, CircleHelp, Gift, LogOut, Settings, UserRound } from "lucide-react";
+import { Globe2, ChevronDown, Gift, LogOut, Settings, Sparkles, UserRound } from "lucide-react";
 import { isPortalWebPath, portalAssetPath } from "../portal-entry";
 import { PortalNotificationBell } from "../notifications/portal-notification-bell";
 import type { PortalNotification } from "../notifications/portal-notifications";
@@ -110,12 +110,14 @@ export function PortalTopbar({
             />
             <button
               type="button"
-              className={["portal-v2-topbar-icon-button", supportActive && "active"].filter(Boolean).join(" ")}
-              aria-label={zh ? "帮助" : "Help"}
-              title={zh ? "帮助" : "Help"}
+              className={["portal-v2-topbar-ask-ai", supportActive && "active"].filter(Boolean).join(" ")}
+              aria-label={zh ? "询问 AI" : "Ask AI"}
+              aria-haspopup="dialog"
+              aria-expanded={supportActive}
               onClick={onOpenSupport}
             >
-              <CircleHelp aria-hidden="true" />
+              <Sparkles aria-hidden="true" />
+              <span>{zh ? "询问 AI" : "Ask AI"}</span>
             </button>
             <span className="portal-v2-topbar-divider" aria-hidden="true" />
             <div className="portal-v2-topbar-user">

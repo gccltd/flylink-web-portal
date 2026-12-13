@@ -1,5 +1,5 @@
-// Support Center (2026-12-12): the floating robot button summons the global
-// popup (Cognito build, no route change) or #portal=support (legacy)
+// AI support drawer (2026-12-12): the floating robot button opens the
+// right-side drawer (Cognito build, no route change) or #portal=support (legacy)
 // with a mocked API (page.route only; no real account, no real
 // backend).
 //
@@ -148,55 +148,44 @@ async function openSupport(page: Page): Promise<boolean> {
   await expect(entry).toBeVisible({ timeout: 20000 });
   await expect(entry).toHaveAccessibleName(/支持中心/);
   await entry.click();
-  const newPanel = page.getByRole('tab', { name: '提交工单' });
+  const drawer = page.getByRole('dialog', { name: 'AI 智能客服' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
-    newPanel.waitFor({ state: 'visible', timeout: 20000 }),
+    drawer.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  const isNew = await newPanel.isVisible().catch(() => false);
-  // Cognito build: popup summons without leaving the dashboard route.
+  const isNew = await drawer.isVisible().catch(() => false);
+  // Cognito build: drawer opens without leaving the dashboard route.
   // Legacy build: still navigates to the standalone support page.
   await expect(page).toHaveURL(isNew ? /#portal=dashboard/ : /#portal=support/);
   return isNew;
 }
 
-test('robot button opens the support view and the mocked API flow works', async ({ page }) => {
+test('robot button opens the support drawer and the mocked API flow works', async ({ page }) => {
   const captured: Captured = [];
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   await installMocks(page, captured);
   const isNewPanel = await openSupport(page);
-  await expect(page.getByRole('heading', { name: /支持中心|提交问题/ }).first()).toBeVisible();
 
   if (isNewPanel) {
-    // Production (Cognito-on) build: Support Center with tabs.
-    await expect(page.getByRole('dialog', { name: '支持中心' })).toBeVisible();
-    // Ticket table lives on the 我的工单 tab in the popup.
-    await page.getByRole('tab', { name: '我的工单' }).click();
-    await expect(page.getByText(TICKET.id)).toBeVisible();
-    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
-    await page.getByRole('tab', { name: '提交工单' }).click();
-    // Attachment area is disabled, no file input anywhere.
-    await expect(page.getByText('附件上传即将支持')).toBeVisible();
+    const drawer = page.getByRole('dialog', { name: 'AI 智能客服' });
+    // Progressive chat: chips + capsule collect the ticket fields.
+    await expect(drawer.getByText('附件上传即将支持')).toBeVisible();
     await expect(page.locator('input[type="file"]')).toHaveCount(0);
-    // Contact email prefilled from the signed-in email.
-    await expect(page.getByLabel('联系邮箱')).toHaveValue('mock@example.com');
-
-    // Validation + live counts gate the submit button.
-    const submit = page.getByRole('button', { name: '提交工单', exact: true });
-    await expect(submit).toBeDisabled();
-    await page.getByLabel('问题标题').fill('短标题');
-    await expect(page.getByText('3 / 100')).toBeVisible();
-    await expect(submit).toBeDisabled();
-    await page.getByLabel('问题标题').fill('导入订阅后一直连不上');
-    await page.getByLabel('问题描述').fill('导入订阅后一直连不上，请帮忙看看');
-    await page.getByRole('button', { name: 'Windows' }).click();
-    await expect(page.getByRole('button', { name: 'Windows' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: '较急' }).click();
-    await expect(submit).toBeEnabled();
-    await submit.click();
-    await expect(page.getByText(new RegExp(`工单已提交，编号 ${TICKET_ID}`))).toBeVisible();
+    await drawer.getByRole('button', { name: '客户端导入与连接' }).click();
+    await drawer.getByRole('button', { name: 'Windows' }).click();
+    const capsule = drawer.getByLabel('输入消息');
+    await capsule.fill('导入订阅后一直连不上');
+    await drawer.getByRole('button', { name: '发送' }).click();
+    await capsule.fill('导入订阅后一直连不上，请帮忙看看');
+    await drawer.getByRole('button', { name: '发送' }).click();
+    await drawer.getByRole('button', { name: '较急' }).click();
+    await drawer.getByRole('button', { name: '不关联订单' }).click();
+    await drawer.getByRole('button', { name: '使用 mock@example.com' }).click();
+    await expect(drawer.getByLabel('工单内容确认')).toBeVisible();
+    await drawer.getByRole('button', { name: '提交工单' }).click();
+    await expect(drawer.getByText(new RegExp(`工单已提交，编号 ${TICKET_ID}`))).toBeVisible();
     const create = captured.find((c) => c.method === 'POST' && c.url.includes('/api/write/v1/me/support-requests') && !c.url.includes('/messages'));
     expect(JSON.parse(create?.body ?? '{}')).toEqual({
       category: 'client_import',
@@ -208,39 +197,31 @@ test('robot button opens the support view and the mocked API flow works', async 
       contactEmail: 'mock@example.com',
     });
 
-    // Success lands in the detail with basic info + description.
-    await expect(page.getByText('请提供客户端版本')).toBeVisible();
-    await expect(page.getByText(/暂无附件/)).toBeVisible();
-    await page.getByLabel('补充信息').fill('版本是 1.2.3');
-    await page.getByRole('button', { name: '发送回复' }).click();
-    await expect(page.getByText('版本是 1.2.3')).toBeVisible();
+    // My tickets secondary panel: list, detail, reply.
+    await drawer.getByRole('button', { name: '查看我的工单' }).click();
+    await expect(drawer.getByText('请提供客户端版本')).toBeVisible();
+    await drawer.getByLabel('补充信息').fill('版本是 1.2.3');
+    await drawer.getByRole('button', { name: '发送回复' }).click();
+    await expect(drawer.getByText('版本是 1.2.3')).toBeVisible();
     const reply = captured.find((c) => c.url.includes('/api/write/v1/me/support-requests/'));
     expect(reply?.method).toBe('POST');
     expect(JSON.parse(reply?.body ?? '{}')).toEqual({ message: '版本是 1.2.3' });
 
-    // Back to the table: search + filters hit the list query params.
-    await page.getByRole('button', { name: '返回工单列表' }).click();
-    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
-    await page.getByLabel('搜索工单').fill('supt_old');
-    await expect(page.locator('td', { hasText: TICKET_ID })).toHaveCount(0);
-    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
-    await page.getByLabel('搜索工单').fill('');
-    await expect(page.getByText(TICKET_ID)).toBeVisible();
-    await page.getByLabel('状态筛选').selectOption('RESOLVED');
-    await expect(page.locator('td', { hasText: TICKET_ID })).toHaveCount(0);
-    await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
-    await page.getByLabel('状态筛选').selectOption('');
-    await page.getByLabel('类型筛选').selectOption('client_import');
-    await expect(page.locator('td', { hasText: OLD_TICKET.id })).toHaveCount(0);
+    await drawer.getByRole('button', { name: '返回工单列表' }).click();
+    await expect(drawer.getByText(new RegExp(OLD_TICKET.id))).toBeVisible();
+    await drawer.getByLabel('搜索工单').fill('supt_old');
+    await drawer.getByRole('button', { name: '搜索', exact: true }).click();
+    await expect(drawer.getByText(new RegExp(TICKET_ID))).toHaveCount(0);
     const listUrls = captured.filter((c) => c.url.includes('/api/read/v1/me/support-requests?')).map((c) => c.url);
     expect(listUrls.some((url) => url.includes('q=supt_old'))).toBe(true);
-    expect(listUrls.some((url) => url.includes('status=RESOLVED'))).toBe(true);
-    expect(listUrls.some((url) => url.includes('category=client_import'))).toBe(true);
 
-    // FAQ tab shows only real-content entries.
-    await page.getByRole('tab', { name: '常见问题' }).click();
-    await expect(page.getByText('如何导入订阅链接？').first()).toBeVisible();
-    await expect(page.getByText('连接失败怎么办？').first()).toBeVisible();
+    // FAQ secondary panel shares the guide FAQ data.
+    await drawer.getByRole('button', { name: '常见问题', exact: true }).click();
+    await expect(drawer.getByText('如何导入订阅链接？')).toBeVisible();
+    await expect(drawer.getByText('连接失败怎么办？')).toBeVisible();
+    // Back to chat: conversation history intact.
+    await drawer.getByRole('button', { name: '返回对话' }).click();
+    await expect(drawer.getByText(/工单已提交，编号/)).toBeVisible();
   } else {
     // CI (Cognito-off) build: legacy form submits to the legacy endpoint.
     await page.getByLabel('问题描述').fill('导入订阅后一直连不上，请帮忙看看');
@@ -253,19 +234,24 @@ test('robot button opens the support view and the mocked API flow works', async 
   expect(errors).toEqual([]);
 });
 
-test('support center fits 1920/1600/1440/1366 without horizontal overflow', async ({ page }) => {
+test('support drawer fits 1920/1600/1440/1366 without horizontal overflow', async ({ page }) => {
   const captured: Captured = [];
   await installMocks(page, captured);
   const isNewPanel = await openSupport(page);
-  test.skip(!isNewPanel, 'legacy build has no Support Center layout');
-  await page.getByRole('tab', { name: '我的工单' }).click();
-  await expect(page.getByText(TICKET.id)).toBeVisible();
+  test.skip(!isNewPanel, 'legacy build has no support drawer');
+  const drawer = page.getByRole('dialog', { name: 'AI 智能客服' });
+  await drawer.getByRole('button', { name: '我的工单', exact: true }).click();
+  await expect(drawer.getByText(new RegExp(TICKET.id))).toBeVisible();
   for (const width of [1920, 1600, 1440, 1366]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(350);
     const overflow = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `width ${width}`).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: `test-results/support-center-${width}.png`, fullPage: true });
+    const box = await drawer.boundingBox();
+    expect(box, `drawer at ${width}`).not.toBeNull();
+    expect(box!.width, `drawer width at ${width}`).toBeGreaterThanOrEqual(420);
+    expect(box!.width, `drawer width at ${width}`).toBeLessThanOrEqual(480);
+    await page.screenshot({ path: `test-results/support-drawer-${width}.png` });
   }
 });
