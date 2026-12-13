@@ -39,30 +39,24 @@ const PACKAGING_THEME: Record<PortalGiftcardPackagingId, PortalGiftcardThemeId> 
   "blackgold-box": "black-gold",
 };
 
+// Card face shows the brand line and tagline only — theme names are
+// never rendered on the card (visible text or aria-label).
 export const GIFTCARD_THEME_META: Record<PortalGiftcardThemeId, {
-  labelZh: string;
-  labelEn: string;
   taglineZh: string;
   taglineEn: string;
   art: string;
 }> = {
   "tech-future": {
-    labelZh: "科技未来",
-    labelEn: "Tech Future",
     taglineZh: "全息礼盒 · 高速畅连",
     taglineEn: "Hologram gift box · fast everywhere",
     art: "/assets/giftcard-themes/tech-future.webp",
   },
   "cute-flink": {
-    labelZh: "萌系 Flink",
-    labelEn: "Cute Flink",
     taglineZh: "萌宠陪伴 · 轻松上网",
     taglineEn: "A cute companion for easy browsing",
     art: "/assets/giftcard-themes/cute-flink.webp",
   },
   "black-gold": {
-    labelZh: "黑金臻选",
-    labelEn: "Black & Gold",
     taglineZh: "黑金礼盒 · 商务优选",
     taglineEn: "Black-gold gift box · a premium pick",
     art: "/assets/giftcard-themes/black-gold.webp",
