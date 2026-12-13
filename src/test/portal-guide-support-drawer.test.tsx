@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGuideCenter } from "../features/user-portal/guide/portal-guide-center";
-import { PortalSupportPopup } from "../features/user-portal/support/portal-support-popup";
+import { PortalSupportDrawer } from "../features/user-portal/support/portal-support-drawer";
 import type {
   PortalSupportClient,
   PortalSupportTicket,
@@ -138,52 +138,107 @@ test("guide center: quick entry opens tutorial detail, platform preselects wizar
   expect(onOpenSupport).toHaveBeenCalledWith("client_import");
 });
 
-test("support popup: draft survives close/reopen, tabs do not refetch, ESC closes", async () => {
-  const client = mockSupportClient();
-  const onClose = vi.fn();
-  const props = {
+function drawerProps(client = mockSupportClient()) {
+  return {
     locale: "zh" as const,
-    onClose,
+    onClose: vi.fn(),
     supportClient: client,
     sessionRef: "cognito_read_only",
+    contactEmail: "mock@example.com",
     orderClients: {
       commerceClient: mockCommerceClient(),
       rechargeClient: mockRechargeClient(),
       sessionRef: "cognito_read_only",
     },
   };
-  const { rerender } = render(<PortalSupportPopup {...props} open />);
-  expect(screen.getByRole("dialog", { name: "支持中心" })).toBeInTheDocument();
-  await waitFor(() => expect(client.list).toHaveBeenCalledTimes(1));
+}
 
-  fireEvent.change(screen.getByLabelText("问题标题"), {
-    target: { value: "草稿标题六个字" },
-  });
-  // Tab round-trip: no remount, no duplicate list request.
-  fireEvent.click(screen.getByRole("tab", { name: "我的工单" }));
-  expect(await screen.findByText(TICKET.id)).toBeInTheDocument();
-  expect(screen.getByText(/关联订单 ord-rel-1/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("tab", { name: "常见问题" }));
-  fireEvent.click(screen.getByRole("tab", { name: "提交工单" }));
-  expect(screen.getByLabelText("问题标题")).toHaveValue("草稿标题六个字");
+function sendChat(text: string) {
+  const input = screen.getByLabelText("输入消息");
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+}
+
+test("support drawer: progressive chat collects fields, edits, submits a real ticket", async () => {
+  const client = mockSupportClient();
+  const props = drawerProps(client);
+  render(<PortalSupportDrawer {...props} open />);
+  expect(screen.getByRole("dialog", { name: "AI 智能客服" })).toBeInTheDocument();
+  // Attachment is explicitly disabled (no backend upload).
+  const attach = screen.getByRole("button", { name: "附件上传即将支持" });
+  expect(attach).toBeDisabled();
+  expect(screen.getByText("附件上传即将支持")).toBeInTheDocument();
+  // No ticket list request until the tickets panel opens.
+  expect(client.list).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "订阅与套餐" }));
+  fireEvent.click(screen.getByRole("button", { name: "Windows" }));
+  sendChat("短");
+  expect(screen.getByText(/标题需为 6–100 字/)).toBeInTheDocument();
+  sendChat("订单付款后未到账");
+  sendChat("这个订单付款后没有到账，请核查");
+  fireEvent.click(screen.getByRole("button", { name: "较急" }));
+  fireEvent.click(screen.getByRole("button", { name: "不关联订单" }));
+  fireEvent.click(screen.getByRole("button", { name: "使用 mock@example.com" }));
+
+  // Summary card: edit the title, then submit.
+  expect(screen.getByLabelText("工单内容确认")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "修改 问题标题" }));
+  sendChat("订单付款后一直未到账");
+  expect(screen.getByLabelText("工单内容确认")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "提交工单" }));
+  await waitFor(() => expect(client.create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      category: "subscription",
+      platform: "windows",
+      title: "订单付款后一直未到账",
+      message: "这个订单付款后没有到账，请核查",
+      urgency: "urgent",
+      contactEmail: "mock@example.com",
+    }),
+  ));
+  expect(await screen.findByText(/工单已提交，编号 supt_abc123_def456/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看我的工单" })).toBeInTheDocument();
+});
+
+test("support drawer: history survives close/reopen and secondary panels, no refetch", async () => {
+  const client = mockSupportClient();
+  const props = drawerProps(client);
+  const { rerender } = render(<PortalSupportDrawer {...props} open />);
+  fireEvent.click(screen.getByRole("button", { name: "客户端导入与连接" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过" }));
+  sendChat("草稿标题六个字");
+
+  // Tickets secondary panel loads once; back to chat keeps the draft.
+  fireEvent.click(screen.getByRole("button", { name: "我的工单" }));
+  expect(await screen.findByText(new RegExp(TICKET.id))).toBeInTheDocument();
   expect(client.list).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "返回对话" }));
+  expect(screen.getByText("草稿标题六个字")).toBeInTheDocument();
 
-  // Close + reopen: draft restored, still no refetch.
-  rerender(<PortalSupportPopup {...props} open={false} />);
-  rerender(<PortalSupportPopup {...props} open />);
-  expect(screen.getByLabelText("问题标题")).toHaveValue("草稿标题六个字");
+  // FAQ secondary panel shares the guide FAQ data.
+  fireEvent.click(screen.getByRole("button", { name: "常见问题" }));
+  expect(screen.getByText("连接失败怎么办？")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "返回对话" }));
+
+  // Close + reopen: history restored, list not refetched.
+  rerender(<PortalSupportDrawer {...props} open={false} />);
+  rerender(<PortalSupportDrawer {...props} open />);
+  expect(screen.getByText("草稿标题六个字")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "我的工单" }));
+  expect(await screen.findByText(new RegExp(TICKET.id))).toBeInTheDocument();
   expect(client.list).toHaveBeenCalledTimes(1);
 
   fireEvent.keyDown(document, { key: "Escape" });
-  expect(onClose).toHaveBeenCalled();
+  expect(props.onClose).toHaveBeenCalled();
 });
 
-test("support popup: order picker loads on demand once, selects and unlinks, submit carries the link", async () => {
+test("support drawer: order secondary panel loads on demand, select backfills chat", async () => {
   const client = mockSupportClient();
   const commerce = mockCommerceClient();
   const recharge = mockRechargeClient();
   render(
-    <PortalSupportPopup
+    <PortalSupportDrawer
       locale="zh"
       open
       onClose={vi.fn()}
@@ -196,29 +251,26 @@ test("support popup: order picker loads on demand once, selects and unlinks, sub
       }}
     />,
   );
-  // Orders are not fetched until the picker opens.
   expect(commerce.listOrders).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "订阅与套餐" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过" }));
+  sendChat("订单付款后未到账");
+  sendChat("这个订单付款后没有到账，请核查");
+  fireEvent.click(screen.getByRole("button", { name: "一般" }));
   fireEvent.click(screen.getByRole("button", { name: "选择订单" }));
   expect(await screen.findByText("ord-rel-1")).toBeInTheDocument();
-  expect(screen.getByText("pay-rel-1")).toBeInTheDocument();
   expect(commerce.listOrders).toHaveBeenCalledTimes(1);
   expect(recharge.listOrders).toHaveBeenCalledTimes(1);
-
-  // Search narrows locally without another request.
   fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "pay-rel" } });
   expect(screen.queryByText("ord-rel-1")).toBeNull();
   fireEvent.change(screen.getByLabelText("搜索订单"), { target: { value: "" } });
   expect(commerce.listOrders).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: /标准月付/ }));
-  expect(screen.getByText(/ord-rel-1 · 已完成 · 300 Coins/)).toBeInTheDocument();
-
-  fireEvent.change(screen.getByLabelText("问题标题"), {
-    target: { value: "订单付款后未到账" },
-  });
-  fireEvent.change(screen.getByLabelText("问题描述"), {
-    target: { value: "这个订单付款后没有到账，请核查" },
-  });
+  // Back in chat at the email step with the order linked in history.
+  expect(screen.getByText(/关联订单 ord-rel-1/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "不留邮箱" }));
+  expect(screen.getByText(/标准月付 · ord-rel-1/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "提交工单" }));
   await waitFor(() => expect(client.create).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -227,14 +279,12 @@ test("support popup: order picker loads on demand once, selects and unlinks, sub
       category: "subscription",
     }),
   ));
-  // Success clears the draft + link and opens the ticket detail.
-  expect(await screen.findByText(/工单已提交/)).toBeInTheDocument();
 });
 
-test("support popup: prefill auto-links the order from the order detail entry", async () => {
+test("support drawer: prefill auto-links the order from the order detail entry", async () => {
   const client = mockSupportClient();
   render(
-    <PortalSupportPopup
+    <PortalSupportDrawer
       locale="zh"
       open
       onClose={vi.fn()}
@@ -252,8 +302,7 @@ test("support popup: prefill auto-links the order from the order detail entry", 
       }}
     />,
   );
-  expect(await screen.findByText(/pay-rel-9 · 已到账 · 30.00 CNY/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "取消关联" }));
-  expect(screen.queryByText(/pay-rel-9/)).toBeNull();
-  expect(screen.getByRole("button", { name: "选择订单" })).toBeInTheDocument();
+  expect(await screen.findByText(/已为你关联订单 pay-rel-9/)).toBeInTheDocument();
+  // Category prefilled: the flow starts at the platform question.
+  expect(screen.getByRole("button", { name: "Windows" })).toBeInTheDocument();
 });

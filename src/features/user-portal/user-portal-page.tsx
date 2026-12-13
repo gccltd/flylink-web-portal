@@ -81,6 +81,7 @@ import type {
   SupportRelatedOrderSelection,
 } from "./support/portal-support-panel";
 import type { GuideWizardIntent } from "./guide/portal-guide-center";
+import { PortalSupportRobotButton } from "./support/portal-support-robot-button";
 import {
   AndroidPlatformIcon,
   ApplePlatformIcon,
@@ -142,7 +143,7 @@ const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
 const PortalGuideCenter = lazy(() => import("./guide/portal-guide-center").then((module) => ({ default: module.PortalGuideCenter })));
-const PortalSupportPopup = lazy(() => import("./support/portal-support-popup").then((module) => ({ default: module.PortalSupportPopup })));
+const PortalSupportDrawer = lazy(() => import("./support/portal-support-drawer").then((module) => ({ default: module.PortalSupportDrawer })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
 
@@ -246,8 +247,10 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "redeem", label: "礼品卡", description: "输入礼品卡码领取 Coins 或订阅。", icon: TicketPercent },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
-  { id: "start", label: "指导中心", description: "搜索教程、下载客户端并完成连接。", icon: Wifi },
-  { id: "support", label: "支持中心", description: "提交工单并查看客服回复。", icon: LifeBuoy }
+  { id: "start", label: "指导中心", description: "搜索教程、下载客户端并完成连接。", icon: Wifi }
+  // Support center (2026-12-12): no sidebar nav entry. The floating
+  // robot button (bottom-right, every signed-in view) summons the
+  // global support popup; the #portal=support deep link still works.
 ];
 
 type PortalNavigationGroup = {
@@ -274,7 +277,7 @@ const portalNavigationGroups: PortalNavigationGroup[] = [
     id: "referrals-help",
     zh: "推广与帮助",
     en: "Referrals & help",
-    itemIds: ["referrals", "start", "support"]
+    itemIds: ["referrals", "start"]
   }
 ];
 
@@ -539,8 +542,7 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   redeem: { zh: "礼品卡", en: "Gift card" },
   referrals: { zh: "推荐", en: "Referral" },
-  start: { zh: "指导中心", en: "Guide center" },
-  support: { zh: "支持中心", en: "Support center" }
+  start: { zh: "指导中心", en: "Guide center" }
 };
 
 function localizedNavItems(locale: PortalAuthLocale) {
@@ -1717,21 +1719,21 @@ export function UserPortalPage({
   // of leaving the user stuck mid-wizard with no way back.
   const [guideResetKey, setGuideResetKey] = useState(0);
 
-  // Global support popup: mounted once on first summon, then kept
-  // mounted (hidden) so drafts/list cache survive close/reopen.
-  // Summoning never navigates: the underlying view, scroll position
-  // and form state are untouched.
-  const [supportPopupOpen, setSupportPopupOpen] = useState(false);
-  const [supportPopupMounted, setSupportPopupMounted] = useState(false);
+  // AI support drawer: mounted once on first summon, then kept
+  // mounted so the conversation history and drafts survive
+  // close/reopen. Summoning never navigates: the drawer pushes in
+  // from the right and the main column shrinks beside it.
+  const [supportDrawerOpen, setSupportDrawerOpen] = useState(false);
+  const [supportDrawerMounted, setSupportDrawerMounted] = useState(false);
   const [supportPrefill, setSupportPrefill] = useState<PortalSupportPrefill | null>(null);
   const supportPrefillSeq = useRef(0);
-  const openSupportPopup = useCallback((intent?: Omit<PortalSupportPrefill, "seq">) => {
+  const openSupportDrawer = useCallback((intent?: Omit<PortalSupportPrefill, "seq">) => {
     if (intent && Object.keys(intent).length > 0) {
       supportPrefillSeq.current += 1;
       setSupportPrefill({ ...intent, seq: supportPrefillSeq.current });
     }
-    setSupportPopupMounted(true);
-    setSupportPopupOpen(true);
+    setSupportDrawerMounted(true);
+    setSupportDrawerOpen(true);
   }, []);
 
   useEffect(() => {
@@ -2452,12 +2454,12 @@ export function UserPortalPage({
   }
 
   function navigatePortalView(view: PortalView) {
-    // Support center is a global popup now (Cognito surface): the
-    // sidebar entry summons it over the current view instead of
-    // navigating. The legacy (non-Cognito) support form keeps its
-    // standalone view.
+    // Support is the AI drawer now (Cognito surface): the robot
+    // button, the topbar 询问 AI entry and the in-page support
+    // entries open it beside the current view instead of navigating.
+    // The legacy (non-Cognito) support form keeps its standalone view.
     if (view === "support" && portalClient.cognitoMode) {
-      openSupportPopup();
+      openSupportDrawer();
       return;
     }
     setActivePaymentOrderRef(null);
@@ -2468,10 +2470,10 @@ export function UserPortalPage({
   }
 
   // Legacy #portal=support deep link compatibility: land on the
-  // dashboard with the popup open instead of a standalone page.
+  // dashboard with the drawer open instead of a standalone page.
   useEffect(() => {
     if (activeView === "support" && portalClient.cognitoMode && portalSession) {
-      openSupportPopup();
+      openSupportDrawer();
       updatePortalView("dashboard");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2521,7 +2523,7 @@ export function UserPortalPage({
   function selectPortalNotification(notification: PortalNotification) {
     persistNotificationSeen(markNotificationsSeen(notificationSeen, [notification]));
     if (notification.kind === "support" && notification.ticketId) {
-      openSupportPopup({ ticketId: notification.ticketId });
+      openSupportDrawer({ ticketId: notification.ticketId });
     } else {
       navigatePortalView("orders");
     }
@@ -3057,6 +3059,31 @@ export function UserPortalPage({
       <PortalAppShell
         theme={theme}
         mainClassName={paymentFlowActive ? "portal-v2-main-payment" : undefined}
+        drawerOpen={supportDrawerOpen && portalClient.cognitoMode === true}
+        drawer={supportDrawerMounted && portalClient.cognitoMode ? (
+          <Suspense fallback={null}>
+            <PortalSupportDrawer
+              locale={locale}
+              open={supportDrawerOpen}
+              onClose={() => setSupportDrawerOpen(false)}
+              supportClient={portalClient.support ?? null}
+              sessionRef={portalSession.sessionRef ?? null}
+              sessionGeneration={sessionGeneration}
+              onSessionInvalid={invalidateSession}
+              contactEmail={readStoredPortalCognitoEmail()}
+              orderClients={{
+                commerceClient: portalClient.commerce ?? null,
+                rechargeClient: portalClient.recharge ?? null,
+                sessionRef: portalSession.sessionRef ?? null,
+              }}
+              prefill={supportPrefill}
+              onNavigate={(view) => {
+                setSupportDrawerOpen(false);
+                navigatePortalView(view);
+              }}
+            />
+          </Suspense>
+        ) : null}
         sidebar={
           <PortalSidebar
             locale={locale}
@@ -3082,7 +3109,7 @@ export function UserPortalPage({
                 locale={locale}
                 pageTitle={activeView === "dashboard" ? uiText(locale, "账户概览", "Account overview") : activeViewCopy.label}
                 mobileTitle={activeView === "dashboard" ? uiText(locale, "概览", "Dashboard") : activeViewCopy.label}
-                supportActive={supportPopupOpen}
+                supportActive={supportDrawerOpen}
                 orderSearch={orderSearch}
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
@@ -3186,7 +3213,14 @@ export function UserPortalPage({
               model={walletModel}
               rechargeModel={rechargeModel}
               onOpenOrderActivity={() => navigatePortalView("orders")}
-              onOpenSupport={() => navigatePortalView("support")}
+              onOpenSupport={() => {
+                // Wallet entry carries its source context into the drawer.
+                if (portalClient.cognitoMode) {
+                  openSupportDrawer({ tab: "submit", category: "subscription" });
+                } else {
+                  navigatePortalView("support");
+                }
+              }}
             />
             </Suspense>
           ) : null}
@@ -3201,7 +3235,14 @@ export function UserPortalPage({
               onCodeConsumed={clearRedeemCode}
               onSessionInvalid={invalidateSession}
               onOpenWallet={() => setActiveView("wallet")}
-              onOpenSupport={() => navigatePortalView("support")}
+              onOpenSupport={() => {
+                // Gift-card entry carries its source context into the drawer.
+                if (portalClient.cognitoMode) {
+                  openSupportDrawer({ tab: "submit", category: "other" });
+                } else {
+                  navigatePortalView("support");
+                }
+              }}
               onWalletMutation={walletModel.refreshWallet}
             />
             </Suspense>
@@ -3220,7 +3261,7 @@ export function UserPortalPage({
               locale={locale}
               onOpenSupport={(category) => {
                 if (portalClient.cognitoMode) {
-                  openSupportPopup({ tab: "submit", category });
+                  openSupportDrawer({ tab: "submit", category });
                 } else {
                   navigatePortalView("support");
                 }
@@ -3320,7 +3361,7 @@ export function UserPortalPage({
               onOpenMarketplace={openMarketplace}
               onOpenSupportOrder={(order: SupportRelatedOrderSelection) => {
                 if (portalClient.cognitoMode) {
-                  openSupportPopup({ tab: "submit", category: "subscription", relatedOrder: order });
+                  openSupportDrawer({ tab: "submit", category: "subscription", relatedOrder: order });
                 } else {
                   navigatePortalView("support");
                 }
@@ -3414,27 +3455,13 @@ export function UserPortalPage({
             />
             </Suspense>
           ) : null}
-          {supportPopupMounted && portalClient.cognitoMode ? (
-            <Suspense fallback={null}>
-              <PortalSupportPopup
-                locale={locale}
-                open={supportPopupOpen}
-                onClose={() => setSupportPopupOpen(false)}
-                supportClient={portalClient.support ?? null}
-                sessionRef={portalSession.sessionRef ?? null}
-                sessionGeneration={sessionGeneration}
-                onSessionInvalid={invalidateSession}
-                contactEmail={readStoredPortalCognitoEmail()}
-                orderClients={{
-                  commerceClient: portalClient.commerce ?? null,
-                  rechargeClient: portalClient.recharge ?? null,
-                  sessionRef: portalSession.sessionRef ?? null,
-                }}
-                prefill={supportPrefill}
-                onNavigate={(view) => navigatePortalView(view)}
-              />
-            </Suspense>
-          ) : null}
+          <PortalSupportRobotButton
+            locale={locale}
+            active={supportDrawerOpen}
+            unreadCount={portalNotifications.filter(
+              (item) => item.kind === "support" && item.unread).length}
+            onOpen={() => navigatePortalView("support")}
+          />
       </PortalAppShell>
       {shouldShowSecuritySetup ? (
         <SecuritySetupDialog

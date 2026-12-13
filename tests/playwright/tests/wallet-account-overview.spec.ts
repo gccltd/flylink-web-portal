@@ -231,10 +231,10 @@ test.describe('wallet account overview: desktop', () => {
     await expect(faq).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText(/实际支付结果及 Coins 到账状态以系统为准/)).toBeVisible();
     // Support summon delegates to navigatePortalView('support'): the
-    // Cognito build opens the global support popup over the wallet,
+    // Cognito build opens the AI support drawer beside the wallet,
     // the legacy build navigates to the standalone support view.
     await page.getByRole('button', { name: '前往支持中心' }).click();
-    const supportDialog = page.getByRole('dialog', { name: '支持中心' });
+    const supportDialog = page.getByRole('dialog', { name: 'AI 智能客服' });
     const legacySupport = page.getByRole('heading', { name: '支持中心' });
     await Promise.race([
       supportDialog.waitFor({ state: 'visible', timeout: 20000 }),
@@ -242,7 +242,7 @@ test.describe('wallet account overview: desktop', () => {
     ]);
     if (await supportDialog.isVisible().catch(() => false)) {
       await expect(page.getByRole('heading', { name: '账户总览' })).toBeVisible();
-      await page.getByRole('button', { name: '关闭支持中心' }).first().click();
+      await page.getByRole('button', { name: '关闭智能客服' }).first().click();
       await expect(supportDialog).toBeHidden();
     }
 

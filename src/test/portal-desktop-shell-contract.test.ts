@@ -222,7 +222,9 @@ describe("portal desktop shell contract (Yi light theme 2026-12-12)", () => {
     expect(pageSource).toContain("zh: \"推广与帮助\"");
     expect(pageSource).toContain("itemIds: [\"dashboard\"]");
     expect(pageSource).toContain("itemIds: [\"marketplace\", \"wallet\", \"redeem\"]");
-    expect(pageSource).toContain("itemIds: [\"referrals\", \"start\", \"support\"]");
+    // Support left the nav (2026-12-12): robot button summons the popup.
+    expect(pageSource).toContain("itemIds: [\"referrals\", \"start\"]");
+    expect(pageSource).toContain("PortalSupportRobotButton");
   });
 
   test("gives the recommended card a text-plus-illustration layout", () => {
