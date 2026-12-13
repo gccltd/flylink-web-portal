@@ -222,6 +222,10 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened }: Pr
       aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
       <canvas ref={canvasRef} className="portal-giftcard-unbox__canvas" aria-hidden="true" />
+      <span className="portal-giftcard-unbox__sr-face">
+        {face.brand} · {face.headline}
+        {face.detail ? ` · ${face.detail}` : ""}
+      </span>
       {!engineReady && phase === "idle" ? (
         <span className="portal-giftcard-unbox__placeholder" aria-hidden="true">
           <Gift />

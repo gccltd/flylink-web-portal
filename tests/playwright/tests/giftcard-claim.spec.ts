@@ -25,7 +25,10 @@ test('signed-out claim link lands on the card face with sign-in/register paths',
   await page.goto(`/${CLAIM_HASH}`, { waitUntil: 'load' });
 
   await expect(page.getByText('礼品卡码已填入，开启礼盒看看你的礼物。')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText(/面额与有效期以领取到账结果为准/)).toBeVisible();
+  // Face detail lives in the WebGL card texture; the sr-only face
+  // text carries it for assistive tech (and this assertion).
+  await expect(page.locator('.portal-giftcard-unbox__sr-face, .portal-giftcard-theme-card__detail').first())
+    .toContainText(/面额与有效期以领取到账结果为准/);
   // Unboxing first; the auth dialog follows when it settles (skip it).
   await openGiftBox(page);
   const dialog = page.getByRole('dialog', { name: '登录或注册领取礼品卡' });

@@ -7325,3 +7325,12 @@
 }
 /* The unbox wrapper owns the skip control in fallback mode. */
 .portal-giftcard-unbox .portal-giftcard-theme-card__skip { display: none; }
+
+.portal-giftcard-unbox__sr-face {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
