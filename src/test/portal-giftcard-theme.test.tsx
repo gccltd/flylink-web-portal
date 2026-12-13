@@ -5,6 +5,7 @@ import { resolveGiftcardTheme } from "../features/user-portal/giftcard/giftcard-
 import { createPortalGiftcardClient } from "../features/user-portal/giftcard/giftcard-client";
 import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
 import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
+import { PortalGiftcardThemeCard } from "../features/user-portal/giftcard/portal-giftcard-theme-card";
 
 const CODE = "A".repeat(32);
 const SESSION = "cognito_read_only";
@@ -185,4 +186,37 @@ test("claim landing: default tech-future face, snapshot prop switches theme", ()
   );
   expect(container.querySelector(".portal-giftcard-theme-card"))
     .toHaveAttribute("data-theme", "cute-flink");
+});
+
+test("card face: no theme name in visible text or aria-label, any theme/locale", () => {
+  const themeNames = [
+    "科技未来", "萌系 Flink", "黑金臻选",
+    "Tech Future", "Cute Flink", "Black & Gold",
+  ];
+  const themes = [
+    { themeId: "tech-future", packagingId: "tech-hologram" },
+    { themeId: "cute-flink", packagingId: "cute-robot" },
+    { themeId: "black-gold", packagingId: "blackgold-box" },
+  ] as const;
+  for (const locale of ["zh", "en"] as const) {
+    for (const theme of themes) {
+      const { container, unmount } = render(
+        <PortalGiftcardThemeCard
+          locale={locale}
+          theme={{ ...theme, themeVersion: "v1", isFallback: false }}
+          headline="100 Coins"
+        />,
+      );
+      const card = container.querySelector(".portal-giftcard-theme-card");
+      expect(card).toHaveAttribute(
+        "aria-label",
+        locale === "zh" ? "Flink 礼品卡" : "Flink gift card",
+      );
+      const face = `${card?.getAttribute("aria-label") ?? ""} ${card?.textContent ?? ""}`;
+      for (const name of themeNames) {
+        expect(face).not.toContain(name);
+      }
+      unmount();
+    }
+  }
 });

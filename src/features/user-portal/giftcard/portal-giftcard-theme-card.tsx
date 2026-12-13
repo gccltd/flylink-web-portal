@@ -75,9 +75,7 @@ export function PortalGiftcardThemeCard({
       data-theme-version={snapshot.themeVersion}
       data-phase={phase}
       role="img"
-      aria-label={zh
-        ? `Flink 礼品卡 · ${meta.labelZh}主题`
-        : `Flink gift card · ${meta.labelEn} theme`}
+      aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
       <span className="portal-giftcard-theme-card__glow" aria-hidden="true" />
       <img
