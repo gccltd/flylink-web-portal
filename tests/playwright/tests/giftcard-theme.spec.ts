@@ -132,8 +132,14 @@ test('unknown theme snapshot falls back to tech-future without error', async ({ 
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
   const card = page.locator('.portal-giftcard-theme-card');
   await expect(card).toBeVisible({ timeout: 15000 });
-  await page.getByLabel('礼品卡码').fill(CODE);
-  await page.getByRole('button', { name: '立即兑换' }).click();
+  // The panel remounts once when the session hydrates; refill until
+  // the submit button enables instead of clicking a disabled button.
+  const submit = page.getByRole('button', { name: '立即兑换' });
+  await expect.poll(async () => {
+    await page.getByLabel('礼品卡码').fill(CODE).catch(() => {});
+    return submit.isEnabled().catch(() => false);
+  }, { timeout: 30000, intervals: [500, 1000, 2000] }).toBe(true);
+  await submit.click();
   await page.getByRole('button', { name: '确认兑换' }).click();
   await expect(page.getByText(/500 Coins 已到账/)).toBeVisible({ timeout: 15000 });
   await expect(card).toHaveAttribute('data-theme', 'tech-future');
