@@ -162,3 +162,41 @@ test("code parameter is rejected outside the redeem view and malformed codes are
   window.location.hash = "#portal=redeem&evil=1";
   expect(readPortalLocation()).toEqual({ view: "start", orderFilter: "all" });
 });
+
+test("unauthenticated preview parses the face and sends no session header", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(200, {
+    preview: {
+      kind: "subscription", audience: "all", title: "月卡",
+      claimEndAt: "2027-01-01T00:00:00.000Z",
+      plan: "offerv_plan_30d_50gb_monthly_v1",
+      monthlyTrafficGb: 50, durationDays: 30,
+    },
+  }));
+  const result = await client.previewFace!(CODE);
+  expect(result).toMatchObject({
+    kind: "subscription", title: "月卡", monthlyTrafficGb: 50,
+    durationDays: 30, amountUnits: null,
+  });
+  const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/write/v1/giftcard/preview");
+  expect(JSON.parse(String(init.body))).toEqual({ code: CODE });
+  expect(new Headers(init.headers).get("authorization")).toBeNull();
+  expect(new Headers(init.headers).get("x-portal-session")).toBeNull();
+  expect(init.credentials).toBe("omit");
+});
+
+test("preview generic failure, rate limit and gate-off map without leaking", async () => {
+  const invalid = clientWith(jsonResponse(400, {
+    error: { code: "giftcard_code_invalid", message: "code is invalid or expired" },
+  })).client;
+  await expect(invalid.previewFace!(CODE)).rejects.toMatchObject({ code: "invalid_code" });
+  const limited = clientWith(jsonResponse(429, {
+    error: { code: "giftcard_rate_limited" },
+  }, { "retry-after": "30" })).client;
+  await expect(limited.previewFace!(CODE))
+    .rejects.toMatchObject({ code: "rate_limited", retryAfterSeconds: 30 });
+  const gated = clientWith(jsonResponse(503, {
+    error: { code: "business_write_not_enabled" },
+  })).client;
+  await expect(gated.previewFace!(CODE)).rejects.toMatchObject({ code: "not_enabled" });
+});

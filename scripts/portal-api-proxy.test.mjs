@@ -595,3 +595,51 @@ test("support reads/writes forward to the relay user surface, Bearer + key only"
   assert.equal(noKey.statusCode, 400);
   assert.equal(captured.length, 4);
 });
+
+test("BFF gift card preview proxies unauthenticated and forwards no Bearer/idempotency/cookie", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({
+        body: { preview: { kind: "coins", title: "t", amountUnits: 500 } },
+      });
+    },
+  });
+  // No Bearer, no Idempotency-Key: preview still proxies (Worker gate,
+  // per-IP limiter and generic errors guard it server-side).
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/giftcard/preview",
+    method: "POST",
+    body: { code: "A".repeat(32) },
+    headers: {
+      "content-type": "application/json",
+      authorization: undefined,
+      cookie: "__Host-PortalSession=" + "a".repeat(43),
+    },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(captured[0].url, "https://portal.gccwebos.com/api/write/v1/giftcard/preview");
+  assert.equal(captured[0].options.headers.get("authorization"), null);
+  assert.equal(captured[0].options.headers.get("idempotency-key"), null);
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+
+  // A signed-in visitor's Bearer/idempotency must not ride along either.
+  const signedIn = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/giftcard/preview",
+    method: "POST",
+    body: { code: "A".repeat(32) },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-1234567890abcdef",
+    },
+  }), signedIn);
+  assert.equal(signedIn.statusCode, 200);
+  assert.equal(captured[1].options.headers.get("authorization"), null);
+  assert.equal(captured[1].options.headers.get("idempotency-key"), null);
+});
