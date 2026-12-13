@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, Clock, Coins, Gift, TicketPercent, Wallet } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, Clock, Coins, Gift, Layers, LifeBuoy, Wallet } from "lucide-react";
 import {
   GIFTCARD_CODE_PATTERN,
   PortalGiftcardClientError,
@@ -19,6 +19,9 @@ type Props = {
   onCodeConsumed?: () => void;
   onSessionInvalid?: () => void;
   onOpenWallet?: () => void;
+  /** Existing support-center jump; switches to the global support
+   * popup once that lands on main. */
+  onOpenSupport?: () => void;
   onWalletMutation?: () => void;
 };
 
@@ -52,6 +55,7 @@ function PortalGiftcardContent({
   onCodeConsumed,
   onSessionInvalid,
   onOpenWallet,
+  onOpenSupport,
   onWalletMutation,
 }: Props) {
   const zh = locale === "zh";
@@ -131,13 +135,13 @@ function PortalGiftcardContent({
       ? `尝试次数过多，请${failure.retryAfterSeconds ? `约 ${failure.retryAfterSeconds} 秒后` : "稍后"}再试。`
       : `Too many attempts. Try again ${failure.retryAfterSeconds ? `in about ${failure.retryAfterSeconds} seconds` : "later"}.`,
     not_enabled: zh
-      ? "礼品卡领取尚未启用，敬请期待。"
-      : "Gift card redemption is not enabled yet.",
+      ? "兑换暂未开放，敬请期待。"
+      : "Gift card redemption is not open yet.",
     invalid_session: zh
-      ? "登录状态已失效，请重新登录后再领取。"
+      ? "登录状态已失效，请重新登录后再兑换。"
       : "Your session has expired. Sign in again to redeem.",
     request_failed: zh
-      ? "领取请求失败，请稍后重试。重复提交同一张卡不会重复到账。"
+      ? "兑换请求失败，请稍后重试。重复提交同一张卡不会重复到账。"
       : "The redemption request failed. Try again later; resubmitting the same card will not credit twice.",
     request_aborted: "",
   }[failure.code] : "";
@@ -146,67 +150,92 @@ function PortalGiftcardContent({
     ? Date.parse(result.subscriptionUsage.validFrom) > Date.now() + 60_000
     : false;
 
+  const guideItems = zh ? [
+    { icon: Gift, title: "礼品卡类型", text: "礼品卡可兑换 Coins 或订阅，具体类型、面额与有效期以卡面说明和兑换到账结果为准。" },
+    { icon: Layers, title: "订阅生效规则", text: "订阅卡兑换后如与现有套餐重叠，会排队在现有套餐之后生效；无重叠时兑换成功即生效，生效区间以到账结果为准。" },
+    { icon: Coins, title: "Coins 使用说明", text: "Coins 到账后请在有效期内使用，到期时间会在兑换结果中显示，也可在钱包中查看余额。" },
+  ] : [
+    { icon: Gift, title: "Card types", text: "Gift cards redeem for Coins or a subscription. The type, amount and validity follow the card terms and the credited result." },
+    { icon: Layers, title: "Subscription start rules", text: "A subscription card that overlaps your current plan is queued to start after it; otherwise it starts as soon as it is credited. The credited result shows the exact window." },
+    { icon: Coins, title: "Using Coins", text: "Use credited Coins before they expire. The expiry is shown in the redemption result and your balance is in the wallet." },
+  ];
+
+  const faqItems = zh ? [
+    { q: "礼品卡可以兑换什么？", a: "可以兑换 Coins 或订阅，取决于卡的类型；面额、套餐与有效期以卡面说明和兑换到账结果为准。" },
+    { q: "兑换后多久生效？", a: "Coins 兑换成功即到账；订阅无重叠时立即生效，与现有套餐重叠时排队在现有套餐之后生效。若结果显示正在发放，发放完成后会自动到账，无需重复提交。" },
+    { q: "订阅卡与现有套餐如何衔接？", a: "兑换时如已有生效中的套餐，订阅卡会排队在其之后生效，排队区间会在兑换结果中显示，不会覆盖现有套餐。" },
+    { q: "礼品卡可以重复使用吗？", a: "每张礼品卡只能兑换一次。重复提交同一张卡不会重复到账。" },
+    { q: "礼品卡有有效期吗？", a: "有效期以卡面说明为准；兑换到的 Coins 也有使用期限，到期时间会在兑换结果中显示，请以账户实际到账信息为准。" },
+    { q: "兑换失败常见原因？", a: "常见原因包括：礼品卡码输入有误或已过期、尝试次数过多、兑换暂未开放、登录状态失效。请核对卡码后重试；仍失败可前往支持中心提交工单。" },
+  ] : [
+    { q: "What can a gift card redeem?", a: "Coins or a subscription, depending on the card type. Amounts, plans and validity follow the card terms and the credited result." },
+    { q: "How soon does it take effect?", a: "Coins are credited as soon as redemption succeeds. A subscription starts immediately when it does not overlap your plan, or is queued after it when it does. If the result shows crediting in progress, it lands automatically — no need to submit again." },
+    { q: "How does a subscription card join my current plan?", a: "If a plan is already active, the card is queued to start after it; the queued window is shown in the result and your current plan is not overwritten." },
+    { q: "Can a gift card be used more than once?", a: "Each gift card can be redeemed once. Resubmitting the same card will not credit twice." },
+    { q: "Do gift cards expire?", a: "Validity follows the card terms. Credited Coins also have an expiry, shown in the redemption result — your account's credited details are authoritative." },
+    { q: "Common reasons redemption fails?", a: "A mistyped or expired code, too many attempts, redemption not being open yet, or an expired session. Check the code and retry; if it still fails, contact support." },
+  ];
+
   return (
-    <section className="portal-giftcard-center" aria-label={zh ? "礼品卡领取" : "Gift card redemption"}>
-      <div className="portal-giftcard-card">
+    <section className="portal-giftcard-center" aria-label={zh ? "礼品卡兑换" : "Gift card redemption"}>
+      <div className="portal-giftcard-main">
         <div className="portal-giftcard-card__head">
-          <h2>
-            <TicketPercent aria-hidden="true" />
-            {zh ? "领取礼品卡" : "Redeem a gift card"}
-          </h2>
+          <h2>{zh ? "礼品卡兑换" : "Redeem a gift card"}</h2>
           <p>
             {zh
-              ? "输入礼品卡码，Coins 或订阅将直接发放到当前账户。订阅卡如与现有套餐重叠，会排队在现有套餐之后生效。"
-              : "Enter a gift card code and the Coins or subscription will be credited to this account. A subscription card that overlaps your current plan is queued to start after it."}
+              ? "使用礼品卡兑换 Coins 或订阅，兑换成功后将按规则发放至当前账户。"
+              : "Redeem a gift card for Coins or a subscription; it is credited to this account under the card rules."}
           </p>
         </div>
 
         {unavailable ? (
           <p className="portal-giftcard-notice" role="status">
-            {zh ? "礼品卡领取尚未启用，敬请期待。" : "Gift card redemption is not enabled yet."}
+            {zh ? "兑换暂未开放，敬请期待。" : "Gift card redemption is not open yet."}
           </p>
         ) : (
           <form className="portal-giftcard-form" onSubmit={requestConfirm}>
             <label className="portal-giftcard-field">
               <span>{zh ? "礼品卡码" : "Gift card code"}</span>
-              <span className="portal-giftcard-input-box">
-                <Gift aria-hidden="true" />
-                <input
-                  type="text"
-                  value={code}
-                  onChange={(event) => {
-                    setCode(event.target.value);
-                    setFailure(null);
-                    setConfirming(false);
-                  }}
-                  placeholder={zh ? "请输入 32 位礼品卡码" : "Enter the 32-character code"}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  maxLength={64}
-                  disabled={submitting || confirming}
-                  aria-invalid={failure?.code === "invalid_code" || undefined}
-                />
+              <span className="portal-giftcard-row">
+                <span className="portal-giftcard-input-box">
+                  <Gift aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={code}
+                    onChange={(event) => {
+                      setCode(event.target.value);
+                      setFailure(null);
+                      setConfirming(false);
+                    }}
+                    placeholder={zh ? "请输入 32 位礼品卡码" : "Enter the 32-character code"}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={64}
+                    disabled={submitting || confirming}
+                    aria-invalid={failure?.code === "invalid_code" || undefined}
+                  />
+                </span>
+                <button
+                  type="submit"
+                  className="portal-giftcard-btn portal-giftcard-btn--primary"
+                  disabled={!canSubmit || confirming}
+                >
+                  {zh ? "立即兑换" : "Redeem now"}
+                </button>
               </span>
             </label>
-            <button
-              type="submit"
-              className="portal-giftcard-btn portal-giftcard-btn--primary"
-              disabled={!canSubmit || confirming}
-            >
-              {zh ? "立即领取" : "Redeem now"}
-            </button>
           </form>
         )}
 
         {confirming && !unavailable ? (
           <div className="portal-giftcard-confirm" role="group"
-            aria-label={zh ? "确认领取" : "Confirm redemption"}>
+            aria-label={zh ? "确认兑换" : "Confirm redemption"}>
             <p>
               {zh
-                ? "确认将这张礼品卡领取到当前登录账号？领取后将直接发放，面额与有效期以到账结果为准。"
-                : "Claim this gift card to the account you are signed in with? It will be credited right away; the amount and validity are shown once credited."}
+                ? "确认将这张礼品卡兑换到当前登录账号？兑换后将直接发放，面额与有效期以到账结果为准。"
+                : "Redeem this gift card to the account you are signed in with? It will be credited right away; the amount and validity are shown once credited."}
             </p>
             <div className="portal-giftcard-confirm__actions">
               <button
@@ -216,8 +245,8 @@ function PortalGiftcardContent({
                 onClick={() => void submit()}
               >
                 {submitting
-                  ? (zh ? "领取中…" : "Redeeming…")
-                  : (zh ? "确认领取" : "Confirm claim")}
+                  ? (zh ? "兑换中…" : "Redeeming…")
+                  : (zh ? "确认兑换" : "Confirm redemption")}
               </button>
               <button
                 type="button"
@@ -243,7 +272,7 @@ function PortalGiftcardContent({
             <div>
               <strong>
                 {zh
-                  ? `领取成功，${result.amountUnits ?? 0} Coins 已到账`
+                  ? `兑换成功，${result.amountUnits ?? 0} Coins 已到账`
                   : `Redeemed — ${result.amountUnits ?? 0} Coins credited`}
               </strong>
               {result.title ? <p>{result.title}</p> : null}
@@ -253,6 +282,9 @@ function PortalGiftcardContent({
                     ? `可用 ${result.coinsUsage.availableUnits} Coins，有效期至 ${formatDate(result.coinsUsage.expiresAt, zh)}。`
                     : `${result.coinsUsage.availableUnits} Coins available, valid until ${formatDate(result.coinsUsage.expiresAt, zh)}.`}
                 </p>
+              ) : null}
+              {result.creditedAt ? (
+                <p>{zh ? `到账时间：${formatDate(result.creditedAt, zh)}` : `Credited: ${formatDate(result.creditedAt, zh)}`}</p>
               ) : null}
               {onOpenWallet ? (
                 <button
@@ -274,12 +306,13 @@ function PortalGiftcardContent({
             <div>
               <strong>
                 {queued
-                  ? (zh ? "领取成功，订阅已排队" : "Redeemed — subscription queued")
-                  : (zh ? "领取成功，订阅已生效" : "Redeemed — subscription active")}
+                  ? (zh ? "兑换成功，订阅已排队" : "Redeemed — subscription queued")
+                  : (zh ? "兑换成功，订阅已生效" : "Redeemed — subscription active")}
               </strong>
               {result.title ? <p>{result.title}</p> : null}
               {result.subscriptionUsage ? (
                 <p>
+                  {zh ? `套餐：${result.subscriptionUsage.plan}。` : `Plan: ${result.subscriptionUsage.plan}. `}
                   {queued
                     ? (zh
                       ? `将在现有套餐之后生效：${formatDate(result.subscriptionUsage.validFrom, zh)} 至 ${formatDate(result.subscriptionUsage.validUntil, zh)}。`
@@ -288,6 +321,9 @@ function PortalGiftcardContent({
                       ? `有效期：${formatDate(result.subscriptionUsage.validFrom, zh)} 至 ${formatDate(result.subscriptionUsage.validUntil, zh)}。`
                       : `Valid ${formatDate(result.subscriptionUsage.validFrom, zh)} to ${formatDate(result.subscriptionUsage.validUntil, zh)}.`)}
                 </p>
+              ) : null}
+              {result.creditedAt ? (
+                <p>{zh ? `确认时间：${formatDate(result.creditedAt, zh)}` : `Confirmed: ${formatDate(result.creditedAt, zh)}`}</p>
               ) : null}
             </div>
           </div>
@@ -300,20 +336,59 @@ function PortalGiftcardContent({
               <strong>{zh ? "已受理，正在发放" : "Accepted — crediting in progress"}</strong>
               <p>
                 {zh
-                  ? "礼品卡已领取，发放完成后将自动到账，无需重复提交。"
-                  : "Your card has been claimed and will be credited automatically. No need to submit again."}
+                  ? "礼品卡已兑换，发放完成后将自动到账，无需重复提交。"
+                  : "Your card has been redeemed and will be credited automatically. No need to submit again."}
               </p>
             </div>
           </div>
         ) : null}
 
         <p className="portal-giftcard-note">
-          <Coins aria-hidden="true" />
+          <CalendarClock aria-hidden="true" />
           {zh
-            ? "每张礼品卡只能领取一次；Coins 到账后请在有效期内使用。"
+            ? "每张礼品卡只能兑换一次；Coins 到账后请在有效期内使用。"
             : "Each gift card can be redeemed once. Use credited Coins before they expire."}
         </p>
       </div>
+
+      <aside className="portal-giftcard-side" aria-label={zh ? "兑换说明与常见问题" : "Redemption guide and FAQ"}>
+        <h3 className="portal-giftcard-side__title">{zh ? "兑换说明" : "How it works"}</h3>
+        <ul className="portal-giftcard-guide">
+          {guideItems.map((item) => (
+            <li key={item.title}>
+              <span className="portal-giftcard-guide__icon"><item.icon aria-hidden="true" /></span>
+              <div>
+                <strong>{item.title}</strong>
+                <p>{item.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <h3 className="portal-giftcard-side__title">{zh ? "常见问题" : "FAQ"}</h3>
+        <div className="portal-giftcard-faq">
+          {faqItems.map((item) => (
+            <details key={item.q}>
+              <summary>
+                <span>{item.q}</span>
+                <ChevronDown aria-hidden="true" />
+              </summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+
+        {onOpenSupport ? (
+          <button
+            type="button"
+            className="portal-giftcard-support"
+            onClick={onOpenSupport}
+          >
+            <LifeBuoy aria-hidden="true" />
+            {zh ? "还有其他问题？前往支持中心" : "Still need help? Visit the support center"}
+          </button>
+        ) : null}
+      </aside>
     </section>
   );
 }

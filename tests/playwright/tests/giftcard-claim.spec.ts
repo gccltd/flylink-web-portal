@@ -100,11 +100,11 @@ test('signed-in claim needs confirm, then success clears the code', async ({ pag
   // The code is stripped from the URL once the session exists.
   expect(page.url()).not.toContain(CODE);
 
-  await page.getByRole('button', { name: '立即领取' }).click();
-  await expect(page.getByText(/确认将这张礼品卡领取到当前登录账号/)).toBeVisible();
+  await page.getByRole('button', { name: '立即兑换' }).click();
+  await expect(page.getByText(/确认将这张礼品卡兑换到当前登录账号/)).toBeVisible();
   expect(redeemCalls).toBe(0);
 
-  await page.getByRole('button', { name: '确认领取' }).click();
+  await page.getByRole('button', { name: '确认兑换' }).click();
   await expect(page.getByText(/500 Coins 已到账/)).toBeVisible({ timeout: 15000 });
   expect(redeemCalls).toBe(1);
   await expect(input).toHaveValue('');

@@ -39,10 +39,10 @@ test("prefilled code submits once, shows credited coins, clears the code", async
   );
   const input = screen.getByLabelText("礼品卡码");
   expect(input).toHaveValue(CODE);
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
   // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
   expect(redeem).toHaveBeenCalledTimes(1);
   expect(redeem).toHaveBeenCalledWith(expect.objectContaining({ code: CODE }));
@@ -69,11 +69,11 @@ test("queued subscription shows the queue wording and window", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
   // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
-  expect(await screen.findByText("领取成功，订阅已排队")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByText("兑换成功，订阅已排队")).toBeInTheDocument();
   expect(screen.getByText(/将在现有套餐之后生效/)).toBeInTheDocument();
 });
 
@@ -89,10 +89,10 @@ test("generic failure does not reveal card state and keeps the code for correcti
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
   // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("礼品卡码无效或已过期，请检查后重试。");
   expect(screen.getByLabelText("礼品卡码")).toHaveValue(CODE);
 });
@@ -109,9 +109,9 @@ test("429 and 503 present distinct copy", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
   expect(limited).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/尝试次数过多，请约 60 秒后再试/);
   unmount();
 
@@ -126,10 +126,10 @@ test("429 and 503 present distinct copy", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
   expect(gated).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("礼品卡领取尚未启用，敬请期待。");
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("兑换暂未开放，敬请期待。");
 });
 
 test("submit stays disabled until a well-formed code is entered", async () => {
@@ -141,7 +141,7 @@ test("submit stays disabled until a well-formed code is entered", async () => {
       sessionRef="cognito_read_only"
     />,
   );
-  const button = screen.getByRole("button", { name: "立即领取" });
+  const button = screen.getByRole("button", { name: "立即兑换" });
   expect(button).toBeDisabled();
   fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: "short" } });
   expect(button).toBeDisabled();
@@ -149,7 +149,7 @@ test("submit stays disabled until a well-formed code is entered", async () => {
   expect(button).toBeEnabled();
   fireEvent.click(button);
   expect(redeem).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   await waitFor(() => expect(redeem).toHaveBeenCalledTimes(1));
 });
 
@@ -163,10 +163,52 @@ test("backing out of the confirm step redeems nothing and keeps the code", async
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即领取" }));
-  expect(screen.getByText(/确认将这张礼品卡领取到当前登录账号/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  expect(screen.getByText(/确认将这张礼品卡兑换到当前登录账号/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
   expect(redeem).not.toHaveBeenCalled();
   expect(screen.getByLabelText("礼品卡码")).toHaveValue(CODE);
-  expect(screen.getByRole("button", { name: "立即领取" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "立即兑换" })).toBeEnabled();
+});
+
+test("split layout shows guide, FAQ and support entry without redeeming", () => {
+  const redeem = vi.fn(async () => coinsResult);
+  const onOpenSupport = vi.fn();
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+      onOpenSupport={onOpenSupport}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "礼品卡兑换" })).toBeInTheDocument();
+  expect(screen.getByText("兑换说明")).toBeInTheDocument();
+  expect(screen.getByText("礼品卡类型")).toBeInTheDocument();
+  expect(screen.getByText("订阅生效规则")).toBeInTheDocument();
+  expect(screen.getByText("Coins 使用说明")).toBeInTheDocument();
+  expect(screen.getByText("礼品卡可以兑换什么？")).toBeInTheDocument();
+  expect(screen.getByText("兑换失败常见原因？")).toBeInTheDocument();
+  // Typing never sends a request; only the redeem click + confirm does.
+  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: CODE } });
+  expect(redeem).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /前往支持中心/ }));
+  expect(onOpenSupport).toHaveBeenCalledTimes(1);
+  expect(redeem).not.toHaveBeenCalled();
+});
+
+test("surrounding spaces are trimmed before redeem", async () => {
+  const redeem = vi.fn(async () => coinsResult);
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: `  ${CODE}  ` } });
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
+  expect(redeem).toHaveBeenCalledWith(expect.objectContaining({ code: CODE }));
 });
