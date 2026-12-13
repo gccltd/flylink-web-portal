@@ -26,18 +26,13 @@ import {
   type SupportFaqEntry,
 } from "../support/support-faq";
 
-// 指导中心 (guide center): the subscription guide upgraded into a
-// searchable help home. Content is the existing wizard + the shared
-// FAQ data source only — no invented tutorials. Quick entries and
-// platform cards open a tutorial detail that reuses the wizard below
-// (children) with the platform preselected; the bottom human-support
-// entry summons the global support popup with a prefilled category.
+// 指导中心 (guide center): searchable help home — tutorials, FAQ,
+// platform guides. The five-step setup wizard is an independent page;
+// every 开始配置 / platform entry here routes to it in-app (no modal,
+// no embedded wizard at the bottom). The human-support entry summons
+// the AI support drawer with a prefilled category.
 
-export type GuideWizardIntent = {
-  seq: number;
-  platform?: "windows" | "macos" | "android" | "ios";
-  autoStart: boolean;
-};
+export type GuideSetupPlatform = "windows" | "macos" | "android" | "ios";
 
 type TopicId = "quick-start" | "download-install" | "import-connect" | "plans-payment";
 
@@ -130,19 +125,17 @@ function highlight(text: string, query: string): ReactNode {
 
 type Props = {
   locale: "zh" | "en";
-  /** Summon the global support popup, optionally prefilled. */
+  /** Summon the AI support drawer, optionally prefilled. */
   onOpenSupport: (category?: PortalSupportCategory) => void;
   onNavigate: (view: PortalSupportNavigateView) => void;
-  /** The existing setup wizard, re-rendered per intent. */
-  children: (intent: GuideWizardIntent) => ReactNode;
+  /** Route in-app to the independent setup wizard page. */
+  onStartSetup: (platform?: GuideSetupPlatform) => void;
 };
 
-export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children }: Props) {
+export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, onStartSetup }: Props) {
   const zh = locale === "zh";
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<Topic | null>(null);
-  const [intent, setIntent] = useState<GuideWizardIntent>({ seq: 0, autoStart: false });
-  const wizardRef = useRef<HTMLDivElement | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
 
   const searching = query.trim().length > 0;
@@ -162,13 +155,6 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
   }, [query, searching]);
   const empty = searching
     && faqResults.length === 0 && topicResults.length === 0 && platformResults.length === 0;
-
-  function openWizard(next: Omit<GuideWizardIntent, "seq">) {
-    setIntent((current) => ({ ...next, seq: current.seq + 1 }));
-    window.requestAnimationFrame(() => {
-      wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
 
   function openTopic(next: Topic) {
     setTopic(next);
@@ -191,7 +177,7 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
               type="button"
               className="portal-support-link-btn"
               onClick={() => {
-                if (entry.linkView === "start") openWizard({ autoStart: true });
+                if (entry.linkView === "start") onStartSetup();
                 else onNavigate(entry.linkView!);
               }}
             >
@@ -314,7 +300,7 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
                           <button
                             type="button"
                             className="portal-support-link-btn"
-                            onClick={() => openWizard({ autoStart: true })}
+                            onClick={() => onStartSetup()}
                           >
                             {zh ? "打开配置向导" : "Open the setup wizard"}
                           </button>
@@ -356,7 +342,7 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
                       key={item.id}
                       type="button"
                       className="portal-guide-platform"
-                      onClick={() => openWizard({ autoStart: true, platform: item.id })}
+                      onClick={() => onStartSetup(item.id)}
                     >
                       <Icon aria-hidden="true" />
                       <span>
@@ -381,7 +367,7 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
             <button
               type="button"
               className="portal-guide-start-btn"
-              onClick={() => openWizard({ autoStart: true })}
+              onClick={() => onStartSetup()}
             >
               {zh ? "开始配置" : "Start setup"}
               <ArrowRight aria-hidden="true" />
@@ -410,9 +396,6 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
         </aside>
       </div>
 
-      <div ref={wizardRef} className="portal-guide-wizard">
-        {children(intent)}
-      </div>
     </div>
   );
 }
