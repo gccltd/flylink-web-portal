@@ -17,7 +17,11 @@ import {
   type PortalWalletFirstCommerceClient
 } from "./commerce";
 import { MarketplaceOfferCard } from "./marketplace-offer-card";
-import { MarketplaceAdvantages, MarketplaceBlueWhiteHeader } from "./marketplace-bluewhite";
+import {
+  MarketplaceBlueWhiteHeader,
+  MarketplaceSkeleton,
+  MarketplaceSubscriptionNotice
+} from "./marketplace-bluewhite";
 import { readPortalAdsClickForPurchase } from "../ads-attribution";
 import {
   formatPortalDateTime,
@@ -618,19 +622,13 @@ export function WalletFirstMarketplacePanel({
       data-commerce-model="wallet_first_unique_v1"
     >
       <MarketplaceBlueWhiteHeader locale={locale} />
-      <MarketplaceAdvantages locale={locale} />
       {load.status === "unavailable" ? (
         <div aria-live="polite" className="portal-marketplace-state" data-state="unavailable" role="status">
           <MarketplaceNotice state="unavailable" />
           <p>{zh ? "商城暂时不可用，请稍后再试。" : "The Marketplace is temporarily unavailable. Please try again later."}</p>
         </div>
       ) : null}
-      {load.status === "loading" ? (
-        <div aria-live="polite" className="portal-marketplace-state" data-state="loading" role="status">
-          <MarketplaceNotice state="loading" />
-          <span>{zh ? "正在加载商城…" : "Loading the Marketplace…"}</span>
-        </div>
-      ) : null}
+      {load.status === "loading" ? <MarketplaceSkeleton locale={locale} /> : null}
       {load.status === "error" ? (
         <div aria-live="assertive" className="portal-marketplace-state" data-state="error" role="alert">
           <MarketplaceNotice state="error" />
@@ -669,6 +667,16 @@ export function WalletFirstMarketplacePanel({
                   />
                 ))}
               </ul>
+              <MarketplaceSubscriptionNotice
+                locale={locale}
+                pendingText={(() => {
+                  const active = transitions.find(isActiveTransition);
+                  if (!active) return null;
+                  return zh
+                    ? `待生效切换：${offerTitle(active.offer, locale)}，计划 ${formatPortalDateTime(active.scheduledFor, locale)} 生效（${transitionStateText(active.state, locale)}）。`
+                    : `Pending switch: ${offerTitle(active.offer, locale)}, scheduled ${formatPortalDateTime(active.scheduledFor, locale)} (${transitionStateText(active.state, locale)}).`;
+                })()}
+              />
             </section>
           ) : null}
           {dataPackOffers.length > 0 ? (

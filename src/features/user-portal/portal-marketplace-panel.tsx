@@ -11,8 +11,12 @@ import {
   useRef,
   useState
 } from "react";
-import { ArrowDownToLine, Circle, LoaderCircle } from "lucide-react";
-import { MarketplaceAdvantages, MarketplaceBlueWhiteHeader } from "./marketplace-bluewhite";
+import { Circle, LoaderCircle } from "lucide-react";
+import {
+  MarketplaceBlueWhiteHeader,
+  MarketplaceSkeleton,
+  MarketplaceSubscriptionNotice
+} from "./marketplace-bluewhite";
 import {
   CoinsPurchaseDialog,
   isPortalCoinOrderTerminal,
@@ -125,6 +129,24 @@ function LegacyMarketplacePanel({
   const planSwitchState = planSwitchResult?.scope === planSwitchScope
     ? planSwitchResult.value
     : null;
+  // Unified first load: catalog and plan-switch state are fetched in
+  // parallel on mount, and the cards render once, only after both
+  // settle — badges/buttons never pop in as a second update.
+  const [planSwitchSettledScope, setPlanSwitchSettledScope] =
+    useState<typeof planSwitchScope | null>(null);
+  const [planSwitchWaitScope, setPlanSwitchWaitScope] =
+    useState<typeof planSwitchScope | null>(null);
+  // Cap the unified wait: a hung plan-state read must not block the
+  // catalog forever. Past the cap the cards render and the state
+  // fills in when it lands (badge space is reserved in CSS).
+  const planSwitchSettled = planSwitchSettledScope === planSwitchScope
+    || planSwitchWaitScope === planSwitchScope;
+  useEffect(() => {
+    if (planSwitchSettledScope === planSwitchScope) return undefined;
+    const timer = window.setTimeout(
+      () => setPlanSwitchWaitScope(planSwitchScope), 800);
+    return () => window.clearTimeout(timer);
+  }, [planSwitchScope, planSwitchSettledScope]);
   const deliveredPlanRef = useRef<{
     sessionGeneration: number;
     sessionRef: string | null;
@@ -270,6 +292,7 @@ function LegacyMarketplacePanel({
       || typeof commerceClient.readPlanSwitchState !== "function"
     ) {
       setPlanSwitchResult(null);
+      setPlanSwitchSettledScope(planSwitchScope);
       return undefined;
     }
     let cancelled = false;
@@ -300,7 +323,6 @@ function LegacyMarketplacePanel({
       reading = true;
       if (automatic) automaticReads += 1;
       clearTimer();
-      setPlanSwitchResult(null);
       try {
         const next = await readState({ sessionRef: sessionRef! });
         if (cancelled) return;
@@ -322,6 +344,7 @@ function LegacyMarketplacePanel({
         }
       } finally {
         reading = false;
+        if (!cancelled) setPlanSwitchSettledScope(planSwitchScope);
         schedule();
       }
     }
@@ -503,7 +526,6 @@ function LegacyMarketplacePanel({
         currentPlanValidUntil={currentPlanValidUntil}
         locale={locale}
       />
-      <MarketplaceAdvantages locale={locale} />
       {catalog.status === "unavailable" ? (
         <div
           aria-live="polite"
@@ -519,18 +541,9 @@ function LegacyMarketplacePanel({
           </p>
         </div>
       ) : null}
-      {catalog.status === "loading" ? (
-        <div
-          aria-live="polite"
-          className="portal-marketplace-state"
-          data-state="loading"
-          role="status"
-        >
-          <MarketplaceNoticeIndicator state="loading" />
-          <span>
-            {zh ? "正在加载商城目录…" : "Loading Marketplace catalog…"}
-          </span>
-        </div>
+      {catalog.status === "loading"
+        || (catalog.status === "ready" && !planSwitchSettled) ? (
+        <MarketplaceSkeleton locale={locale} />
       ) : null}
       {catalog.status === "error" ? (
         <div
@@ -548,7 +561,7 @@ function LegacyMarketplacePanel({
           ) : null}
         </div>
       ) : null}
-      {catalog.status === "ready" && catalog.offers.length === 0 ? (
+      {catalog.status === "ready" && planSwitchSettled && catalog.offers.length === 0 ? (
         <div
           aria-live="polite"
           className="portal-marketplace-state"
@@ -561,28 +574,11 @@ function LegacyMarketplacePanel({
           </span>
         </div>
       ) : null}
-      {catalog.status === "ready" && planOffers.length > 0 ? (
+      {catalog.status === "ready" && planSwitchSettled && planOffers.length > 0 ? (
         <section
           className="portal-marketplace-group"
           aria-label={zh ? "套餐" : "Plans"}
         >
-          {pendingSwitch ? (
-            <div className="portal-marketplace-plan-switch" role="status">
-              <span aria-hidden="true" className="portal-marketplace-plan-switch__icon">
-                <ArrowDownToLine />
-              </span>
-              <div className="portal-marketplace-plan-switch__text">
-                <p>
-                  {zh
-                    ? `待生效降级：${pendingOffer?.title.zh ?? pendingSwitch.toOfferRef}，${formatPortalDateTime(pendingSwitch.effectiveAt, locale)} 生效。`
-                    : `Pending downgrade: ${pendingOffer?.title.en ?? pendingSwitch.toOfferRef}, effective ${formatPortalDateTime(pendingSwitch.effectiveAt, locale)}.`}
-                </p>
-                <p>
-                  {zh ? "续费或升级会取消该降级。" : "Renewing or upgrading cancels it."}
-                </p>
-              </div>
-            </div>
-          ) : null}
           <ul className="portal-marketplace-grid">
             {planOffers.map((offer) => (
               <MarketplaceOfferCard
@@ -602,9 +598,17 @@ function LegacyMarketplacePanel({
               />
             ))}
           </ul>
+          <MarketplaceSubscriptionNotice
+            locale={locale}
+            pendingText={pendingSwitch
+              ? (zh
+                ? `待生效降级：${pendingOffer?.title.zh ?? pendingSwitch.toOfferRef}，${formatPortalDateTime(pendingSwitch.effectiveAt, locale)} 生效。续费或升级会取消该降级。`
+                : `Pending downgrade: ${pendingOffer?.title.en ?? pendingSwitch.toOfferRef}, effective ${formatPortalDateTime(pendingSwitch.effectiveAt, locale)}. Renewing or upgrading cancels it.`)
+              : null}
+          />
         </section>
       ) : null}
-      {catalog.status === "ready" && dataPackOffers.length > 0 ? (
+      {catalog.status === "ready" && planSwitchSettled && dataPackOffers.length > 0 ? (
         <section
           className="portal-marketplace-group"
           aria-label={zh ? "流量包" : "Data packs"}
@@ -782,21 +786,23 @@ function WalletFirstMarketplaceModelGate({
       className="portal-commerce-layout portal-commerce-layout--marketplace"
       data-commerce-model="pending"
     >
+      {model.status === "loading" ? (
+        <>
+          <MarketplaceBlueWhiteHeader locale={locale} />
+          <MarketplaceSkeleton locale={locale} />
+        </>
+      ) : (
       <div
-        aria-live={model.status === "loading" ? "polite" : "assertive"}
+        aria-live="assertive"
         className="portal-marketplace-state"
         data-state={model.status}
-        role={model.status === "loading" ? "status" : "alert"}
+        role="alert"
       >
-        <MarketplaceNoticeIndicator
-          state={model.status === "loading" ? "loading" : "error"}
-        />
+        <MarketplaceNoticeIndicator state="error" />
         <p>
-          {model.status === "loading"
-            ? (zh ? "正在加载商城…" : "Loading the Marketplace…")
-            : model.status === "error"
-              ? safeCommerceErrorText(model.errorCode, locale)
-              : (zh ? "商城暂时不可用，请稍后再试。" : "The Marketplace is temporarily unavailable. Please try again later.")}
+          {model.status === "error"
+            ? safeCommerceErrorText(model.errorCode, locale)
+            : (zh ? "商城暂时不可用，请稍后再试。" : "The Marketplace is temporarily unavailable. Please try again later.")}
         </p>
         {model.status === "error" && model.retryable ? (
           <button type="button" onClick={() => setRevision((current) => current + 1)}>
@@ -804,6 +810,7 @@ function WalletFirstMarketplaceModelGate({
           </button>
         ) : null}
       </div>
+      )}
     </section>
   );
 }

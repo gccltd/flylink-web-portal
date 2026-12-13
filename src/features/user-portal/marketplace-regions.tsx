@@ -24,6 +24,9 @@ export function MarketplaceRegionFlags({
       className="portal-marketplace-card__regions"
       aria-label={zh ? "支持地区" : "Supported regions"}
     >
+      <span className="portal-marketplace-card__regions-label">
+        {zh ? "覆盖地区" : "Regions"}
+      </span>
       {visible.map((code) => (
         <img
           alt={nameOf(code)}
