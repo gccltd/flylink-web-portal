@@ -2370,7 +2370,7 @@ describe("dashboard marketplace and start-using cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "启动飞连VPN" }));
     const topbar = document.querySelector(".portal-v2-topbar") as HTMLElement;
     await waitFor(() => expect(
-      within(topbar).getByRole("heading", { name: "订阅使用指南" })
+      within(topbar).getByRole("heading", { name: "指导中心" })
     ).toBeInTheDocument());
   });
 });

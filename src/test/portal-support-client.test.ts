@@ -259,3 +259,76 @@ test("cognito gate maps support reads/writes to the BFF surface with the caller 
   );
   expect(fetchFn).not.toHaveBeenCalled();
 });
+
+test("create carries relatedOrderId/kind and parses the related order projection", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(201, {
+    request: ticketBody({
+      relatedOrderId: "ord-rel-1",
+      relatedOrderKind: "commerce",
+      relatedOrder: {
+        id: "ord-rel-1", kind: "commerce", status: "captured",
+        amountUnits: 300, createdAt: "2026-12-12T00:00:00.000Z",
+      },
+    }),
+  }));
+  const result = await client.create({
+    sessionRef: SESSION, category: "subscription",
+    message: "订单付款后没有到账", clientTarget: "clash",
+    title: "订单付款后未到账",
+    relatedOrderId: "ord-rel-1", relatedOrderKind: "commerce",
+    idempotencyKey: KEY,
+  });
+  expect(result.request.relatedOrderId).toBe("ord-rel-1");
+  expect(result.request.relatedOrder).toMatchObject({ id: "ord-rel-1", amountUnits: 300 });
+  const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(String(init.body))).toMatchObject({
+    relatedOrderId: "ord-rel-1", relatedOrderKind: "commerce",
+  });
+});
+
+test("related_order_not_found maps distinctly; malformed link rejected locally", async () => {
+  const { client } = clientWith(jsonResponse(400, { error: "related_order_not_found" }));
+  await expect(client.create({
+    sessionRef: SESSION, category: "subscription",
+    message: "订单付款后没有到账", clientTarget: "clash",
+    title: "订单付款后未到账",
+    relatedOrderId: "ord-other-1", relatedOrderKind: "commerce",
+    idempotencyKey: KEY,
+  })).rejects.toMatchObject({ code: "related_order_not_found" });
+
+  const { fetchFn, client: local } = clientWith(jsonResponse(201, { request: ticketBody() }));
+  await expect(local.create({
+    sessionRef: SESSION, category: "subscription",
+    message: "订单付款后没有到账", clientTarget: "clash",
+    title: "订单付款后未到账",
+    relatedOrderId: "bad id with spaces",
+    idempotencyKey: KEY,
+  })).rejects.toBeInstanceOf(PortalSupportClientError);
+  expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test("cognito BFF forwards relatedOrderId/kind in the write body", async () => {
+  const fetchFn = vi.fn(async () => jsonResponse(404, { error: "not_found" }));
+  const cognitoWriteFetch = vi.fn(async () =>
+    jsonResponse(201, { request: ticketBody({ relatedOrderId: "pay-rel-1", relatedOrderKind: "recharge" }) }));
+  const client = createHttpUserPortalClient({
+    fetchFn: fetchFn as never,
+    cognitoLoginEnabled: true,
+    cognitoStoredEmail: () => "a@example.com",
+    cognitoRefresh: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+    cognitoReadFetch: vi.fn(async () => jsonResponse(404, {})) as never,
+    cognitoWriteFetch: cognitoWriteFetch as never,
+  });
+  const created = await client.support.create({
+    sessionRef: SESSION, category: "subscription",
+    message: "充值订单没有到账", clientTarget: "clash",
+    title: "充值订单未到账",
+    relatedOrderId: "pay-rel-1", relatedOrderKind: "recharge",
+    idempotencyKey: KEY,
+  });
+  expect(created.request.relatedOrderId).toBe("pay-rel-1");
+  expect(cognitoWriteFetch).toHaveBeenCalledWith(
+    "/api/write/v1/me/support-requests", "tok", KEY,
+    expect.objectContaining({ relatedOrderId: "pay-rel-1", relatedOrderKind: "recharge" }),
+  );
+});

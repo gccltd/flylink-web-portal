@@ -24,6 +24,9 @@ const TICKET: PortalSupportTicket = {
   platform: "windows",
   urgency: "urgent",
   contactEmail: "mock@example.com",
+  relatedOrderId: null,
+  relatedOrderKind: null,
+  relatedOrder: null,
 };
 
 function detailWith(agentBody: string): PortalSupportDetail {
@@ -102,8 +105,8 @@ test("detail shows basic info, description, progress and reply works", async () 
   render(<PortalSupportPanel locale="zh" supportClient={client} sessionRef="cognito_read_only" />);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(await screen.findByText("请提供客户端版本")).toBeInTheDocument();
-  expect(screen.getByText("Windows")).toBeInTheDocument();
-  expect(screen.getByText("较急")).toBeInTheDocument();
+  expect(screen.getAllByText("Windows").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("较急").length).toBeGreaterThan(0);
   expect(screen.getByText("mock@example.com")).toBeInTheDocument();
   expect(screen.getByText(/暂无附件/)).toBeInTheDocument();
   expect(screen.getByLabelText("处理进度")).toBeInTheDocument();

@@ -91,7 +91,7 @@ export function DashboardSubscriptionCard({
       setCopied(false);
       return next;
     } catch {
-      if (mounted.current) setMessage(t("读取失败，请在订阅使用指南中检查订阅状态。", "Read failed. Check the guide."));
+      if (mounted.current) setMessage(t("读取失败，请在指导中心中检查订阅状态。", "Read failed. Check the guide."));
       return null;
     } finally {
       inFlight.current = false;
@@ -125,7 +125,7 @@ export function DashboardSubscriptionCard({
   function openReset() {
     setMenuOpen(false);
     if (!canReset || !requestRef || !userRef) {
-      setMessage(t("当前资源不能在此重置，请在订阅使用指南中管理。", "Manage reset through the guide."));
+      setMessage(t("当前资源不能在此重置，请在指导中心中管理。", "Manage reset through the guide."));
       return;
     }
     const old = resetRecovery.read({ userRef, requestRef });
@@ -197,7 +197,7 @@ export function DashboardSubscriptionCard({
           <input aria-label={t("订阅链接文本", "Subscription URL")} readOnly
             type="text" spellCheck={false} autoComplete="off" value={url}
             placeholder={walletFirstAccount
-              ? t("请在订阅使用指南中生成并确认配置", "Use the guide for explicit setup")
+              ? t("请在指导中心中生成并确认配置", "Use the guide for explicit setup")
               : t("通过“更多”查看订阅链接", "Use More to view the link")} />
         </label>
         <div className="portal-home-connect__actions">
@@ -222,7 +222,7 @@ export function DashboardSubscriptionCard({
                   <RotateCcw aria-hidden="true" />{t("重置订阅链接", "Reset subscription link")}
                 </button>
                 <button type="button" onClick={() => { setMenuOpen(false); onOpenGuide(); }}>
-                  <BookOpen aria-hidden="true" />{t("订阅使用指南", "Subscription guide")}
+                  <BookOpen aria-hidden="true" />{t("指导中心", "Guide center")}
                 </button>
               </div>
             ) : null}

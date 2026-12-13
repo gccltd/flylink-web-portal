@@ -26,6 +26,9 @@ function ticket(overrides: Partial<PortalSupportTicket>): PortalSupportTicket {
     platform: null,
     urgency: "general",
     contactEmail: null,
+    relatedOrderId: null,
+    relatedOrderKind: null,
+    relatedOrder: null,
     ...overrides,
   };
 }

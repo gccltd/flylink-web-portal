@@ -1,4 +1,5 @@
-// Support Center (2026-12-12): sidebar 支持中心 -> #portal=support
+// Support Center (2026-12-12): sidebar 支持中心 summons the global
+// popup (Cognito build, no route change) or #portal=support (legacy)
 // with a mocked API (page.route only; no real account, no real
 // backend).
 //
@@ -145,14 +146,17 @@ async function openSupport(page: Page): Promise<boolean> {
   await expect(entry).toBeVisible({ timeout: 20000 });
   await expect(entry).toContainText('支持中心');
   await entry.click();
-  await expect(page).toHaveURL(/#portal=support/);
   const newPanel = page.getByRole('tab', { name: '提交工单' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
   await Promise.race([
     newPanel.waitFor({ state: 'visible', timeout: 20000 }),
     legacySubmit.waitFor({ state: 'visible', timeout: 20000 }),
   ]);
-  return newPanel.isVisible().catch(() => false);
+  const isNew = await newPanel.isVisible().catch(() => false);
+  // Cognito build: popup summons without leaving the dashboard route.
+  // Legacy build: still navigates to the standalone support page.
+  await expect(page).toHaveURL(isNew ? /#portal=dashboard/ : /#portal=support/);
+  return isNew;
 }
 
 test('sidebar 支持中心 opens the support view and the mocked API flow works', async ({ page }) => {
@@ -165,9 +169,12 @@ test('sidebar 支持中心 opens the support view and the mocked API flow works'
 
   if (isNewPanel) {
     // Production (Cognito-on) build: Support Center with tabs.
-    await expect(page.getByText(/我们随时为您提供帮助/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '支持中心' })).toBeVisible();
+    // Ticket table lives on the 我的工单 tab in the popup.
+    await page.getByRole('tab', { name: '我的工单' }).click();
     await expect(page.getByText(TICKET.id)).toBeVisible();
     await expect(page.getByText(OLD_TICKET.id)).toBeVisible();
+    await page.getByRole('tab', { name: '提交工单' }).click();
     // Attachment area is disabled, no file input anywhere.
     await expect(page.getByText('附件上传即将支持')).toBeVisible();
     await expect(page.locator('input[type="file"]')).toHaveCount(0);
@@ -249,6 +256,7 @@ test('support center fits 1920/1600/1440/1366 without horizontal overflow', asyn
   await installMocks(page, captured);
   const isNewPanel = await openSupport(page);
   test.skip(!isNewPanel, 'legacy build has no Support Center layout');
+  await page.getByRole('tab', { name: '我的工单' }).click();
   await expect(page.getByText(TICKET.id)).toBeVisible();
   for (const width of [1920, 1600, 1440, 1366]) {
     await page.setViewportSize({ width, height: 900 });
