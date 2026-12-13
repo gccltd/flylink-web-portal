@@ -158,7 +158,7 @@ for (const c of CASES) {
     const layout = await page.evaluate(() => {
       const grid = document.querySelector('.portal-marketplace-grid') as HTMLElement;
       const layoutEl = document.querySelector('.portal-commerce-layout--marketplace') as HTMLElement;
-      const banner = document.querySelector('.portal-marketplace-plan-switch') as HTMLElement;
+      const banner = document.querySelector('.portal-marketplace-notice') as HTMLElement;
       const buttons = Array.from(document.querySelectorAll('.portal-marketplace-card__purchase')) as HTMLElement[];
       const cards = Array.from(document.querySelectorAll('.portal-marketplace-card')) as HTMLElement[];
       const header = document.querySelector('.portal-marketplace-header') as HTMLElement;
@@ -251,7 +251,7 @@ test('mall responsive 1280: downgrade label fully visible, current plan named on
   await expect(downgrade).toHaveText('期末降级（2027年9月5日）');
   // Current plan + expiry appears once (header), not once per card.
   await expect(page.getByText(/当前套餐：200 GB 年度套餐，有效期至/)).toHaveCount(1);
-  await expect(page.getByText('待生效降级：50 GB 月度套餐，2027年9月5日 00:04 生效。')).toBeVisible();
+  await expect(page.getByText(/待生效降级：50 GB 月度套餐，2027年9月5日 00:04 生效。/)).toBeVisible();
   // Purchase / renew actions still open the Coins dialog flow.
   await page.getByRole('button', { name: /续费/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 20000 });

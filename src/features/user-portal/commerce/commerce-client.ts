@@ -1517,18 +1517,31 @@ export function createPortalCommerceModelClient(
   options: { fetchFn?: typeof fetch } = {}
 ): PortalCommerceModelClient {
   const fetchFn = options.fetchFn ?? fetch;
+  // The model is server-fixed for a session: hydration, the dashboard
+  // card and the marketplace gate share one flight/result instead of
+  // each re-requesting it (mall first-load dedup). Failures are not
+  // cached, so a retry really retries.
+  const flights = new Map<string, Promise<PortalCommerceModel>>();
   return {
     async getCommerceModel(input) {
       const value = exactInput(input, ["sessionRef"]);
       const sessionRef = sessionReference(value.sessionRef);
-      return request(
-        fetchFn,
-        "/api/portal/commerce/model",
-        getInit(sessionRef),
-        200,
-        commerceModelWrapper,
-        { legacyUnauthorizedUnavailable: true }
-      );
+      let flight = flights.get(sessionRef);
+      if (!flight) {
+        flight = request(
+          fetchFn,
+          "/api/portal/commerce/model",
+          getInit(sessionRef),
+          200,
+          commerceModelWrapper,
+          { legacyUnauthorizedUnavailable: true }
+        );
+        flights.set(sessionRef, flight);
+        flight.catch(() => {
+          if (flights.get(sessionRef) === flight) flights.delete(sessionRef);
+        });
+      }
+      return flight;
     }
   };
 }
