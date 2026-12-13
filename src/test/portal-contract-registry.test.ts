@@ -66,7 +66,13 @@ describe("portal contract registry (W-001)", () => {
     const exact = registry.writes.filter((p) => !p.includes("{ref}"));
     const templates = registry.writes.filter((p) => p.includes("{ref}"));
     expect([...exact].sort()).toEqual([...proxyWritePaths()].sort());
-    expect([...exact].sort()).toEqual([...PORTAL_WRITE_PATHS].sort());
+    // Giftcard preview is the sole unauthenticated write: registered and
+    // proxy-allowlisted, but deliberately absent from the authenticated
+    // client write paths (no Bearer/idempotency is ever sent for it).
+    const preview = "/api/write/v1/giftcard/preview";
+    expect(exact).toContain(preview);
+    expect(PORTAL_WRITE_PATHS as readonly string[]).not.toContain(preview);
+    expect(exact.filter((p) => p !== preview).sort()).toEqual([...PORTAL_WRITE_PATHS].sort());
     // Dynamic writes (support replies) are pattern-allowlisted on both
     // the proxy and the client; the template sample must match both.
     for (const template of templates) {
