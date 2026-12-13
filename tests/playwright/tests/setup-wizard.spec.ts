@@ -154,10 +154,13 @@ test('setup wizard: guide entry routes to independent five-step page, full flow'
   await expect(page).toHaveURL(/#portal=start/);
   await expect(page.getByLabel('搜索指导中心')).toHaveValue('导入');
 
-  // Narrow + mid widths: no horizontal overflow.
+  // Narrow + mid widths: no horizontal overflow. Re-enter via the
+  // guide entry (a hash-only goto does not re-route the SPA).
+  await page.getByLabel('搜索指导中心').fill('');
+  await page.getByRole('button', { name: /开始配置/ }).click();
+  await expect(page.locator('.portal-setup-head h2')).toBeVisible({ timeout: 20000 });
   for (const width of [1366, 1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/#portal=setup', { waitUntil: 'load' });
     await expect(page.locator('.portal-setup-head h2')).toBeVisible({ timeout: 20000 });
     await page.waitForTimeout(300);
     expect(await overflow()).toBeLessThanOrEqual(0);
