@@ -675,14 +675,14 @@
 
 .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features strong {
   color: var(--mall-card-ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
 }
 
 .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features small {
   color: var(--mall-card-muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -696,7 +696,7 @@
 
 .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__regions-label {
   color: var(--mall-card-muted);
-  font-size: 13px;
+  font-size: 12px;
   margin-right: 2px;
 }
 
