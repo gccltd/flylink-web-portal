@@ -521,3 +521,67 @@
   font-size: 12px;
   word-break: break-all;
 }
+
+/* --- Floating robot button: support entry on every signed-in view --- */
+
+.portal-support-robot {
+  position: fixed;
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 1100;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--portal-divider, #e3eaf3);
+  border-radius: 50%;
+  background: var(--portal-bg-primary, #ffffff);
+  color: var(--portal-brand, #1677ff);
+  box-shadow: 0 10px 28px rgba(23, 43, 77, 0.18);
+  cursor: pointer;
+}
+
+.portal-support-robot:hover {
+  box-shadow: 0 12px 32px rgba(23, 43, 77, 0.24);
+}
+
+.portal-support-robot:focus-visible {
+  outline: 3px solid var(--portal-brand, #1677ff);
+  outline-offset: 2px;
+}
+
+.portal-support-robot__img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+
+.portal-support-robot__dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--portal-bg-primary, #ffffff);
+  border-radius: 50%;
+  background: #e5484d;
+}
+
+/* Mobile: sit above the bottom navigation bar + home-indicator area. */
+@media (max-width: 720px) {
+  .portal-support-robot {
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    width: 52px;
+    height: 52px;
+  }
+
+  .portal-support-robot__img {
+    width: 36px;
+    height: 36px;
+  }
+}

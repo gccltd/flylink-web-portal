@@ -81,6 +81,7 @@ import type {
   SupportRelatedOrderSelection,
 } from "./support/portal-support-panel";
 import type { GuideWizardIntent } from "./guide/portal-guide-center";
+import { PortalSupportRobotButton } from "./support/portal-support-robot-button";
 import {
   AndroidPlatformIcon,
   ApplePlatformIcon,
@@ -246,8 +247,10 @@ const navItems: Array<{ id: PortalView; label: string; description: string; icon
   { id: "wallet", label: "钱包余额", description: "查看 Coins 可用余额和钱包流水。", icon: WalletCards },
   { id: "redeem", label: "礼品卡", description: "输入礼品卡码领取 Coins 或订阅。", icon: TicketPercent },
   { id: "referrals", label: "推荐", description: "邀请好友并查看推荐奖励。", icon: Gift },
-  { id: "start", label: "指导中心", description: "搜索教程、下载客户端并完成连接。", icon: Wifi },
-  { id: "support", label: "支持中心", description: "提交工单并查看客服回复。", icon: LifeBuoy }
+  { id: "start", label: "指导中心", description: "搜索教程、下载客户端并完成连接。", icon: Wifi }
+  // Support center (2026-12-12): no sidebar nav entry. The floating
+  // robot button (bottom-right, every signed-in view) summons the
+  // global support popup; the #portal=support deep link still works.
 ];
 
 type PortalNavigationGroup = {
@@ -274,7 +277,7 @@ const portalNavigationGroups: PortalNavigationGroup[] = [
     id: "referrals-help",
     zh: "推广与帮助",
     en: "Referrals & help",
-    itemIds: ["referrals", "start", "support"]
+    itemIds: ["referrals", "start"]
   }
 ];
 
@@ -539,8 +542,7 @@ const primaryNavigationLabels: Record<string, { zh: string; en: string }> = {
   wallet: { zh: "钱包余额", en: "Coins wallet" },
   redeem: { zh: "礼品卡", en: "Gift card" },
   referrals: { zh: "推荐", en: "Referral" },
-  start: { zh: "指导中心", en: "Guide center" },
-  support: { zh: "支持中心", en: "Support center" }
+  start: { zh: "指导中心", en: "Guide center" }
 };
 
 function localizedNavItems(locale: PortalAuthLocale) {
@@ -2453,9 +2455,9 @@ export function UserPortalPage({
 
   function navigatePortalView(view: PortalView) {
     // Support center is a global popup now (Cognito surface): the
-    // sidebar entry summons it over the current view instead of
-    // navigating. The legacy (non-Cognito) support form keeps its
-    // standalone view.
+    // floating robot button (and the other in-page support entries)
+    // summon it over the current view instead of navigating. The
+    // legacy (non-Cognito) support form keeps its standalone view.
     if (view === "support" && portalClient.cognitoMode) {
       openSupportPopup();
       return;
@@ -3434,6 +3436,13 @@ export function UserPortalPage({
               />
             </Suspense>
           ) : null}
+          <PortalSupportRobotButton
+            locale={locale}
+            active={supportPopupOpen}
+            unreadCount={portalNotifications.filter(
+              (item) => item.kind === "support" && item.unread).length}
+            onOpen={() => navigatePortalView("support")}
+          />
       </PortalAppShell>
       {shouldShowSecuritySetup ? (
         <SecuritySetupDialog

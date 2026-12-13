@@ -1,4 +1,4 @@
-// Support Center (2026-12-12): sidebar 支持中心 summons the global
+// Support Center (2026-12-12): the floating robot button summons the global
 // popup (Cognito build, no route change) or #portal=support (legacy)
 // with a mocked API (page.route only; no real account, no real
 // backend).
@@ -142,9 +142,11 @@ function fakeJwt(): string {
 
 async function openSupport(page: Page): Promise<boolean> {
   await page.goto('/#portal=dashboard', { waitUntil: 'load' });
-  const entry = page.locator('[data-portal-view="support"]');
+  // No sidebar 支持中心 entry any more; the robot button is the entry.
+  await expect(page.locator('[data-portal-view="support"]')).toHaveCount(0);
+  const entry = page.locator('[data-support-robot="true"]');
   await expect(entry).toBeVisible({ timeout: 20000 });
-  await expect(entry).toContainText('支持中心');
+  await expect(entry).toHaveAccessibleName(/支持中心/);
   await entry.click();
   const newPanel = page.getByRole('tab', { name: '提交工单' });
   const legacySubmit = page.getByRole('button', { name: '提交问题' });
@@ -159,7 +161,7 @@ async function openSupport(page: Page): Promise<boolean> {
   return isNew;
 }
 
-test('sidebar 支持中心 opens the support view and the mocked API flow works', async ({ page }) => {
+test('robot button opens the support view and the mocked API flow works', async ({ page }) => {
   const captured: Captured = [];
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));

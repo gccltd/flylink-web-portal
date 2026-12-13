@@ -1,7 +1,7 @@
 // Light navigation theme (Yi, 2026-12-12): one shared light sidebar +
 // topbar on every view. Pins computed colours (nav #F3F7FC, selected
 // #E5F0FF / brand #1677FF, white topbar), rail width, brand/topbar
-// height alignment, seven-view navigation with selected state, the
+// height alignment, six-view navigation with selected state, the
 // account dropdown, bell, help, reload persistence, and the mobile
 // bottom bar. Synthetic session mocks only — no real account/backend.
 import { test, expect } from '@playwright/test';
@@ -27,7 +27,9 @@ async function installSessionMocks(page: import('@playwright/test').Page) {
   await page.route('**/api/portal/payments/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }) }));
 }
 
-const VIEWS = ['dashboard', 'marketplace', 'wallet', 'redeem', 'referrals', 'start', 'support'] as const;
+// Support left the nav (2026-12-12): six entries; the floating robot
+// button summons the support popup / legacy support view instead.
+const VIEWS = ['dashboard', 'marketplace', 'wallet', 'redeem', 'referrals', 'start'] as const;
 // #F3F7FC, #E5F0FF, #1677FF, #FFFFFF, #EDF4FC as rgb()
 const NAV_BG = 'rgb(243, 247, 252)';
 const SELECTED_BG = 'rgb(229, 240, 255)';
@@ -58,7 +60,7 @@ async function shellStyles(page: import('@playwright/test').Page) {
   });
 }
 
-test('desktop: light rail/topbar, seven views, dropdown, bell, help, reload', async ({ page }, testInfo) => {
+test('desktop: light rail/topbar, six views, dropdown, bell, help, reload', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'desktop rail; mobile covered below');
   await page.setViewportSize({ width: 1440, height: 900 });
   await installSessionMocks(page);
@@ -126,14 +128,18 @@ test('desktop: light rail/topbar, seven views, dropdown, bell, help, reload', as
   await expect(page.locator('.portal-v2-notification-panel')).toBeHidden();
   await page.locator('.portal-use-nav-item[data-portal-view="dashboard"]').click();
   await page.getByRole('button', { name: '帮助', exact: true }).click();
-  await page.waitForSelector('.portal-use-nav-item[data-portal-view="support"].active', { timeout: 10000 });
+  // Legacy build: help opens the standalone support view; there is no
+  // support nav item to mark active any more.
+  await expect(page).toHaveURL(/#portal=support/, { timeout: 10000 });
+  await expect(page.locator('[data-portal-view="support"]')).toHaveCount(0);
+  await expect(page.locator('[data-support-robot="true"]')).toBeVisible();
 
-  // Reload keeps the navigation and selected state (route persistence).
+  // Reload keeps the navigation (route persistence).
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('.portal-use-nav-item[data-portal-view="support"].active', { timeout: 20000 });
+  await page.waitForSelector('.portal-use-nav-item[data-portal-view="dashboard"]', { timeout: 20000 });
+  await expect(page).toHaveURL(/#portal=support/);
   const reloaded = await shellStyles(page);
   expect(reloaded.sidebar?.bg).toBe(NAV_BG);
-  expect(reloaded.active?.bg).toBe(SELECTED_BG);
 });
 
 test('mobile: bottom navigation is the same light navigation', async ({ page }, testInfo) => {
@@ -147,8 +153,10 @@ test('mobile: bottom navigation is the same light navigation', async ({ page }, 
   expect(s.active?.bg).toBe(SELECTED_BG);
   expect(s.active?.color).toBe(BRAND);
   expect(s.overflowX).toBeLessThanOrEqual(0);
-  // All seven entries are present in the bottom bar.
-  await expect(page.locator('.portal-use-nav-item[data-portal-view]')).toHaveCount(7);
-  await page.locator('.portal-use-nav-item[data-portal-view="support"]').click();
-  await page.waitForSelector('.portal-use-nav-item[data-portal-view="support"].active', { timeout: 10000 });
+  // All six entries are present in the bottom bar; support is the
+  // floating robot button above it.
+  await expect(page.locator('.portal-use-nav-item[data-portal-view]')).toHaveCount(6);
+  await expect(page.locator('[data-portal-view="support"]')).toHaveCount(0);
+  await page.locator('[data-support-robot="true"]').click();
+  await expect(page).toHaveURL(/#portal=support/, { timeout: 10000 });
 });

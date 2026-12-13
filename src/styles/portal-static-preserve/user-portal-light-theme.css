@@ -422,7 +422,7 @@
   }
 
   .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-use-nav {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-nav-group-label {

@@ -140,7 +140,7 @@ test('guide center search/fold/summon + popup draft/tab request counts', async (
   // ESC closes; reopening restores the draft without refetching.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await page.locator('[data-portal-view="support"]').click();
+  await page.locator('[data-support-robot="true"]').click();
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/#portal=start/);
   await expect(page.getByLabel('问题标题')).toHaveValue('草稿标题六个字');
