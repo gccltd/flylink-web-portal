@@ -5,10 +5,12 @@ import {
   PortalGiftcardClientError,
   type PortalGiftcardClient,
   type PortalGiftcardErrorCode,
+  type PortalGiftcardPreview,
   type PortalGiftcardRedemption,
 } from "./giftcard-client";
 import type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
 import { PortalGiftcardThemeCard } from "./portal-giftcard-theme-card";
+import { PortalGiftcardUnbox } from "./portal-giftcard-unbox";
 
 type Props = {
   locale: "zh" | "en";
@@ -25,6 +27,10 @@ type Props = {
    * popup once that lands on main. */
   onOpenSupport?: () => void;
   onWalletMutation?: () => void;
+  /** Jump to the account overview after a credited redemption. */
+  onOpenOverview?: () => void;
+  /** Arrival summary for the overview banner (credited only). */
+  onCredited?: (summary: string) => void;
 };
 
 type Failure = { code: PortalGiftcardErrorCode; retryAfterSeconds: number | null };
@@ -35,6 +41,13 @@ function formatDate(iso: string, zh: boolean): string {
   return new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", {
     year: "numeric", month: "2-digit", day: "2-digit",
   }).format(date);
+}
+
+function queuedNote(redemption: PortalGiftcardRedemption, zh: boolean): string {
+  const queued = redemption.subscriptionUsage
+    ? Date.parse(redemption.subscriptionUsage.validFrom) > Date.now() + 60_000
+    : false;
+  return zh ? (queued ? "排队生效" : "生效") : (queued ? "queued" : "active");
 }
 
 // Cookie-backed sessions share a transport marker; the generation key
@@ -59,6 +72,8 @@ function PortalGiftcardContent({
   onOpenWallet,
   onOpenSupport,
   onWalletMutation,
+  onOpenOverview,
+  onCredited,
 }: Props) {
   const zh = locale === "zh";
   const [code, setCode] = useState(() =>
@@ -72,6 +87,21 @@ function PortalGiftcardContent({
   // Batch theme for the card face: preview (best-effort, cosmetic)
   // first, then the redeem response snapshot wins. Null = default.
   const [previewTheme, setPreviewTheme] = useState<PortalGiftcardThemeSnapshot | null>(null);
+  // Claim flow for a captured link code: unboxing first, then the
+  // confirm step (zero redeem requests before confirm), then credit.
+  // Manual code entry keeps the plain form flow.
+  const [unboxStage, setUnboxStage] = useState<"unbox" | "form">(
+    initialCode && GIFTCARD_CODE_PATTERN.test(initialCode) ? "unbox" : "form");
+  const [previewFace, setPreviewFace] = useState<PortalGiftcardPreview | null>(null);
+  useEffect(() => {
+    if (unboxStage !== "unbox" || !initialCode || !giftcardClient?.previewFace) return;
+    const controller = new AbortController();
+    giftcardClient.previewFace(initialCode, controller.signal)
+      .then((face) => { if (!controller.signal.aborted) setPreviewFace(face); })
+      .catch(() => { /* generic face on any preview failure */ });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [unboxingKey, setUnboxingKey] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const mutation = useRef(false);
@@ -88,6 +118,10 @@ function PortalGiftcardContent({
 
   function requestConfirm(event: FormEvent) {
     event.preventDefault();
+    beginConfirm();
+  }
+
+  function beginConfirm() {
     if (!canSubmit) return;
     setFailure(null);
     setResult(null);
@@ -130,6 +164,15 @@ function PortalGiftcardContent({
       onCodeConsumed?.();
       if (redemption.status === "credited" && redemption.kind === "coins") {
         onWalletMutation?.();
+      }
+      if (redemption.status === "credited") {
+        onCredited?.(redemption.kind === "coins"
+          ? (zh
+            ? `${redemption.amountUnits ?? 0} Coins 已到账${redemption.coinsUsage ? `，有效期至 ${formatDate(redemption.coinsUsage.expiresAt, zh)}` : ""}。Coins 可在钱包查看余额，请在有效期内使用。`
+            : `${redemption.amountUnits ?? 0} Coins credited${redemption.coinsUsage ? `, valid until ${formatDate(redemption.coinsUsage.expiresAt, zh)}` : ""}. Check your balance in the wallet and use them before expiry.`)
+          : (zh
+            ? `订阅已${queuedNote(redemption, zh)}。如与现有套餐重叠会排队在其之后生效，不会覆盖现有套餐。`
+            : `Your subscription is ${queuedNote(redemption, zh)}. If it overlaps your current plan it is queued to start after it.`));
       }
     } catch (error) {
       const known = error instanceof PortalGiftcardClientError;
@@ -201,6 +244,21 @@ function PortalGiftcardContent({
     ? Date.parse(result.subscriptionUsage.validFrom) > Date.now() + 60_000
     : false;
 
+  const unboxHeadline = previewFace === null
+    ? (zh ? "Coins 或订阅流量" : "Coins or subscription traffic")
+    : previewFace.kind === "coins"
+      ? `${previewFace.amountUnits} Coins`
+      : (zh
+        ? `${previewFace.monthlyTrafficGb ? `${previewFace.monthlyTrafficGb}GB/月` : "订阅"}${previewFace.durationDays ? ` · ${previewFace.durationDays} 天` : ""}`
+        : `${previewFace.monthlyTrafficGb ? `${previewFace.monthlyTrafficGb}GB/mo` : "Subscription"}${previewFace.durationDays ? ` · ${previewFace.durationDays} days` : ""}`);
+  const unboxDetail = previewFace === null
+    ? (zh ? "面额与有效期以领取到账结果为准" : "Amount and validity are shown once credited")
+    : previewFace.kind === "coins"
+      ? `${previewFace.title}${previewFace.expiryDays
+        ? (zh ? ` · 到账后 ${previewFace.expiryDays} 天内有效` : ` · valid ${previewFace.expiryDays} days after credit`)
+        : ""}`
+      : previewFace.title;
+
   const guideItems = zh ? [
     { icon: Gift, title: "礼品卡类型", text: "礼品卡可兑换 Coins 或订阅，具体类型、面额与有效期以卡面说明和兑换到账结果为准。" },
     { icon: Layers, title: "订阅生效规则", text: "订阅卡兑换后如与现有套餐重叠，会排队在现有套餐之后生效；无重叠时兑换成功即生效，生效区间以到账结果为准。" },
@@ -239,17 +297,41 @@ function PortalGiftcardContent({
           </p>
         </div>
 
-        <PortalGiftcardThemeCard
-          locale={locale}
-          theme={cardTheme}
-          headline={cardHeadline}
-          detail={cardDetail}
-          badge={cardBadge}
-          unboxing={Boolean(result)}
-          unboxingKey={unboxingKey}
-        />
+        {unboxStage === "unbox" && !result ? (
+          <PortalGiftcardUnbox
+            locale={locale}
+            theme={previewFace?.theme ?? previewTheme}
+            face={{
+              brand: zh ? "Flink · 礼品卡" : "Flink · Gift Card",
+              headline: unboxHeadline,
+              detail: unboxDetail,
+              badge: zh ? "确认后到账" : "Credited after confirm",
+            }}
+            onOpened={() => {
+              setUnboxStage("form");
+              beginConfirm();
+            }}
+          />
+        ) : (
+          <PortalGiftcardThemeCard
+            locale={locale}
+            theme={cardTheme}
+            headline={cardHeadline}
+            detail={cardDetail}
+            badge={cardBadge}
+            unboxing={Boolean(result)}
+            unboxingKey={unboxingKey}
+          />
+        )}
 
-        {unavailable ? (
+        {unboxStage === "unbox" && !result ? (
+          <p className="portal-giftcard-note" role="status">
+            <Gift aria-hidden="true" />
+            {zh
+              ? "开启礼盒后确认使用，确认前不会入账。"
+              : "Open the gift box, then confirm to use it. Nothing is credited before you confirm."}
+          </p>
+        ) : unavailable ? (
           <p className="portal-giftcard-notice" role="status">
             {zh ? "兑换暂未开放，敬请期待。" : "Gift card redemption is not open yet."}
           </p>
@@ -348,16 +430,27 @@ function PortalGiftcardContent({
               {result.creditedAt ? (
                 <p>{zh ? `到账时间：${formatDate(result.creditedAt, zh)}` : `Credited: ${formatDate(result.creditedAt, zh)}`}</p>
               ) : null}
-              {onOpenWallet ? (
-                <button
-                  type="button"
-                  className="portal-giftcard-btn portal-giftcard-btn--secondary"
-                  onClick={onOpenWallet}
-                >
-                  <Wallet aria-hidden="true" />
-                  {zh ? "查看钱包" : "View wallet"}
-                </button>
-              ) : null}
+              <span className="portal-giftcard-result__actions">
+                {onOpenOverview ? (
+                  <button
+                    type="button"
+                    className="portal-giftcard-btn portal-giftcard-btn--primary"
+                    onClick={onOpenOverview}
+                  >
+                    {zh ? "查看概览" : "View overview"}
+                  </button>
+                ) : null}
+                {onOpenWallet ? (
+                  <button
+                    type="button"
+                    className="portal-giftcard-btn portal-giftcard-btn--secondary"
+                    onClick={onOpenWallet}
+                  >
+                    <Wallet aria-hidden="true" />
+                    {zh ? "查看钱包" : "View wallet"}
+                  </button>
+                ) : null}
+              </span>
             </div>
           </div>
         ) : null}
@@ -386,6 +479,15 @@ function PortalGiftcardContent({
               ) : null}
               {result.creditedAt ? (
                 <p>{zh ? `确认时间：${formatDate(result.creditedAt, zh)}` : `Confirmed: ${formatDate(result.creditedAt, zh)}`}</p>
+              ) : null}
+              {onOpenOverview ? (
+                <button
+                  type="button"
+                  className="portal-giftcard-btn portal-giftcard-btn--primary"
+                  onClick={onOpenOverview}
+                >
+                  {zh ? "查看概览" : "View overview"}
+                </button>
               ) : null}
             </div>
           </div>

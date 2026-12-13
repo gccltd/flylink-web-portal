@@ -1,0 +1,965 @@
+// Gift card unboxing engine (Nova, performance-fixed port).
+//
+// Adapted from the standalone Nova unboxing source (Three.js WebGL):
+// same box/lid/ribbon geometry, satin shader and 0–3.8s timeline, but
+// the diagnosed jank sources are removed:
+//  - No fullscreen bloom render target / mipmap chain / double MSAA.
+//    Glow is a few additive sprites (辉光) instead.
+//  - No per-frame 2D canvas layers (sky/field/lights) and no per-pixel
+//    JS sky painting. The backdrop is a CSS gradient; stars and the
+//    celebration burst are preallocated THREE.Points pools whose
+//    trajectories are computed in the vertex shader — zero per-frame
+//    JS allocation, no gradients, no string building in the loop.
+//  - The card face is a dynamically drawn CanvasTexture (real face
+//    value from preview, brand line only, no baked amount, no theme
+//    name), uploaded once during idle prewarm together with shader
+//    compilation (renderer.compile + initTexture + one hidden frame),
+//    so the 1.20s card reveal never compiles or uploads mid-flight.
+//  - DPR is tiered by pixel budget and adapts down/up on sustained
+//    slow/fast frames. No audio is ever created or played.
+//
+// This module is loaded via dynamic import only, so three.js never
+// enters the first-screen bundle.
+
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import type { PortalGiftcardThemeId } from "../giftcard-theme";
+
+export type GiftcardUnboxFace = {
+  /** Brand line, e.g. "Flink · 礼品卡". Never a theme name. */
+  brand: string;
+  /** Real face value headline, e.g. "500 Coins" / "50GB/月 · 30 天". */
+  headline: string;
+  detail: string | null;
+  badge: string | null;
+};
+
+export type GiftcardUnboxStats = {
+  frames: number;
+  avgMs: number;
+  p95Ms: number;
+  maxMs: number;
+  dpr: number;
+  tier: number;
+};
+
+export type GiftcardUnboxEngine = {
+  /** Compile shaders + upload textures; call during idle time. */
+  prewarm(): void;
+  /** Redraw the dynamic card face (cheap; uploads on next frame). */
+  setFace(face: GiftcardUnboxFace): void;
+  /** Start the opening timeline. onOpened fires once at settle. */
+  play(onOpened: () => void): void;
+  /** Jump straight to the settled card. */
+  skip(): void;
+  resize(width: number, height: number): void;
+  dispose(): void;
+  stats(): GiftcardUnboxStats;
+};
+
+const THEME_INDEX: Record<PortalGiftcardThemeId, number> = {
+  "tech-future": 0,
+  "cute-flink": 1,
+  "black-gold": 2,
+};
+
+// deep, body, tint, rib, edge, pop (same palettes as the Nova source)
+const PALETTES: number[][] = [
+  [0x030939, 0x2043d8, 0x305bed, 0x869dff, 0x5ce5ff, 0x813bff],
+  [0x661148, 0xfb3e90, 0xd96eae, 0xff839e, 0xffdfdb, 0xff66b9],
+  [0x020205, 0x332d2b, 0x834612, 0xf59a3e, 0xffce91, 0xd68134],
+];
+
+const FACE_PALETTES = [
+  { from: "#04122e", mid: "#0a2a6b", to: "#123a8f", glowA: "rgba(56,225,255,0.5)", glowB: "rgba(124,58,237,0.55)", text: "#ffffff", accent: "#38e1ff" },
+  { from: "#fff1f7", mid: "#e3efff", to: "#fdf4ff", glowA: "rgba(255,183,213,0.8)", glowB: "rgba(147,197,253,0.7)", text: "#27356b", accent: "#ec4899" },
+  { from: "#050505", mid: "#171410", to: "#262017", glowA: "rgba(212,175,55,0.38)", glowB: "rgba(146,110,32,0.4)", text: "#f5e7c8", accent: "#d4af37" },
+];
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const ramp = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const at = (t: number, a: number, b: number) => smooth(ramp(t, a, b));
+const cubic = (x: number) => 1 - (1 - x) ** 3;
+const pulse = (t: number, c: number, d: number) => Math.exp(-(((t - c) / d) ** 2));
+
+const OPENED_AT = 3.4; // card settled ~2.68s; dialog follows at 3.4s
+const DPR_TIERS = [1, 0.85, 0.7, 0.55];
+
+function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftcardUnboxFace) {
+  const c = canvas.getContext("2d");
+  if (!c) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const p = FACE_PALETTES[theme];
+  const grad = c.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, p.from);
+  grad.addColorStop(0.58, p.mid);
+  grad.addColorStop(1, p.to);
+  c.fillStyle = grad;
+  c.fillRect(0, 0, w, h);
+  const glow = (x: number, y: number, r: number, color: string) => {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  glow(w * 0.88, 0, w * 0.62, p.glowA);
+  glow(w * 0.06, h, w * 0.55, p.glowB);
+  // Decorative orbit rings, drawn once into the texture.
+  c.strokeStyle = p.accent;
+  c.globalAlpha = 0.35;
+  for (const [rx, ry, rr] of [[0.82, 0.62, 0.30], [0.82, 0.62, 0.42], [0.82, 0.62, 0.54]] as const) {
+    c.beginPath();
+    c.ellipse(w * rx, h * ry, w * rr, h * rr * 0.62, -0.35, 0, Math.PI * 2);
+    c.lineWidth = 3;
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = p.text;
+  c.textBaseline = "alphabetic";
+  const pad = w * 0.07;
+  c.font = `800 ${Math.round(h * 0.075)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  c.fillText(face.brand, pad, h * 0.20);
+  if (face.badge) {
+    c.font = `700 ${Math.round(h * 0.052)}px system-ui, sans-serif`;
+    const tw = c.measureText(face.badge).width;
+    const bx = pad;
+    const by = h * 0.26;
+    c.strokeStyle = p.accent;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.roundRect(bx, by, tw + h * 0.09, h * 0.105, h * 0.052);
+    c.stroke();
+    c.fillText(face.badge, bx + h * 0.045, by + h * 0.075);
+  }
+  // Headline shrinks to fit one line; real face value, never baked art.
+  let size = h * 0.17;
+  c.font = `800 ${Math.round(size)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  while (c.measureText(face.headline).width > w * 0.86 && size > h * 0.06) {
+    size *= 0.92;
+    c.font = `800 ${Math.round(size)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  }
+  c.fillText(face.headline, pad, h * 0.62);
+  if (face.detail) {
+    c.globalAlpha = 0.88;
+    let dSize = h * 0.062;
+    c.font = `500 ${Math.round(dSize)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+    while (c.measureText(face.detail).width > w * 0.86 && dSize > h * 0.04) {
+      dSize *= 0.92;
+      c.font = `500 ${Math.round(dSize)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+    }
+    c.fillText(face.detail, pad, h * 0.76);
+    c.globalAlpha = 1;
+  }
+}
+
+function glowTexture(): T.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const c = canvas.getContext("2d")!;
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.42)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  const tex = new T.CanvasTexture(canvas);
+  tex.minFilter = T.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+const VERT = `
+varying vec3 p,n,v,w,localN;
+varying vec2 tc;
+uniform int model;
+uniform float charge,t,fly;
+void main(){
+  p=position;localN=normal;
+  if(model==3){
+    float a=pow(uv.y,3.)*smoothstep(.0,.2,position.z-.84);
+    p.y+=a*(.75*fly*sin(fly*3.8)+charge*.055*sin(t*22.));
+    p.z+=a*(fly*.49+charge*.06);
+    p.x+=a*fly*.33;
+  }
+  n=normalize(normalMatrix*normal);
+  vec4 mv=modelViewMatrix*vec4(p,1.);
+  v=-mv.xyz;
+  w=(modelMatrix*vec4(p,1.)).xyz;
+  tc=uv;
+  gl_Position=projectionMatrix*mv;
+}`;
+
+// Satin/foil shader from the Nova source (display-RGB softbox strips).
+const FRAG = `
+varying vec3 p,n,v,w,localN;
+varying vec2 tc;
+uniform vec3 deep,body,tint,rib,edge,pop;
+uniform float t,charge,blast,theme,finish,fly,dissolve;
+uniform vec3 size;
+uniform int model;
+float sat(float a){return clamp(a,0.,1.);}
+float sq(float a){return a*a;}
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float light(float v,float width){return exp(-sq(v/width));}
+float noise(vec2 p){
+ vec2 k=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(k),hash(k+vec2(1,0)),f.x),mix(hash(k+vec2(0,1)),hash(k+1.),f.x),f.y);
+}
+float rbox(vec2 s,vec2 d,float r){vec2 q=abs(s)-d+r;return min(max(q.x,q.y),0.)+length(max(q,0.))-r;}
+void main(){
+ vec3 N=normalize(n), V=normalize(v),M=abs(normalize(localN));
+ if(!gl_FrontFacing)N=-N;
+ vec3 R=reflect(-V,N);
+ float F=pow(1.-sat(dot(N,V)),2.);
+ float side=sat(abs(N.x)*1.25-.2);
+ float key=dot(N,normalize(vec3(-.4,.72,.48)));
+ float shift=.09*sin(t*1.31);
+ float fine=hash(floor(gl_FragCoord.xy))-.5;
+ float gold=step(1.8,theme);
+ float ray=R.x+.34*R.y+.13*w.x+.11*w.y+shift;
+ float sheen=light(ray+.72,.068)+.6*light(ray-.18,.22)+.9*light(ray-.84,.16)+light(R.y-.81,.12);
+ float lightLine=light(ray+.76,.016)+light(ray-.74,.03)+light(R.y-.74,.034);
+ vec3 c=vec3(0.);
+ if(model==0||model==1){
+   bool cover=model==1;
+   if(!cover&&p.y>size.y-.004&&rbox(p.xz,vec2(1.291,1.017),.072)<0.) discard;
+   vec3 d=size-abs(p);
+   float border=max(min(d.x,d.y),min(max(d.x,d.y),d.z));
+   float hot=1.-smoothstep(.0,.065,border);
+   vec2 coord=vec2(M.x>.68?p.z:p.x,M.y>.68?p.z:p.y);
+   float X=p.x+p.z*.55, Y=p.y;
+   float band=X-.52*Y+.6*R.x-shift;
+   float bottom=sat(.5-Y/(size.y*2.));
+   float layer=pow(noise(coord*2.36+R.xy*.12)*.54+noise(coord*6.12+R.xy*.21)*.29+noise(coord*14.1)*.17,2.);
+   float caustic=abs(sin(4.*coord.x+2.*coord.y+R.x*.68+layer*3.)+.55*cos(coord.y*7.+R.y));
+   float curl=light(caustic,.05)+light(caustic,.3)*.22;
+   float striation=light(band+.76,.13)*.16+light(band+.91,.034)*.11+light(band+1.23,.25)*.27+light(band-.81,.19)*.24;
+   float core=light(coord.x,.68)*light(coord.y,.62);
+   float ink=.12+.3*layer+.14*key+.075*sin(X*4.-Y)+.13*bottom;
+   c=mix(deep,body,sat(ink+.34*core+.11*side));
+   c+=tint*(striation+.105*sheen+.29*side*layer)*(1.-gold*.81);
+   c+=mix(pop,edge,sat(.34+X*.45))*(.52*pow(bottom,5.)+.23*pow(1.-bottom,7.)+.18*light(border,.18)+.2*curl*layer)*(1.-gold*.83);
+   c+=mix(vec3(1.),edge,.53)*(.055*sheen+.07*lightLine+.14*F+.62*hot*sheen+.42*hot*F);
+   c+=mix(pop,edge,sat(.68+.4*sin(X*5.+Y*4.)))*(.32*hot+.43*light(border-.053,.008)+.17*light(border-.11,.005)+.43*light(border-.018,.01));
+   vec2 dots=(coord+.036*R.xy)*35.;
+   float seed=hash(floor(dots));
+   float glitter=step(.893,seed)*light(length(fract(dots)-.5),.10+.09*seed)*(.59+.39*sin(2.*seed*t+seed*759.));
+   c+=mix(edge,vec3(1.),.51)*glitter*(1.-gold*.76);
+   if(!cover){
+    c*=1.-.8*exp(-(size.y-Y)*7.2)*(1.-blast);
+    c*=1.-.58*light(abs(coord.x)-1.037,.217);
+    if(p.z>1.08) c+=edge*(.091+.12*charge)*light(p.x,.5)*light(p.y,.45);
+   }else if(localN.y>.4){
+    c*=.92-.79*light(p.z,.49)*light(p.x,1.11);
+   }
+   c+=edge*(.82*charge+1.3*blast)*exp(-abs(cover?Y+size.y:Y-size.y)*6.5);
+   c+=fine*.022;
+ }else if(model==2||model==3||model==4){
+   bool loop=model==3;
+   float u=loop?tc.x:p.x/size.x*.5+.5;
+   float rim=abs(u-.5);
+   float k=dot(R,vec3(.61,.69,.24))+.058*sin(w.x*3.-w.y*2.+t*.7);
+   float l=.11+.16*sat(N.z+.32*N.y)+.105*sin(6.283*u+.3);
+   l+=.66*light(k+.56,.176)+.54*light(k-.07,.268)+.47*light(k-.8,.14)+.17*sheen;
+   l+=.19*light(k+.32,.04)+.14*light(k-.72,.025)+.13*lightLine;
+   if(!loop)l=.16+.29*l+.18*sin(p.y*5.+w.x*3.1+R.z*2.1+shift)+.32*light(u-.22,.15)+.25*light(u-.92,.1)+.11*sheen;
+   if(loop)l=l*.89-.02;
+   l+=.22*smoothstep(.4,.485,rim)-.099*light(rim-.421,.01);
+   if(loop)l-=.09*smoothstep(.15,.4,1.-N.z);
+   l=clamp(l,0.,1.18);
+   vec3 velvet=mix(mix(deep,body,.43),rib,.21)*.69;
+   c=mix(velvet,rib,smoothstep(.02,.6,l));
+   c=mix(c,mix(edge,vec3(1.),.48),smoothstep(.51,.87,l));
+   c=mix(c,vec3(1.,.996,1.),smoothstep(.84,1.18,l));
+   c+=mix(rib,vec3(1.),.38)*(.34*light(rim-.467,.018)+.13*light(rim-.382,.008)+.29*F);
+   c+=fine*.035+.012*sin(u*265.);
+   if(model==2)c*=1.-.67*exp(-(size.y-p.y)*8.)*(1.-blast);
+   if(model==4&&N.y>.42)c*=1.-.51*light(w.z,.53)*light(w.x,.92);
+ }else if(model==5){
+   float foil=.55+.2*sin(w.y*8.+w.x*5.+t)+.49*sheen;
+   c=mix(edge,vec3(1.),sat(foil))*(.64+.38*abs(N.z))+.13*charge;
+ }else if(model==6){
+   c=mix(pop,edge,sat(.5+.29*sin(w.x*4.+w.z*2.+t)+.42*sin(w.x*6.-w.z*3.)));
+   c*=.74+.55*sheen+.5*lightLine+blast;
+ }else if(model==7){
+   vec2 a=p.xz;
+   float haze=light(a.x,1.05)*light(a.y,.72);
+   c=mix(deep,edge,haze*blast)+blast*haze*.98;
+ }else if(model==8){
+   if(p.y>size.y-.001)discard;
+   c=mix(deep,edge,(.17+.55*blast)*sat(.63-p.y));
+   c+=edge*light(p.y-.68,.035)*.77;
+ }else if(model==9){
+   c=mix(deep,edge,.28+.56*light(abs(p.x)-1.17,.09)+.55*light(abs(p.z)-.92,.04))+.17*sheen;
+ }
+ if(dissolve>0.){
+   vec2 cell=floor(w.xy*33.);
+   float sweep=w.y+1.46-2.47*dissolve+.21*noise(cell*.14)+.11*hash(cell);
+   if(sweep<0.)discard;
+   c+=mix(edge,vec3(1.),.48)*(1.-smoothstep(.0,.21,sweep));
+ }
+ gl_FragColor=vec4(c,1.);
+}`;
+
+// Card front samples the dynamic face texture; back/edge are shaded.
+const CARD_FRAG = `
+varying vec3 p,n,v,w,localN;
+uniform sampler2D face;
+uniform vec3 deep,body,pop,edge,rib;
+uniform float t,finish;
+float spark(float x,float d){return exp(-(x*x)/(d*d));}
+float rad(vec2 p,vec2 size, float r){vec2 q=abs(p)-size+r;return min(0.,max(q.x,q.y))+length(max(q,0.))-r;}
+void main(){
+ vec3 N=normalize(n),R=reflect(-normalize(v),N);
+ vec2 uv=p.xy/vec2(5.,2.96)+.5;
+ vec2 xy=p.xy;
+ float r=-rad(xy,vec2(2.5,1.48),.213);
+ float fresnel=pow(1.-max(dot(N,normalize(v)),0.),2.);
+ float ray=R.x+.4*R.y+.26*p.x+.12*p.y+.11*sin(t);
+ float edgeLit=.14+.43*spark(ray,.44)+.6*spark(ray-.79,.15)+.21*sin(p.x*4.+t*2.+p.y*5.)+.8*fresnel;
+ vec3 metal=mix(rib*.45,edge,clamp(edgeLit+.2,.0,1.))+.63*edgeLit;
+ vec3 c;
+ float scan=uv.x-uv.y*.31+.15-(finish*1.88-.45);
+ if(r<.036||abs(localN.z)<.8) c=metal;
+ else if(localN.z>.0){
+  vec2 sampleUV=(uv-.5)*vec2(1.015,1.026)+.5;
+  c=texture2D(face,sampleUV).rgb;
+  vec3 iridescent=mix(edge,rib,.5+.5*sin(scan*25.));
+  c+=iridescent*(.31*spark(scan,.12)+.16*spark(scan-.15,.026)+.22*spark(scan+.07,.024))*(1.-c*.58);
+  c+=.21*fresnel+.071*spark(ray-.53,.16);
+  c+=metal*(.32*spark(r-.044,.012)+.16*spark(r,.14));
+ }else{
+  float rho=length(xy),angle=atan(p.y,p.x);
+  float R1=rho-.078*cos(angle*12.+rho*4.3);
+  float stripe=.5+.5*cos(87.*R1);
+  float pattern=smoothstep(.27,.98,stripe)*(.59+.41*sin(22.*rho+angle*8.));
+  vec3 ink=mix(edge,pop,.5+.5*sin(2.*p.x+2.3*p.y+.11*t));
+  c=mix(deep,body,.18+.27*max(.0,sin(ray*4.)));
+  c+=ink*((.064+.28*pattern)*smoothstep(.82,1.36,rho)+.31*spark(rho-.911,.013)+.23*spark(rho-.944,.008));
+  c+=metal*(.68*spark(r-.13,.013)+.41*spark(r-.172,.006)+.51*spark(rho-.985,.016));
+  c+=.19*ink*(1.-smoothstep(.0,1.19,rho))+.125*spark(ray-.29,.26);
+ }
+ gl_FragColor=vec4(c,1.);
+}`;
+
+// Burst particles: trajectory fully in the vertex shader from a
+// preallocated seed attribute. uPhase is seconds since play() started.
+const BURST_VERT = `
+attribute vec4 seed; // angle, speed, delay, size
+attribute float tint;
+uniform float uPhase;
+uniform float uPixelRatio;
+varying float vAlpha;
+varying float vTint;
+void main(){
+  float age = uPhase - 0.86 - seed.z;
+  float life = 2.6;
+  float k = clamp(age / life, 0.0, 1.0);
+  float travel = 1.0 - exp(-max(age, 0.0) * 2.19);
+  vec3 pos = position;
+  pos.x += cos(seed.x) * seed.y * travel * 3.4;
+  pos.y += sin(seed.x) * seed.y * travel * 2.2 + age * 0.55 - travel * 1.35;
+  pos.z += sin(seed.x * 3.7) * travel * 0.9;
+  pos.x += sin(age * 3.1 + seed.x * 9.0) * 0.14 * k;
+  vAlpha = (age <= 0.0 || age >= life) ? 0.0
+    : smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(life - 0.64, life, age));
+  vTint = tint;
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  gl_PointSize = seed.w * uPixelRatio * (140.0 / -mv.z) * (0.6 + 0.4 * travel);
+  gl_Position = projectionMatrix * mv;
+}`;
+const BURST_FRAG = `
+uniform vec3 uColorA;
+uniform vec3 uColorB;
+varying float vAlpha;
+varying float vTint;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float r = length(d) * 2.0;
+  float core = smoothstep(1.0, 0.0, r);
+  float spark = pow(max(0.0, 1.0 - abs(d.x) * 6.0), 2.0)
+              + pow(max(0.0, 1.0 - abs(d.y) * 6.0), 2.0);
+  float a = vAlpha * clamp(core * core + spark * 0.55 * core, 0.0, 1.0);
+  if (a < 0.004) discard;
+  vec3 c = mix(uColorA, uColorB, vTint);
+  gl_FragColor = vec4(mix(c, vec3(1.0), core * 0.55), a);
+}`;
+
+const STAR_VERT = `
+attribute float aSize;
+attribute float aPhase;
+uniform float uTime;
+uniform float uPixelRatio;
+varying float vAlpha;
+void main(){
+  vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.7 + aPhase), 3.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = aSize * uPixelRatio * (60.0 / -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`;
+const STAR_FRAG = `
+uniform vec3 uColor;
+varying float vAlpha;
+void main(){
+  vec2 d = gl_PointCoord - 0.5;
+  float core = smoothstep(1.0, 0.0, length(d) * 2.0);
+  gl_FragColor = vec4(uColor, vAlpha * core * core);
+}`;
+
+export function createGiftcardUnboxEngine(
+  canvas: HTMLCanvasElement,
+  themeId: PortalGiftcardThemeId,
+  face: GiftcardUnboxFace,
+): GiftcardUnboxEngine | null {
+  const theme = THEME_INDEX[themeId];
+  const gl = canvas.getContext("webgl2", {
+    alpha: true,
+    antialias: true,
+    depth: true,
+    stencil: false,
+    powerPreference: "high-performance",
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: false,
+  });
+  if (!gl) return null;
+  const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(36, 1, 0.1, 90);
+  camera.position.z = 13;
+  const group = (parent: T.Object3D, x = 0, y = 0, z = 0) => {
+    const g = new T.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
+  const root = group(scene);
+  const base = group(root);
+  const lid = group(root);
+  const bow = group(lid, 0, 0.241, 0);
+
+  const uniforms: Record<string, T.IUniform> = {};
+  for (const k of ["deep", "body", "tint", "rib", "edge", "pop"]) {
+    uniforms[k] = { value: new T.Vector3() };
+  }
+  for (const k of ["t", "theme", "charge", "blast", "finish", "fly", "dissolve"]) {
+    uniforms[k] = { value: 0 };
+  }
+  uniforms.theme.value = theme;
+  PALETTES[theme].forEach((num, i) => {
+    (uniforms[["deep", "body", "tint", "rib", "edge", "pop"][i]].value as T.Vector3)
+      .set(num >> 16, (num >> 8) & 255, num & 255)
+      .multiplyScalar(1 / 255);
+  });
+
+  function add(parent: T.Object3D, geo: T.BufferGeometry, type: number,
+    x: number, y: number, z: number, sizes?: T.Vector3) {
+    const mat = new T.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      side: type === 3 ? T.DoubleSide : type === 8 ? T.BackSide : T.FrontSide,
+      uniforms: { ...uniforms, model: { value: type }, size: { value: sizes ?? new T.Vector3(1, 1, 1) } },
+    });
+    const mesh = new T.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  function box(parent: T.Object3D, x: number, y: number, z: number,
+    width: number, height: number, depth: number, radius: number, type: number) {
+    return add(parent, new RoundedBoxGeometry(width, height, depth, 3, radius),
+      type, x, y, z, new T.Vector3(width / 2, height / 2, depth / 2));
+  }
+
+  const mid = -0.5;
+  box(base, 0, mid, 0, 2.74, 1.69, 2.2, 0.075, 0);
+  box(base, 0, mid, 0, 2.582, 1.683, 2.034, 0.062, 8);
+  box(base, 0, -0.134, 0, 2.628, 0.044, 2.155, 0.021, 7);
+  box(base, 0, -1.307, 0, 2.724, 0.015, 2.185, 0.007, 6);
+  box(lid, 0, 0, 0, 2.93, 0.47, 2.37, 0.066, 1);
+  box(lid, 0, -0.237, 0, 2.52, 0.046, 1.955, 0.022, 9);
+  box(lid, 0, -0.206, 0, 2.905, 0.021, 2.356, 0.01, 6);
+  for (const s of [-1, 1]) {
+    for (const z of [-1, 1]) box(base, s * 1.025, mid, z * 1.1, 0.32, 1.693, 0.042, 0.02, 2);
+    box(lid, s * 1.025, 0, 0, 0.33, 0.496, 2.4, 0.031, 4);
+    box(base, s * 1.375, mid, 0, 0.32, 1.696, 0.038, 0.018, 2).rotation.y = Math.PI / 2;
+    box(lid, s * 1.47, 0, 0, 0.336, 0.49, 0.037, 0.018, 4).rotation.y = Math.PI / 2;
+    const sash = box(lid, s * 0.49, 0.228, 0, 0.31, 0.032, 1.33, 0.015, 4);
+    sash.rotation.y = -s * 0.89;
+    const rev = sash.clone();
+    rev.rotation.y = s * 0.89;
+    lid.add(rev);
+  }
+  function emblem(parent: T.Object3D, x: number, y: number, z: number, spin: number, scale: number) {
+    const logo = group(parent, x, y, z);
+    logo.rotation.y = spin;
+    logo.scale.set(scale, -scale, scale);
+    const shapes: T.Shape[] = [];
+    let f = new T.Shape();
+    f.moveTo(0, 4); f.lineTo(53, 4); f.quadraticCurveTo(49, 17, 39, 17);
+    f.lineTo(13, 17); f.quadraticCurveTo(4, 17, 0, 4); shapes.push(f);
+    f = new T.Shape();
+    f.moveTo(7, 47); f.lineTo(13, 26); f.quadraticCurveTo(15, 21, 21, 21);
+    f.lineTo(42, 21); f.quadraticCurveTo(39, 33, 31, 33); f.lineTo(23, 33);
+    f.lineTo(21, 39); f.quadraticCurveTo(19, 47, 10, 47); shapes.push(f);
+    const geo = new T.ExtrudeGeometry(shapes, {
+      depth: 1.15, bevelThickness: 0.56, bevelSize: 0.6, bevelSegments: 4, curveSegments: 16,
+    });
+    add(logo, geo, 5, -26.5, -24, 0);
+    const aura = add(logo, geo, 6, -27.9, -25.5, -0.5);
+    aura.scale.set(1.065, 1.075, 0.8);
+  }
+  emblem(base, 0.024, -0.485, 1.125, 0, 0.017);
+
+  function silk(points: number[][], width: number, twists: number[], mode: number, mirror: number) {
+    const curve = new T.CatmullRomCurve3(
+      points.map(([x, y, z]) => new T.Vector3(x * mirror, y, z)), false, "centripetal");
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const ids: number[] = [];
+    const M = 100;
+    const J = 14;
+    for (let i = 0; i <= M; i++) {
+      const k = i / M;
+      const midPt = curve.getPoint(k);
+      const tan = curve.getTangent(k).normalize();
+      const pitch = k * (twists.length - 1);
+      const idx = Math.min(twists.length - 2, Math.floor(pitch));
+      const angle = T.MathUtils.lerp(twists[idx], twists[idx + 1], pitch - idx);
+      const span = mode === 0 ? new T.Vector3(0, 0, 1) : new T.Vector3(0.8 * mirror, 0, -0.58);
+      span.addScaledVector(tan, -span.dot(tan)).normalize().applyAxisAngle(tan, angle * mirror);
+      const norm = tan.clone().cross(span).normalize().multiplyScalar(mirror);
+      for (let j = 0; j <= J; j++) {
+        const u = j / J;
+        const a = u * 2 - 1;
+        const wide = width * (mode === 0 ? 0.67 + 0.47 * Math.sin(k * Math.PI)
+          : 0.6 + 0.48 * Math.sqrt(k));
+        const pt = midPt.clone()
+          .addScaledVector(span, wide * a * 0.5)
+          .addScaledVector(norm, (1 - a * a) * 0.028 + Math.cos(2 * a * Math.PI) * 0.002);
+        if (mode === 1) pt.addScaledVector(tan, -0.125 * (1 - Math.abs(a)) * k ** 8);
+        pos.push(pt.x, pt.y, pt.z);
+        uv.push(u, k);
+        const hIdx = i * (J + 1) + j;
+        if (i < M && j < J) ids.push(hIdx, hIdx + 1, hIdx + J + 1, hIdx + 1, hIdx + J + 2, hIdx + J + 1);
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(ids);
+    geo.computeVertexNormals();
+    add(bow, geo, 3, 0, 0, 0);
+  }
+  for (const s of [-1, 1]) {
+    const rise = s === 1 ? 0.076 : 0.014;
+    silk([[0.045, 0.13, 0], [0.25, 0.44, 0], [0.59, 0.744 + rise, -0.08], [0.853, 0.806 + rise, -0.097],
+      [1.085, 0.682 + rise, -0.08], [1.117, 0.47, 0.015], [0.924, 0.261, 0.10], [0.626, 0.139, 0.128],
+      [0.303, 0.10, 0.09], [0.05, 0.14, 0.04]], 0.515,
+    s === 1 ? [0.12, -0.38, -0.68, -0.6, -0.47, -0.26, 0.02, 0.16, 0.32, 0.23]
+      : [-0.09, 0.32, 0.36, 0.14, -0.19, -0.41, -0.32, -0.19, -0.12, 0.23], 0, s);
+    silk([[0.075, 0.142, 0.07], [0.29, 0.128, 0.34], [0.452, 0.094, 0.64], [0.66, 0.115, 0.89],
+      [0.737, 0.068, 1.14], [0.767, -0.084, 1.259], [0.78, -0.276, 1.313], [0.824, -0.43 + (s > 0 ? 0.085 : 0), 1.365]],
+    0.36, [0.08, 0.15, 0.07, -0.1, -0.15, -0.12, 0.025, 0.22], 1, s);
+  }
+  box(bow, 0, 0.165, 0.086, 0.46, 0.364, 0.484, 0.157, 4).rotation.set(0.08, -0.1, 0.08);
+
+  // Card with dynamic face texture (1024×640, drawn once per face).
+  const token = group(scene);
+  token.visible = false;
+  const shell = new T.Shape();
+  const ax = 2.477;
+  const ay = 1.457;
+  const r = 0.186;
+  shell.moveTo(-ax + r, -ay); shell.lineTo(ax - r, -ay);
+  shell.quadraticCurveTo(ax, -ay, ax, -ay + r);
+  shell.lineTo(ax, ay - r); shell.quadraticCurveTo(ax, ay, ax - r, ay);
+  shell.lineTo(-ax + r, ay); shell.quadraticCurveTo(-ax, ay, -ax, ay - r);
+  shell.lineTo(-ax, -ay + r); shell.quadraticCurveTo(-ax, -ay, -ax + r, -ay);
+  const cardGeometry = new T.ExtrudeGeometry(shell, {
+    depth: 0.039, bevelEnabled: true, bevelSize: 0.023, bevelThickness: 0.019,
+    bevelSegments: 4, curveSegments: 14,
+  });
+  cardGeometry.translate(0, 0, -0.0195);
+  const faceCanvas = document.createElement("canvas");
+  faceCanvas.width = 1024;
+  faceCanvas.height = 640;
+  drawCardFace(faceCanvas, theme, face);
+  const faceTexture = new T.CanvasTexture(faceCanvas);
+  faceTexture.colorSpace = T.SRGBColorSpace;
+  faceTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  faceTexture.minFilter = T.LinearMipmapLinearFilter;
+  faceTexture.generateMipmaps = true;
+  const cardMaterial = new T.ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: CARD_FRAG,
+    uniforms: { ...uniforms, model: { value: 10 }, face: { value: faceTexture } },
+  });
+  token.add(new T.Mesh(cardGeometry, cardMaterial));
+  emblem(token, -0.012, 0.04, -0.048, Math.PI, 0.024);
+  token.traverse((m) => {
+    if (m instanceof T.Mesh && m.material !== cardMaterial) {
+      (m.material as T.ShaderMaterial).uniforms.dissolve = { value: 0 };
+    }
+  });
+
+  // Glow sprites replace fullscreen bloom: seam glow, blast halo, card halo.
+  const glowTex = glowTexture();
+  const edgeColor = new T.Color(PALETTES[theme][4]);
+  const popColor = new T.Color(PALETTES[theme][5]);
+  function glowSprite(color: T.Color, scale: number) {
+    const mat = new T.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity: 0,
+      blending: T.AdditiveBlending, depthWrite: false,
+    });
+    const sprite = new T.Sprite(mat);
+    sprite.scale.setScalar(scale);
+    scene.add(sprite);
+    return sprite;
+  }
+  const seamGlow = glowSprite(edgeColor, 4.6);
+  seamGlow.position.set(0, 0.1, 0.6);
+  const blastGlow = glowSprite(popColor, 7.5);
+  blastGlow.position.set(0, 0.3, 0.2);
+  const cardGlow = glowSprite(edgeColor, 8.5);
+  cardGlow.position.set(0, 0.2, -0.8);
+
+  // Preallocated particle pools (burst + ambient stars).
+  let seedState = 853552;
+  const rng = () => {
+    seedState = (Math.imul(seedState, 1664525) + 1013904223) >>> 0;
+    return seedState / 4294967296;
+  };
+  const BURST_COUNT = 900;
+  const burstGeo = new T.BufferGeometry();
+  {
+    const pos = new Float32Array(BURST_COUNT * 3);
+    const seed = new Float32Array(BURST_COUNT * 4);
+    const tint = new Float32Array(BURST_COUNT);
+    for (let i = 0; i < BURST_COUNT; i++) {
+      pos[i * 3] = (rng() - 0.5) * 1.6;
+      pos[i * 3 + 1] = 0.15 + (rng() - 0.5) * 0.5;
+      pos[i * 3 + 2] = (rng() - 0.5) * 1.2;
+      seed[i * 4] = rng() * Math.PI * 2;
+      seed[i * 4 + 1] = 0.35 + rng() ** 1.6;
+      seed[i * 4 + 2] = rng() ** 2 * 0.42;
+      seed[i * 4 + 3] = 5 + rng() ** 2 * 13;
+      tint[i] = rng();
+    }
+    burstGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
+    burstGeo.setAttribute("seed", new T.BufferAttribute(seed, 4));
+    burstGeo.setAttribute("tint", new T.BufferAttribute(tint, 1));
+  }
+  const burstUniforms = {
+    uPhase: { value: -10 },
+    uPixelRatio: { value: 1 },
+    uColorA: { value: edgeColor },
+    uColorB: { value: popColor },
+  };
+  const burst = new T.Points(burstGeo, new T.ShaderMaterial({
+    vertexShader: BURST_VERT, fragmentShader: BURST_FRAG, uniforms: burstUniforms,
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  }));
+  burst.frustumCulled = false;
+  scene.add(burst);
+
+  const STAR_COUNT = 420;
+  const starGeo = new T.BufferGeometry();
+  {
+    const pos = new Float32Array(STAR_COUNT * 3);
+    const size = new Float32Array(STAR_COUNT);
+    const phase = new Float32Array(STAR_COUNT);
+    for (let i = 0; i < STAR_COUNT; i++) {
+      pos[i * 3] = (rng() - 0.5) * 17;
+      pos[i * 3 + 1] = (rng() - 0.5) * 10;
+      pos[i * 3 + 2] = -2.5 - rng() * 4;
+      size[i] = 1.4 + rng() ** 3 * 4.2;
+      phase[i] = rng() * Math.PI * 2;
+    }
+    starGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
+    starGeo.setAttribute("aSize", new T.BufferAttribute(size, 1));
+    starGeo.setAttribute("aPhase", new T.BufferAttribute(phase, 1));
+  }
+  const starUniforms = {
+    uTime: { value: 0 },
+    uPixelRatio: { value: 1 },
+    uColor: { value: edgeColor },
+  };
+  const stars = new T.Points(starGeo, new T.ShaderMaterial({
+    vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: starUniforms,
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+  }));
+  stars.frustumCulled = false;
+  scene.add(stars);
+
+  // --- runtime state ---
+  let width = 640;
+  let height = 400;
+  let baseDpr = 1;
+  let tier = 0;
+  let disposed = false;
+  let raf = 0;
+  let lastTick = 0;
+  let state: "idle" | "opening" | "opened" = "idle";
+  let beganAt = 0;
+  let openedCallback: (() => void) | null = null;
+  let openedFired = false;
+  let slowFrames = 0;
+  let fastFrames = 0;
+  const frameTimes: number[] = [];
+
+  function applyDpr() {
+    const dpr = baseDpr * DPR_TIERS[tier];
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    burstUniforms.uPixelRatio.value = dpr;
+    starUniforms.uPixelRatio.value = dpr;
+  }
+  function resize(w: number, h: number) {
+    if (disposed || w <= 0 || h <= 0) return;
+    width = w;
+    height = h;
+    // Pixel-budget DPR tiering: never render more than ~2.2M pixels.
+    baseDpr = Math.min(2, window.devicePixelRatio || 1,
+      Math.max(0.6, Math.sqrt(2_200_000 / (w * h))));
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    applyDpr();
+  }
+
+  // Timeline poses (Nova motion.js, verbatim math).
+  function poseAt(time: number, t: number) {
+    const push = at(t, 0.01, 0.75);
+    const release = at(t, 0.85, 1.23);
+    const land = at(t, 0.94, 1.64);
+    const idle = 1 - push;
+    const lift = ramp(t, 0.852, 1.72);
+    const drop = ramp(t, 1.39, 2.34);
+    const charge = at(t, 0.04, 0.81) * (1 - at(t, 0.85, 1.01));
+    const blast = at(t, 0.82, 0.944) * (1 - at(t, 1.27, 1.92));
+    const shiver = 0.021 * charge * charge;
+    const recoil = Math.sin(19 * (t - 0.86)) * pulse(t, 0.995, 0.18);
+    const damp = pulse(t, 0.91, 0.26);
+    return {
+      rx: 0.214 + idle * 0.052 * Math.sin(time * 0.98) - 0.106 * push + 0.27 * land + 0.049 * recoil + 0.06 * drop ** 3,
+      ry: -0.427 + idle * 0.157 * Math.sin(time * 0.77) + 0.534 * push - 0.46 * release + 0.389 * land + shiver * Math.cos(t * 42),
+      rz: -0.038 + idle * 0.043 * Math.sin(time * 1.2) + shiver * Math.sin(t * 49) + 0.105 * charge - 0.06 * recoil,
+      offY: 0.075 * idle * Math.sin(time * 1.45) + 0.115 * pulse(t, 0.33, 0.17) - 0.136 * charge - 0.086 * recoil - 0.19 * release - 0.12 * land,
+      scale: 1.015 + 0.184 * push + 0.061 * damp - 0.586 * land - 0.28 * drop,
+      charge, blast, lift, fall: drop * 1.31, tumble: 0.12 * drop,
+      throwX: 2.42 * lift + 9.26 * lift * lift,
+      throwY: 0.078 * charge + 10.83 * lift + 1.26 * lift * lift,
+    };
+  }
+  function cardAt(time: number, t: number) {
+    const rise = cubic(ramp(t, 1.203, 1.98));
+    const flip = at(t, 1.719, 2.339);
+    const coast = at(t, 1.92, 2.68);
+    const arc = pulse(t, 1.846, 0.38);
+    const settle = at(t, 2.34, 2.88);
+    const bounce = pulse(t, 2.488, 0.161);
+    const surge = 0.075 * pulse(t, 2.43, 0.172) - 0.023 * pulse(t, 2.688, 0.12);
+    // Card width target: ~86% of stage width at settle.
+    const unit = Math.min(width * 0.198, height * 0.30, 190);
+    const cardW = Math.min(width * 0.88, unit * 5.6);
+    return {
+      rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI) + settle * 0.016 * Math.sin(time * 1.65),
+      ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce + settle * 0.027 * Math.sin(time * 1.245),
+      rz: 0.065 * (1 - rise) + 0.103 * arc - 0.112 * Math.sin(flip * Math.PI) + 0.024 * bounce + settle * 0.011 * Math.sin(time * 1.34),
+      x: -0.154 * Math.sin(rise * Math.PI) + 0.11 * Math.sin(flip * Math.PI),
+      y: -0.31 + 1.17 * rise - 0.86 * coast + 0.076 * arc + settle * 0.058 * Math.sin(time * 1.67),
+      z: 0.001 + 0.69 * Math.sin(flip * Math.PI) + 0.295 * bounce,
+      scale: (cardW / (5 * unit)) * (0.085 + 0.264 * rise + 0.298 * at(t, 1.46, 1.86) + 0.353 * coast + surge) * (unit / 120),
+      scan: at(t, 2.454, 3.365),
+    };
+  }
+
+  function renderFrame(time: number, phase: number) {
+    const pose = poseAt(time, phase);
+    const card = cardAt(time, phase);
+    uniforms.t.value = time;
+    uniforms.charge.value = pose.charge;
+    uniforms.blast.value = pose.blast;
+    uniforms.fly.value = pose.lift;
+    uniforms.finish.value = card.scan;
+    uniforms.dissolve.value = at(phase, 1.4, 1.954);
+    root.visible = phase < 1.955;
+    token.visible = phase > 1.202;
+    if (token.visible) {
+      token.rotation.set(card.rx, card.ry, card.rz, "ZXY");
+      token.position.set(card.x, card.y, card.z);
+      token.scale.setScalar(card.scale);
+    }
+    root.rotation.set(pose.rx, pose.ry, pose.rz, "ZXY");
+    root.scale.setScalar(pose.scale);
+    root.position.y = pose.offY;
+    lid.rotation.set(0.87 * pose.lift, -1.6 * pose.lift, -1.4 * pose.lift - 0.052 * pose.charge);
+    lid.position.set(pose.throwX, 0.59 + pose.throwY, -pose.lift * 1.12);
+    bow.rotation.z = Math.sin(21 * time) * pose.charge * 0.026 + 0.11 * Math.sin(pose.lift * 8);
+    bow.scale.y = 1 - 0.11 * pose.charge + 0.15 * Math.sin(pose.lift * 9);
+    base.rotation.x = pose.tumble;
+    base.rotation.z = pose.tumble * 0.42;
+    base.position.y = -pose.fall;
+    lid.visible = pose.lift < 0.96;
+    // Camera framing: box unit ~ min(w*0.198, h*0.30) like the source.
+    const unit = Math.min(width * 0.198, height * 0.30, 190);
+    camera.fov = 2 * Math.atan(height / (26 * unit)) * 180 / Math.PI;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    seamGlow.material.opacity = 0.16 + 0.55 * pose.charge + 0.2 * pose.blast;
+    blastGlow.material.opacity = 0.62 * pose.blast;
+    blastGlow.scale.setScalar(6 + 4.5 * pose.blast);
+    cardGlow.material.opacity = token.visible ? 0.30 * at(phase, 1.6, 2.6) : 0;
+    burstUniforms.uPhase.value = phase;
+    starUniforms.uTime.value = time;
+    renderer.render(scene, camera);
+  }
+
+  function adaptDpr(frameMs: number) {
+    if (frameMs > 21) {
+      // Very slow frames count extra so weak GPUs step down fast.
+      slowFrames += frameMs > 50 ? 6 : frameMs > 34 ? 3 : 1;
+      fastFrames = 0;
+    } else if (frameMs < 11.5) {
+      fastFrames += 1;
+      slowFrames = 0;
+    } else {
+      slowFrames = 0;
+      fastFrames = 0;
+    }
+    if (slowFrames >= 24 && tier < DPR_TIERS.length - 1) {
+      tier += 1;
+      slowFrames = 0;
+      applyDpr();
+    } else if (fastFrames >= 240 && tier > 0) {
+      tier -= 1;
+      fastFrames = 0;
+      applyDpr();
+    }
+  }
+
+  function loop(now: number) {
+    raf = 0;
+    if (disposed || document.hidden) return;
+    const frameMs = lastTick ? now - lastTick : 16.7;
+    lastTick = now;
+    const time = now * 0.001;
+    let phase = -1;
+    if (state === "opening") {
+      phase = (now - beganAt) * 0.001;
+      if (frameTimes.length < 1200) frameTimes.push(frameMs);
+      adaptDpr(frameMs);
+      if (phase >= OPENED_AT) {
+        state = "opened";
+        if (!openedFired) {
+          openedFired = true;
+          openedCallback?.();
+        }
+      }
+    } else if (state === "opened") {
+      phase = Math.max(OPENED_AT, (now - beganAt) * 0.001);
+      // Settle: stop the loop shortly after opening completes; the
+      // final frame stays on the canvas.
+      if (phase > OPENED_AT + 2.2) {
+        renderFrame(time, phase);
+        return;
+      }
+    }
+    renderFrame(time, phase);
+    raf = requestAnimationFrame(loop);
+  }
+  function requestLoop() {
+    if (!raf && !disposed) {
+      lastTick = 0;
+      raf = requestAnimationFrame(loop);
+    }
+  }
+  const onVisibility = () => {
+    if (!document.hidden) requestLoop();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+
+  return {
+    prewarm() {
+      if (disposed) return;
+      // Compile every program and upload every texture now, during
+      // idle time, with box + card + particles all visible in one
+      // hidden frame — the reveal at 1.20s then costs nothing.
+      renderer.initTexture(faceTexture);
+      renderer.initTexture(glowTex);
+      const wasToken = token.visible;
+      const wasRoot = root.visible;
+      token.visible = true;
+      root.visible = true;
+      renderer.compile(scene, camera);
+      renderFrame(0, 1.5);
+      token.visible = wasToken;
+      root.visible = wasRoot;
+      renderFrame(performance.now() * 0.001, state === "idle" ? -1 : OPENED_AT);
+      requestLoop();
+    },
+    setFace(next) {
+      if (disposed) return;
+      drawCardFace(faceCanvas, theme, next);
+      faceTexture.needsUpdate = true;
+      if (state !== "opening") {
+        renderer.initTexture(faceTexture);
+      }
+    },
+    play(onOpened) {
+      if (disposed || state !== "idle") return;
+      state = "opening";
+      openedCallback = onOpened;
+      beganAt = performance.now();
+      frameTimes.length = 0;
+      requestLoop();
+    },
+    skip() {
+      if (disposed || state === "opened") return;
+      state = "opened";
+      beganAt = performance.now() - OPENED_AT * 1000;
+      renderFrame(performance.now() * 0.001, OPENED_AT + 0.4);
+      if (!openedFired) {
+        openedFired = true;
+        openedCallback?.();
+      }
+      requestLoop();
+    },
+    resize,
+    stats(): GiftcardUnboxStats {
+      const sorted = [...frameTimes].sort((a, b) => a - b);
+      const avg = sorted.length
+        ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0;
+      return {
+        frames: sorted.length,
+        avgMs: Math.round(avg * 100) / 100,
+        p95Ms: sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] * 100) / 100 : 0,
+        maxMs: sorted.length ? Math.round(sorted[sorted.length - 1] * 100) / 100 : 0,
+        dpr: Math.round(baseDpr * DPR_TIERS[tier] * 100) / 100,
+        tier,
+      };
+    },
+    dispose() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibility);
+      scene.traverse((obj) => {
+        if (obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Sprite) {
+          (obj as T.Mesh).geometry?.dispose();
+          const mat = (obj as T.Mesh).material as T.Material | T.Material[];
+          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+          else mat?.dispose();
+        }
+      });
+      faceTexture.dispose();
+      glowTex.dispose();
+      renderer.dispose();
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+  };
+}

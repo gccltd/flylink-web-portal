@@ -23,6 +23,13 @@ const coinsResult: PortalGiftcardRedemption = {
 };
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+// Captured-code flow: unboxing first (CSS fallback under jsdom),
+// then the confirm step. Nothing redeems before confirm.
+function openGiftBox() {
+  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+}
+
 
 test("prefilled code submits once, shows credited coins, clears the code", async () => {
   const redeem = vi.fn(async () => coinsResult);
@@ -38,10 +45,11 @@ test("prefilled code submits once, shows credited coins, clears the code", async
       onWalletMutation={onWalletMutation}
     />,
   );
+  // Unboxing first; nothing is redeemed before the confirm step.
+  expect(redeem).not.toHaveBeenCalled();
+  openGiftBox();
   const input = screen.getByLabelText("礼品卡码");
   expect(input).toHaveValue(CODE);
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
-  // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
@@ -70,7 +78,7 @@ test("queued subscription shows the queue wording and window", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
@@ -90,7 +98,7 @@ test("generic failure does not reveal card state and keeps the code for correcti
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   // Two-step claim: nothing is redeemed until the confirm button.
   expect(redeem).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
@@ -110,7 +118,7 @@ test("429 and 503 present distinct copy", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   expect(limited).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/尝试次数过多，请约 60 秒后再试/);
@@ -127,7 +135,7 @@ test("429 and 503 present distinct copy", async () => {
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   expect(gated).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("兑换暂未开放，敬请期待。");
@@ -164,7 +172,7 @@ test("backing out of the confirm step redeems nothing and keeps the code", async
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   expect(screen.getByText(/确认将这张礼品卡兑换到当前登录账号/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
   expect(redeem).not.toHaveBeenCalled();
@@ -212,4 +220,28 @@ test("surrounding spaces are trimmed before redeem", async () => {
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
   expect(redeem).toHaveBeenCalledWith(expect.objectContaining({ code: CODE }));
+});
+
+test("credited claim reports arrival summary and offers overview jump", async () => {
+  const redeem = vi.fn(async () => coinsResult);
+  const onCredited = vi.fn();
+  const onOpenOverview = vi.fn();
+  render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem }}
+      sessionRef="cognito_read_only"
+      initialCode={CODE}
+      onCredited={onCredited}
+      onOpenOverview={onOpenOverview}
+    />,
+  );
+  openGiftBox();
+  expect(redeem).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
+  expect(onCredited).toHaveBeenCalledTimes(1);
+  expect(onCredited.mock.calls[0][0]).toContain("500 Coins 已到账");
+  fireEvent.click(screen.getByRole("button", { name: "查看概览" }));
+  expect(onOpenOverview).toHaveBeenCalledTimes(1);
 });
