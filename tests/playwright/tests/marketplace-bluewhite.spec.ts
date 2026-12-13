@@ -105,6 +105,14 @@ async function installMallMocks(page: import('@playwright/test').Page) {
 }
 
 async function openMall(page: import('@playwright/test').Page) {
+  const counts = { model: 0, offers: 0, planSwitch: 0 };
+  page.on('request', (r) => {
+    const url = r.url();
+    if (url.includes('/api/portal/commerce/model')) counts.model += 1;
+    if (url.endsWith('/api/portal/catalog/offers')) counts.offers += 1;
+    if (url.includes('/api/portal/commerce/plan-switch/state')) counts.planSwitch += 1;
+  });
+  (page as unknown as { __mallCounts: typeof counts }).__mallCounts = counts;
   await installMallMocks(page);
   await page.goto('/#portal=marketplace', { waitUntil: 'load' });
   await expect(page.getByRole('heading', { name: '套餐商城', level: 2 })).toBeVisible({ timeout: 20000 });
@@ -152,9 +160,11 @@ for (const width of [1920, 1600, 1440, 1366]) {
         shellBg: cs('.portal-v2-shell')?.bg,
         title: cs('.portal-marketplace-header h2'),
         subtitle: cs('.portal-marketplace-header > p'),
-        advantages: document.querySelectorAll('.portal-marketplace-advantages li').length,
-        advantagesText: document.querySelector('.portal-marketplace-advantages')?.textContent ?? '',
-        banner: cs('.portal-marketplace-plan-switch'),
+        advantages: document.querySelectorAll('.portal-marketplace-card__features li').length,
+        advantagesText: document.querySelector('.portal-commerce-layout--marketplace')?.textContent ?? '',
+        banner: cs('.portal-marketplace-notice'),
+        card: cs('.portal-marketplace-card article'),
+        noticeText: document.querySelector('.portal-marketplace-notice')?.textContent ?? '',
         columns: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
         gridBg: getComputedStyle(grid).backgroundColor,
         cardWidths: cards.map((el) => Math.round(el.getBoundingClientRect().width)),
@@ -191,13 +201,15 @@ for (const width of [1920, 1600, 1440, 1366]) {
     expect(m.title?.borderLeftWidth).toBe('4px');
     expect(m.subtitle?.fontSize).toBe('14px');
     expect(m.subtitle?.color).toBe('rgb(100, 116, 139)'); // #64748B
-    expect(m.advantages).toBe(4);
+    expect(m.advantages).toBe(9); // three in-card features per plan card
     expect(m.advantagesText).toContain('高速稳定');
     expect(m.advantagesText).toContain('续费立即生效，可叠加购买');
     expect(m.advantagesText).not.toMatch(/自动续|不限速|无限设备|优先线路/);
-    expect(m.banner?.bg).toBe('rgb(234, 242, 255)'); // #EAF2FF
+    expect(m.noticeText).toContain('订阅须知');
+    expect(m.noticeText).toContain('待生效降级：50 GB 月度套餐');
+    expect(m.card?.bg).toBe('rgb(247, 250, 255)'); // #F7FAFF
     expect(m.columns).toBe(3);
-    expect(m.gridBg).toBe('rgb(220, 231, 247)'); // #DCE7F7 hairlines
+    expect(m.gridBg).toBe('rgba(0, 0, 0, 0)'); // independent cards, no divider panel
     expect(Math.max(...m.cardWidths) - Math.min(...m.cardWidths)).toBeLessThanOrEqual(2);
     expect(Math.max(...m.cardTops) - Math.min(...m.cardTops)).toBeLessThanOrEqual(1);
     expect(m.name?.fontSize).toBe('20px');
@@ -208,13 +220,12 @@ for (const width of [1920, 1600, 1440, 1366]) {
     expect(m.unit?.fontSize).toBe('13px');
     expect(m.buttons).toHaveLength(3);
     for (const b of m.buttons) {
-      expect(b.height).toBeGreaterThanOrEqual(42);
-      expect(b.height).toBeLessThanOrEqual(44);
-      expect(b.width).toBeGreaterThanOrEqual(160);
-      expect(b.width).toBeLessThanOrEqual(190);
+      expect(b.height).toBe(47);
+      expect(b.width).toBeGreaterThanOrEqual(200);
+      expect(b.width).toBeLessThanOrEqual(260);
       expect(b.fontSize).toBe('15px');
       expect(b.fontWeight).toBe('600');
-      expect(b.radius).toBe('10px');
+      expect(b.radius).toBe('999px');
       expect(b.bgImage).toContain('linear-gradient');
       expect(b.bgImage).toContain('rgb(66, 153, 245)'); // #4299F5
       expect(b.bgImage).toContain('rgb(37, 99, 235)'); // #2563EB
@@ -238,6 +249,10 @@ for (const width of [1920, 1600, 1440, 1366]) {
       expect(f.src).not.toMatch(/^https?:/);
     }
     expect(errors).toEqual([]);
+    // Network: first load initializes once — model, catalog and
+    // plan-switch state each exactly one request, no second load.
+    const counts = (page as unknown as { __mallCounts: { model: number; offers: number; planSwitch: number } }).__mallCounts;
+    expect(counts).toEqual({ model: 1, offers: 1, planSwitch: 1 });
   });
 }
 

@@ -125,7 +125,7 @@ describe("Marketplace responsive header and dedup", () => {
 
   test("keeps the pending downgrade banner with the server date and time", async () => {
     await openMarketplace();
-    const banner = screen.getByRole("status");
+    const banner = screen.getByRole("note");
     expect(banner).toHaveTextContent("待生效降级：50 GB 月度套餐");
     expect(banner).toHaveTextContent("2027年9月5日");
     expect(banner).toHaveTextContent("续费或升级会取消该降级。");
@@ -149,7 +149,7 @@ describe("Marketplace responsive header and dedup", () => {
     await openMarketplace();
     expect(screen.getByText("暂无已拥有的流量包。")).toBeInTheDocument();
     expect(screen.getByText("已拥有的流量包")).toBeInTheDocument();
-    expect(screen.getAllByText(/排队生效，可叠加购买/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/订阅须知/)).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText(/正在读取已拥有的流量包/)).toBeNull();
     });

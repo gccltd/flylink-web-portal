@@ -588,3 +588,246 @@
   font-size: 20px !important;
   font-weight: 600;
 }
+
+/* ---- Card refine (Yi, 2026-12-12 concept): three independent
+   #F7FAFF cards, #AFCBFF 1px border, radius 20, capsule buttons,
+   in-card features, subscription notice bar, unified skeleton. ---- */
+.portal-v2-shell .portal-commerce-layout--marketplace {
+  --mall-card-bg: #f7faff;
+  --mall-card-border: #afcbff;
+  --mall-card-ink: #172b50;
+  --mall-card-muted: #7586a2;
+  --mall-card-blue: #2878f0;
+  --mall-card-selected: #eef5ff;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-grid {
+  gap: 20px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card article,
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card article {
+  height: 100%;
+  gap: 14px;
+  border: 1px solid var(--mall-card-border);
+  border-radius: 20px;
+  background: var(--mall-card-bg);
+  background-image: none;
+  box-shadow: none;
+  padding: 24px;
+  color: var(--mall-card-ink);
+}
+
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
+  border: 1px solid var(--mall-card-blue);
+  background: var(--mall-card-selected);
+  box-shadow: none;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__badge {
+  border-color: var(--mall-card-border);
+  background: var(--mall-card-selected);
+  color: var(--mall-card-blue);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current .portal-marketplace-card__badge {
+  border-color: var(--mall-card-blue);
+  background: var(--mall-card-blue);
+  color: #fff;
+}
+
+/* In-card features: icon + title + one-line description. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--mall-card-blue);
+  stroke-width: 1.9;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features li > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features strong {
+  color: var(--mall-card-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__features small {
+  color: var(--mall-card-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Traffic/validity checks under a hairline. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__benefits {
+  border-top: 1px solid var(--mall-line);
+  padding-top: 14px;
+  color: var(--mall-card-ink);
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__regions-label {
+  color: var(--mall-card-muted);
+  font-size: 13px;
+  margin-right: 2px;
+}
+
+/* Capsule purchase button, one line across all three cards. */
+.portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase,
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase {
+  width: min(260px, 100%);
+  min-width: 0;
+  height: 47px;
+  min-height: 47px;
+  border-radius: 999px;
+  font-size: 15px !important;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-card__actions button.portal-marketplace-card__purchase:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Subscription notice: single pale bar under the cards. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  margin-top: 20px;
+  padding: 10px 16px;
+  border-radius: 13px;
+  background: rgba(235, 242, 252, 0.65);
+  color: var(--mall-card-ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-notice svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--mall-card-blue);
+  stroke-width: 1.9;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-notice strong {
+  flex: none;
+  font-weight: 700;
+}
+
+/* Unified skeleton: final card geometry, no spinner, no shift. */
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__card {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 430px;
+  padding: 24px;
+  border: 1px solid var(--mall-card-border);
+  border-radius: 20px;
+  background: var(--mall-card-bg);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__line {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--mall-pale);
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__line--title {
+  width: 62%;
+  height: 20px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__line--price {
+  width: 44%;
+  height: 36px;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__line--short {
+  width: 55%;
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__button {
+  align-self: end;
+  justify-self: center;
+  width: min(260px, 100%);
+  height: 47px;
+  margin-top: auto;
+  border-radius: 999px;
+  background: var(--mall-pale);
+}
+
+@media (max-width: 900px) {
+  .portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.portal-v2-shell .portal-commerce-layout--marketplace .portal-marketplace-skeleton__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Theme-scoped specificity to beat desktop-shell/glass layers. */
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card article,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card article {
+  border: 1px solid var(--mall-card-border);
+  border-radius: 20px;
+  background: var(--mall-card-bg);
+  background-image: none;
+  box-shadow: none;
+  padding: 24px;
+}
+
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-card.portal-marketplace-card--current article {
+  border: 1px solid var(--mall-card-blue);
+  background: var(--mall-card-selected);
+  box-shadow: none;
+}
+
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="light"] .portal-commerce-layout--marketplace .portal-marketplace-grid,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-commerce-layout--marketplace .portal-marketplace-grid {
+  gap: 20px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}

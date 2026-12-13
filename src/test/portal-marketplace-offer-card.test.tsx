@@ -104,6 +104,7 @@ describe("Shared marketplace offer-card presentation", () => {
     const heading = within(card).getByRole("heading", { name: offer.title[locale], level: 3 });
     const head = heading.closest(".portal-marketplace-card__head") as HTMLElement;
     const price = within(card).getByText(locale === "zh" ? "价格" : "Price").closest("dl");
+    const features = card.querySelector(".portal-marketplace-card__features") as HTMLElement;
     const benefits = card.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
     const info = within(card).getByText(offer.summary[locale]);
     expect(info.tagName).toBe("P");
@@ -114,11 +115,11 @@ describe("Shared marketplace offer-card presentation", () => {
       .toEqual(locale === "zh"
         ? ["中国香港", "中国台湾", "新加坡", "韩国", "美国"]
         : ["Hong Kong", "Taiwan", "Singapore", "South Korea", "United States"]);
-    expect(Array.from(card.children)).toEqual([head, price, benefits, info, regions, primary.parentElement]);
+    expect(Array.from(card.children)).toEqual([head, price, features, benefits, info, regions, primary.parentElement]);
     expect(card.lastElementChild).toBe(primary.parentElement);
     expect(within(card).getAllByRole("button")).toEqual([primary]);
     expect(within(card).queryByRole("button", { name: /查看详情|Details/ })).toBeNull();
-    expect(within(card).queryByRole("list")).toBeNull();
+    expect(within(card).getByRole("list")).toBe(features);
     expect(within(card).queryByText(locale === "zh" ? "交付" : "Delivery")).toBeNull();
     expect(within(card).queryByText(locale === "zh" ? "接受的 Coins" : "Accepted Coins")).toBeNull();
     for (const notice of offer.importantNotices[locale]) {
@@ -216,10 +217,9 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(price?.textContent).toContain("Coins");
     expect(within(card).getByRole("button", { name: /升级，补差价 5 Coins/ })).toBeEnabled();
     expect(within(card).getByText(/当前套餐：50 GB 月度套餐/)).toBeInTheDocument();
-    // The info box states the queue rule while a current plan is in
-    // force; the upgrade itself is confirmed as immediate by the server
-    // quote at purchase time.
-    expect(within(card).getByText(/新套餐将在当前套餐到期后排队生效/)).toBeInTheDocument();
+    // The queue rule lives in the notice bar under the grid; the card
+    // keeps the server summary and in-card features.
+    expect(within(card).getByText("高速稳定")).toBeInTheDocument();
   });
 
   test("an unsupported plan change is disabled with the specific reason", () => {
@@ -273,7 +273,7 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(screen.getByRole("button", { name: /续费/ })).toBeEnabled();
     expect(screen.getByText("当前套餐")).toBeInTheDocument();
     expect(container.querySelector(".portal-marketplace-card__mark")).not.toBeNull();
-    expect(within(screen.getByRole("article")).getByText(/新套餐将在当前套餐到期后排队生效/)).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getByText("多端支持")).toBeInTheDocument();
   });
 
   test("a non-current plan card carries no selected-state hook", () => {
@@ -311,7 +311,7 @@ describe("Shared marketplace offer-card presentation", () => {
     const button = screen.getByRole("button", { name: /继续购买/ });
     expect(button).toBeEnabled();
     expect(screen.getByText("可叠加购买")).toBeInTheDocument();
-    expect(screen.getByText(/排队生效/)).toBeInTheDocument();
+    expect(screen.getByText("可叠加购买")).toBeInTheDocument();
     const benefits = document.querySelector(".portal-marketplace-card__benefits") as HTMLElement;
     expect(benefits).toHaveTextContent("有效期 45 天");
     expect(benefits).toHaveTextContent("每月 123 GB");
@@ -373,6 +373,6 @@ describe("Shared marketplace offer-card presentation", () => {
     expect(container.querySelector(".portal-marketplace-card__context")).toBeNull();
     expect(screen.queryByText(/当前套餐：200 GB 年度套餐/)).toBeNull();
     expect(screen.getByRole("button", { name: /继续购买/ })).toBeEnabled();
-    expect(screen.getByText(/排队生效/)).toBeInTheDocument();
+    expect(screen.getByText("可叠加购买")).toBeInTheDocument();
   });
 });

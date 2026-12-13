@@ -7,8 +7,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, test } from "vitest";
 import {
-  MarketplaceAdvantages,
-  MarketplaceBlueWhiteHeader
+  MarketplaceBlueWhiteHeader,
+  MarketplaceCardFeatures,
+  MarketplaceSkeleton,
+  MarketplaceSubscriptionNotice
 } from "../features/user-portal/marketplace-bluewhite";
 import { MarketplaceRegionFlags } from "../features/user-portal/marketplace-regions";
 import {
@@ -33,14 +35,35 @@ describe("Marketplace blue-white header and advantages", () => {
     expect(screen.getByText(/当前套餐：200 GB 年度套餐，有效期至/)).toBeInTheDocument();
   });
 
-  test("advantages use only verified claims, never auto-renewal", () => {
-    const { container } = render(<MarketplaceAdvantages locale="zh" />);
-    for (const title of ["高速稳定", "安全隐私", "多端支持", "随时续费"]) {
+  test("card features use only verified claims, never auto-renewal", () => {
+    const monthly = render(<MarketplaceCardFeatures annual={false} locale="zh" />);
+    for (const title of ["高速稳定", "安全隐私", "多端支持"]) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
+    expect(monthly.container.textContent).not.toMatch(/自动续|不限速|无限设备|优先线路|路由器/);
+    expect(monthly.container.textContent).not.toMatch(EMOJI_FLAG);
+    cleanup();
+    render(<MarketplaceCardFeatures annual locale="zh" />);
+    expect(screen.getByText("随时续费")).toBeInTheDocument();
     expect(screen.getByText("续费立即生效，可叠加购买")).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/自动续|不限速|无限设备|优先线路|路由器/);
-    expect(container.textContent).not.toMatch(EMOJI_FLAG);
+    expect(screen.queryByText("多端支持")).not.toBeInTheDocument();
+  });
+
+  test("notice bar defaults to stacking rule and folds in pending switch", () => {
+    const { rerender } = render(<MarketplaceSubscriptionNotice locale="zh" />);
+    expect(screen.getByText(/新购套餐将在当前套餐到期后生效，支持叠加购买/)).toBeInTheDocument();
+    rerender(
+      <MarketplaceSubscriptionNotice
+        locale="zh"
+        pendingText="待生效降级：50 GB 月度套餐，2027年9月5日 00:04 生效。续费或升级会取消该降级。"
+      />
+    );
+    expect(screen.getByText(/待生效降级：50 GB 月度套餐/)).toBeInTheDocument();
+  });
+
+  test("skeleton renders three card placeholders", () => {
+    const { container } = render(<MarketplaceSkeleton locale="zh" />);
+    expect(container.querySelectorAll(".portal-marketplace-skeleton__card")).toHaveLength(3);
   });
 });
 
