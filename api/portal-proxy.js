@@ -84,6 +84,7 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/support-requests",
 ]);
 
@@ -333,12 +334,20 @@ export function createPortalApiProxyHandler({
         sendJson(res, 403, { error: "portal_write_not_enabled" });
         return;
       }
-      bffAuthorization = readHeader(req, "authorization");
-      if (!bffAuthorization || !/^Bearer [A-Za-z0-9._~+/=-]+$/u.test(bffAuthorization)) {
-        sendJson(res, 401, { error: "bearer_token_required" });
-        return;
+      // Gift card face-value preview is the one unauthenticated BFF
+      // write: the Worker applies its write gate, per-IP limiter and
+      // generic anti-enumeration errors itself, so no Bearer or
+      // Idempotency-Key is required here and none is forwarded (a
+      // signed-in visitor's token must not ride along either).
+      const giftcardPreview = bff.pathname === "/api/write/v1/giftcard/preview";
+      if (!giftcardPreview) {
+        bffAuthorization = readHeader(req, "authorization");
+        if (!bffAuthorization || !/^Bearer [A-Za-z0-9._~+/=-]+$/u.test(bffAuthorization)) {
+          sendJson(res, 401, { error: "bearer_token_required" });
+          return;
+        }
       }
-      if (bff.surface === "write") {
+      if (bff.surface === "write" && !giftcardPreview) {
         bffIdempotencyKey = readHeader(req, "idempotency-key");
         if (!bffIdempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/u.test(bffIdempotencyKey)) {
           sendJson(res, 400, { error: "idempotency_key_required" });

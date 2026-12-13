@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
 
 const CODE = "B".repeat(32);
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 test("captured link code shows generic card face without inventing an amount", () => {
   const onSignIn = vi.fn();
@@ -45,4 +45,26 @@ test("typed well-formed code joins captured state; malformed does not", () => {
   expect(screen.getByText(/礼品卡码为 32 位/)).toBeInTheDocument();
   fireEvent.change(input, { target: { value: CODE } });
   expect(onCodeCaptured).toHaveBeenCalledWith(CODE);
+});
+
+test("captured code preview shows the face; failure keeps the generic face", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+    preview: {
+      kind: "coins", audience: "all", title: "新春礼包",
+      claimEndAt: "2027-01-01T00:00:00.000Z", amountUnits: 500, expiryDays: 7,
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } })));
+  render(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={CODE}
+      registerHref="/register#portal=redeem"
+      onCodeCaptured={vi.fn()}
+      onSignIn={vi.fn()}
+    />,
+  );
+  await waitFor(() => {
+    expect(screen.getByText(/新春礼包 · 500 Coins/)).toBeInTheDocument();
+  });
+  expect(document.body.textContent).not.toContain(CODE);
 });

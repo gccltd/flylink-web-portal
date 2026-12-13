@@ -8,7 +8,9 @@ import { createPortalBrowserFetch } from "../portal-browser-session";
 // it is off the redeem call answers 503 and the UI shows the feature as
 // not yet enabled. A code failure is deliberately generic (400
 // giftcard_code_invalid) so the page never leaks whether a code exists,
-// was used, expired, or belongs to another audience.
+// was used, expired, or belongs to another audience. Face-value preview
+// is unauthenticated (POST /api/write/v1/giftcard/preview -> Worker
+// POST /v1/giftcard/preview, same write gate + per-IP limiter).
 
 export const GIFTCARD_CODE_PATTERN = /^[A-Za-z0-9_-]{32}$/u;
 
@@ -40,8 +42,23 @@ export type PortalGiftcardRedemption = {
 };
 
 export type PortalGiftcardRequest = { sessionRef: string; code: string; signal?: AbortSignal };
+
+/** Unauthenticated face-value preview (POST /api/write/v1/giftcard/preview). */
+export type PortalGiftcardPreview = {
+  kind: "coins" | "subscription";
+  audience: string;
+  title: string;
+  claimEndAt: string;
+  amountUnits: number | null;
+  expiryDays: number | null;
+  plan: string | null;
+  monthlyTrafficGb: number | null;
+  durationDays: number | null;
+};
+
 export type PortalGiftcardClient = {
   redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption>;
+  preview?(code: string, signal?: AbortSignal): Promise<PortalGiftcardPreview>;
 };
 
 export type PortalGiftcardErrorCode =
@@ -160,7 +177,8 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
   // Same transport as the referral client: cookie/legacy-session fetch
   // wrapper (no-store, redirect rejection); in Cognito mode the gate
   // fetch intercepts the mapped write before any network call.
-  const fetchFn = createPortalBrowserFetch(options.fetchFn ?? fetch);
+  const rawFetch = options.fetchFn ?? fetch;
+  const fetchFn = createPortalBrowserFetch(rawFetch);
 
   async function redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption> {
     if (!input || typeof input.sessionRef !== "string"
@@ -240,5 +258,93 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
     }
   }
 
-  return { redeem };
+  async function preview(code: string, signal?: AbortSignal): Promise<PortalGiftcardPreview> {
+    if (typeof code !== "string" || !GIFTCARD_CODE_PATTERN.test(code.trim())
+        || (signal !== undefined && !(signal instanceof AbortSignal))) {
+      throw new PortalGiftcardClientError("invalid_code", false);
+    }
+    if (signal?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    const timeout = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      // Unauthenticated BFF write surface: no session header, no Bearer,
+      // no cookies. The Worker gate + per-IP limiter + generic errors
+      // guard this endpoint; the page shows the generic face on any
+      // failure so preview never leaks whether a code exists.
+      const response = await rawFetch("/api/write/v1/giftcard/preview", {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        headers: new Headers({
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify({ code: code.trim() }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) {
+        throw new PortalGiftcardClientError(
+          signal?.aborted ? "request_aborted" : "request_failed", !signal?.aborted);
+      }
+      if (response.redirected || !Number.isSafeInteger(response.status)
+          || response.status < 100 || response.status > 599) return failed();
+      const text = await response.text();
+      if (typeof text !== "string" || text.length > MAX_RESPONSE_BYTES
+          || new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) return failed();
+      let body: unknown = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+      if (response.status === 200) {
+        if (!isRecord(body) || !isRecord(body.preview)) return failed();
+        const raw = body.preview;
+        if ((raw.kind !== "coins" && raw.kind !== "subscription")
+            || typeof raw.audience !== "string" || !raw.audience || raw.audience.length > 64
+            || typeof raw.title !== "string" || !raw.title || raw.title.length > 200) {
+          return failed();
+        }
+        const optUnits = (value: unknown): number | null =>
+          value === null || value === undefined ? null : units(value);
+        return {
+          kind: raw.kind,
+          audience: raw.audience,
+          title: raw.title,
+          claimEndAt: timestamp(raw.claimEndAt),
+          amountUnits: raw.kind === "coins" ? units(raw.amountUnits) : null,
+          expiryDays: raw.kind === "coins" ? optUnits(raw.expiryDays) : null,
+          plan: raw.kind === "subscription"
+            ? (typeof raw.plan === "string" && raw.plan && raw.plan.length <= 128
+              ? raw.plan : failed())
+            : null,
+          monthlyTrafficGb: raw.kind === "subscription" ? optUnits(raw.monthlyTrafficGb) : null,
+          durationDays: raw.kind === "subscription" ? optUnits(raw.durationDays) : null,
+        };
+      }
+      const errorCode = errorCodeOf(body);
+      if (response.status === 400 && errorCode === "giftcard_code_invalid") {
+        throw new PortalGiftcardClientError("invalid_code", false);
+      }
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after"));
+        throw new PortalGiftcardClientError(
+          "rate_limited", true,
+          Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 3600
+            ? retryAfter : null);
+      }
+      if (response.status === 503) {
+        throw new PortalGiftcardClientError("not_enabled", false);
+      }
+      return failed();
+    } catch (error) {
+      if (signal?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+      if (error instanceof PortalGiftcardClientError) throw error;
+      return failed();
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  return { redeem, preview };
 }
