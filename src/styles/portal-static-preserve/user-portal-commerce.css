@@ -1109,253 +1109,440 @@
   }
 }
 
-/* Gift card redemption (batch 4). Same card/button language as the
-   referral center above; one flat card, no outer box. */
+/* Gift card redemption split layout (2026-12-12): left 60% redeem,
+   right 40% guide + FAQ, one light divider, no floating/parent card.
+   Colours per spec: bg #FFFFFF, brand #2878F0, title #172B50,
+   secondary #7586A2, divider #E4EBF5, input border #DCE5F2. */
 .portal-v2-shell .portal-giftcard-center {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  column-gap: 36px;
   min-width: 0;
+  background: transparent;
+  color: #172b50;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .portal-v2-shell .portal-giftcard-center button:focus-visible,
-.portal-v2-shell .portal-giftcard-center input:focus-visible {
-  outline: 3px solid var(--portal-commerce-focus-accent);
+.portal-v2-shell .portal-giftcard-center input:focus-visible,
+.portal-v2-shell .portal-giftcard-center summary:focus-visible {
+  outline: 2px solid #2878f0;
   outline-offset: 2px;
 }
 
-.portal-v2-shell .portal-giftcard-card {
+.portal-v2-shell .portal-giftcard-main {
   display: grid;
-  gap: 14px;
+  align-content: start;
+  gap: 18px;
   min-width: 0;
-  max-width: 640px;
-  border: 1px solid #30363d;
-  border-radius: 16px;
-  background: #161b22;
-  padding: 20px;
 }
 
 .portal-v2-shell .portal-giftcard-card__head {
   display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.portal-v2-shell .portal-giftcard-card__head h2 {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  margin: 0;
-  color: #f0f6fc;
-  font-size: 16px;
-  line-height: 1.35;
 }
 
-.portal-v2-shell .portal-giftcard-card__head h2 svg {
-  flex: 0 0 auto;
-  color: #a78bfa;
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-card__head h2 {
+  margin: 0;
+  border-left: 4px solid #2878f0;
+  padding-left: 12px;
+  color: #172b50;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .portal-v2-shell .portal-giftcard-card__head p {
   margin: 0;
-  color: #8b949e;
-  font-size: 13px;
-  line-height: 1.55;
+  padding-left: 16px;
+  color: #7586a2;
+  font-size: 14px;
 }
 
 .portal-v2-shell .portal-giftcard-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 10px;
   min-width: 0;
 }
 
 .portal-v2-shell .portal-giftcard-field {
   display: grid;
-  flex: 1 1 280px;
-  gap: 8px;
+  gap: 10px;
+  color: #172b50;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-giftcard-row {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
   min-width: 0;
-  color: #8b949e;
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .portal-v2-shell .portal-giftcard-input-box {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  border: 1px solid #30363d;
-  border-radius: 10px;
-  background: #0d1117;
-  padding: 0 12px;
-  color: #a78bfa;
+  height: 54px;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #ffffff;
+  padding: 0 16px;
 }
 
-.portal-v2-shell .portal-giftcard-input-box input {
-  flex: 1;
+.portal-v2-shell .portal-giftcard-input-box:focus-within {
+  border-color: #2878f0;
+}
+
+.portal-v2-shell .portal-giftcard-input-box svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: #2878f0;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-form .portal-giftcard-input-box input[type="text"] {
+  flex: 1 1 auto;
   min-width: 0;
-  height: 46px;
+  height: auto;
+  min-height: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
-  color: #f0f6fc;
-  font: inherit;
-  font-size: 14px;
-  letter-spacing: 0.04em;
+  box-shadow: none;
+  padding: 0;
+  color: #172b50;
+  font-size: 15px;
+  outline: none;
 }
 
-.portal-v2-shell .portal-giftcard-btn {
+.portal-v2-shell .portal-giftcard-input-box input::placeholder {
+  color: #7586a2;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
-  border-radius: 10px;
-  padding: 10px 18px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  height: 54px;
+  min-height: 54px;
+  border-radius: 13px;
+  padding: 0 28px;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
-  transition: filter 200ms ease, background-color 200ms ease, border-color 200ms ease, opacity 200ms ease;
+  transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-.portal-v2-shell .portal-giftcard-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
-.portal-v2-shell .portal-giftcard-btn--primary {
-  border: 1px solid transparent;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn--primary {
+  border: 1px solid #2878f0;
+  background: #2878f0;
   color: #ffffff;
 }
 
-.portal-v2-shell .portal-giftcard-btn--primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn--primary:hover:not(:disabled) {
+  border-color: #1f68d8;
+  background: #1f68d8;
 }
 
-.portal-v2-shell .portal-giftcard-btn--secondary {
-  border: 1px solid #30363d;
-  background: transparent;
-  color: #f0f6fc;
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn--primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
-.portal-v2-shell .portal-giftcard-btn--secondary:hover:not(:disabled) {
-  border-color: #4f46e5;
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn--secondary {
+  border: 1px solid #dce5f2;
+  background: #ffffff;
+  color: #172b50;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn--secondary:hover:not(:disabled) {
+  border-color: #2878f0;
+  color: #2878f0;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-confirm {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #f4f8fe;
+  padding: 16px;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-confirm p {
+  margin: 0;
+  color: #172b50;
+  font-size: 14px;
+}
+
+.portal-v2-shell .portal-giftcard-confirm__actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.portal-v2-shell .portal-giftcard-confirm__actions .portal-giftcard-btn {
+  height: 44px;
+  min-height: 44px;
 }
 
 .portal-v2-shell .portal-giftcard-notice {
   margin: 0;
-  border: 1px solid #30363d;
-  border-radius: 10px;
-  padding: 12px 14px;
-  color: #8b949e;
-  font-size: 13px;
-  line-height: 1.55;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #f4f8fe;
+  padding: 14px 16px;
+  color: #172b50;
+  font-size: 14px;
 }
 
 .portal-v2-shell .portal-giftcard-notice--error {
-  border-color: rgba(248, 81, 73, 0.45);
-  background: rgba(248, 81, 73, 0.1);
-  color: #ffa198;
+  border-color: rgba(207, 34, 46, 0.35);
+  background: rgba(207, 34, 46, 0.05);
+  color: #cf222e;
 }
 
 .portal-v2-shell .portal-giftcard-result {
   display: flex;
-  align-items: flex-start;
   gap: 12px;
-  border: 1px solid rgba(63, 185, 80, 0.42);
-  border-radius: 10px;
-  background: rgba(46, 160, 67, 0.12);
-  padding: 14px;
-  color: #56d364;
+  align-items: flex-start;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #f4f8fe;
+  padding: 16px;
 }
 
 .portal-v2-shell .portal-giftcard-result > svg {
   flex: 0 0 auto;
-  margin-top: 2px;
+  width: 22px;
+  height: 22px;
+  color: #2878f0;
 }
 
 .portal-v2-shell .portal-giftcard-result div {
   display: grid;
   gap: 6px;
-  min-width: 0;
   justify-items: start;
+  min-width: 0;
 }
 
 .portal-v2-shell .portal-giftcard-result strong {
-  color: #f0f6fc;
+  color: #172b50;
   font-size: 15px;
-  line-height: 1.4;
 }
 
 .portal-v2-shell .portal-giftcard-result p {
   margin: 0;
-  color: #8b949e;
-  font-size: 13px;
-  line-height: 1.55;
+  color: #7586a2;
+  font-size: 14px;
 }
 
-.portal-v2-shell .portal-giftcard-note {
+.portal-v2-shell .portal-giftcard-result .portal-giftcard-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-note {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: #8b949e;
+  color: #7586a2;
   font-size: 13px;
-  line-height: 1.55;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-card {
-  border-color: #d8dee4;
-  background: #ffffff;
+.portal-v2-shell .portal-giftcard-note svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: #2878f0;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-card__head h2,
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-result strong {
-  color: #1f2937;
+/* Right column: guide + FAQ, separated by one light divider. */
+.portal-v2-shell .portal-giftcard-side {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  border-left: 1px solid #e4ebf5;
+  padding-left: 36px;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-card__head p,
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-field,
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-notice,
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-result p,
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-note {
-  color: #57606a;
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-side__title {
+  margin: 0;
+  border-left: 0;
+  padding-left: 0;
+  color: #172b50;
+  font-size: 17px;
+  font-weight: 700;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-input-box {
-  border-color: #d8dee4;
-  background: #f6f8fa;
+.portal-v2-shell .portal-giftcard-guide {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-input-box input {
-  color: #1f2937;
+.portal-v2-shell .portal-giftcard-guide li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-width: 0;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-btn--secondary {
-  border-color: #d8dee4;
-  color: #1f2937;
+.portal-v2-shell .portal-giftcard-guide__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #eaf2fe;
+  color: #2878f0;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-notice {
-  border-color: #d8dee4;
+.portal-v2-shell .portal-giftcard-guide__icon svg {
+  width: 19px;
+  height: 19px;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-notice--error {
-  border-color: rgba(207, 34, 46, 0.4);
-  background: rgba(207, 34, 46, 0.06);
-  color: #cf222e;
+.portal-v2-shell .portal-giftcard-guide strong {
+  display: block;
+  color: #172b50;
+  font-size: 15px;
+  font-weight: 600;
 }
 
-@media (max-width: 720px) {
-  .portal-v2-shell .portal-giftcard-form .portal-giftcard-btn {
-    flex: 1;
+.portal-v2-shell .portal-giftcard-guide p {
+  margin: 4px 0 0;
+  color: #7586a2;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.portal-v2-shell .portal-giftcard-faq {
+  display: grid;
+  border-top: 1px solid #e4ebf5;
+}
+
+.portal-v2-shell .portal-giftcard-faq details {
+  border-bottom: 1px solid #e4ebf5;
+}
+
+.portal-v2-shell .portal-giftcard-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 2px;
+  color: #172b50;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.portal-v2-shell .portal-giftcard-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.portal-v2-shell .portal-giftcard-faq summary svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  color: #7586a2;
+  transition: transform 0.15s ease;
+}
+
+.portal-v2-shell .portal-giftcard-faq details[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.portal-v2-shell .portal-giftcard-faq details p {
+  margin: 0;
+  padding: 0 2px 14px;
+  color: #7586a2;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-support {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  color: #2878f0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.portal-v2-shell .portal-giftcard-support svg {
+  width: 17px;
+  height: 17px;
+}
+
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-support:hover {
+  text-decoration: underline;
+}
+
+/* Notebook: keep 60/40, tighten the gutter; never horizontal-scroll. */
+@media (max-width: 1100px) {
+  .portal-v2-shell .portal-giftcard-center {
+    column-gap: 28px;
+  }
+  .portal-v2-shell .portal-giftcard-side {
+    padding-left: 28px;
+  }
+}
+
+/* Mobile: single column — title, input, result, guide, FAQ, support. */
+@media (max-width: 820px) {
+  .portal-v2-shell .portal-giftcard-center {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 28px;
+  }
+  .portal-v2-shell .portal-giftcard-side {
+    border-left: 0;
+    border-top: 1px solid #e4ebf5;
+    padding-left: 0;
+    padding-top: 24px;
+  }
+}
+
+@media (max-width: 560px) {
+  .portal-v2-shell .portal-giftcard-row {
+    flex-direction: column;
+  }
+  .portal-v2-shell .portal-giftcard-row .portal-giftcard-btn {
+    width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .portal-v2-shell .portal-giftcard-btn {
+  .portal-v2-shell .portal-giftcard-btn,
+  .portal-v2-shell .portal-giftcard-faq summary svg {
     animation: none;
     transition: none;
   }

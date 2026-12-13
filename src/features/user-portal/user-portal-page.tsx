@@ -3161,6 +3161,7 @@ export function UserPortalPage({
               onCodeConsumed={clearRedeemCode}
               onSessionInvalid={invalidateSession}
               onOpenWallet={() => setActiveView("wallet")}
+              onOpenSupport={() => navigatePortalView("support")}
               onWalletMutation={walletModel.refreshWallet}
             />
             </Suspense>
