@@ -128,7 +128,7 @@ export function subscribePortalSessionChange(invalidate: () => void) {
   };
 }
 
-const VIEWS = ["start", "dashboard", "usage", "marketplace", "orders", "wallet", "redeem", "referrals", "profile", "settings", "support"] as const;
+const VIEWS = ["start", "setup", "dashboard", "usage", "marketplace", "orders", "wallet", "redeem", "referrals", "profile", "settings", "support"] as const;
 const ORDER_FILTERS = ["all", "coins_consumption", "coin_recharge", "plans_services"] as const;
 // Gift card codes are 32 chars of the Worker's code alphabet. The hash
 // `code` parameter is whitelisted for the redeem view only, and only in

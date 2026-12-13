@@ -83,9 +83,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 test("guide center: search filters + highlights, clear restores, empty state offers support", () => {
   const onOpenSupport = vi.fn();
   render(
-    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()}>
-      {() => <div>配置向导占位</div>}
-    </PortalGuideCenter>,
+    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()} onStartSetup={vi.fn()} />,
   );
   expect(screen.getByRole("heading", { name: "指导中心" })).toBeInTheDocument();
   expect(screen.getAllByText("快速上手").length).toBeGreaterThan(0);
@@ -108,25 +106,21 @@ test("guide center: search filters + highlights, clear restores, empty state off
   expect(onOpenSupport).toHaveBeenCalledWith("other");
 });
 
-test("guide center: quick entry opens tutorial detail, platform preselects wizard, human entry prefills category", () => {
+test("guide center: quick entry opens tutorial detail, platform routes to wizard page, human entry prefills category", () => {
   const onOpenSupport = vi.fn();
-  const intents: Array<{ platform?: string; autoStart: boolean }> = [];
+  const onStartSetup = vi.fn();
   render(
-    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()}>
-      {(intent) => {
-        intents.push(intent);
-        return <div>向导 {intent.platform ?? "未选平台"}</div>;
-      }}
-    </PortalGuideCenter>,
+    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()} onStartSetup={onStartSetup} />,
   );
+  // No embedded wizard at the bottom of the guide center.
+  expect(document.querySelector(".portal-guide-wizard")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /导入与连接/ }));
   expect(screen.getByText(/在客户端选择从 URL 导入并粘贴链接/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "打开配置向导" }));
-  expect(intents.at(-1)).toMatchObject({ autoStart: true });
+  expect(onStartSetup).toHaveBeenCalledWith();
 
   fireEvent.click(screen.getByRole("button", { name: /Windows/ }));
-  expect(intents.at(-1)).toMatchObject({ autoStart: true, platform: "windows" });
-  expect(screen.getByText("向导 windows")).toBeInTheDocument();
+  expect(onStartSetup).toHaveBeenCalledWith("windows");
 
   // FAQ fold: details/summary semantics.
   const summary = screen.getByText("连接失败怎么办？");
@@ -138,16 +132,11 @@ test("guide center: quick entry opens tutorial detail, platform preselects wizar
   expect(onOpenSupport).toHaveBeenCalledWith("client_import");
 });
 
-test("guide center: split layout, welcome start reuses wizard, contact opens support", () => {
+test("guide center: split layout, welcome start routes to wizard page, contact opens support", () => {
   const onOpenSupport = vi.fn();
-  const intents: Array<{ platform?: string; autoStart: boolean }> = [];
+  const onStartSetup = vi.fn();
   render(
-    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()}>
-      {(intent) => {
-        intents.push(intent);
-        return <div>向导占位</div>;
-      }}
-    </PortalGuideCenter>,
+    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()} onStartSetup={onStartSetup} />,
   );
   // No card containers anywhere in the guide center.
   expect(document.querySelector(".portal-guide-card")).toBeNull();
@@ -155,7 +144,7 @@ test("guide center: split layout, welcome start reuses wizard, contact opens sup
   expect(screen.getByText("欢迎使用")).toBeInTheDocument();
   expect(screen.getByText("没有找到答案？")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /开始配置/ }));
-  expect(intents.at(-1)).toMatchObject({ autoStart: true });
+  expect(onStartSetup).toHaveBeenCalledWith();
   fireEvent.click(screen.getByRole("button", { name: "联系人工客服" }));
   expect(onOpenSupport).toHaveBeenCalledWith("client_import");
 });

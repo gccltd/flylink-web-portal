@@ -80,7 +80,7 @@ import type {
   PortalSupportPrefill,
   SupportRelatedOrderSelection,
 } from "./support/portal-support-panel";
-import type { GuideWizardIntent } from "./guide/portal-guide-center";
+import type { GuideSetupPlatform } from "./guide/portal-guide-center";
 import { PortalSupportRobotButton } from "./support/portal-support-robot-button";
 import {
   AndroidPlatformIcon,
@@ -143,6 +143,7 @@ const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then
 const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
 const PortalGuideCenter = lazy(() => import("./guide/portal-guide-center").then((module) => ({ default: module.PortalGuideCenter })));
+const PortalSetupWizard = lazy(() => import("./guide/portal-setup-wizard").then((module) => ({ default: module.PortalSetupWizard })));
 const PortalSupportDrawer = lazy(() => import("./support/portal-support-drawer").then((module) => ({ default: module.PortalSupportDrawer })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
@@ -520,6 +521,10 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
     start: {
       label: uiText(locale, "指导中心", "Guide center"),
       description: uiText(locale, "搜索教程、下载客户端并完成连接。", "Search tutorials, download a client, and connect step by step.")
+    },
+    setup: {
+      label: uiText(locale, "配置向导", "Setup wizard"),
+      description: uiText(locale, "按照 5 个步骤完成客户端配置，快速连接飞连 VPN。", "Follow 5 steps to configure your client and connect.")
     },
     profile: {
       label: uiText(locale, "个人中心", "Personal center"),
@@ -1718,6 +1723,9 @@ export function UserPortalPage({
   // Re-entering the guide from the sidebar restarts it from step 1 instead
   // of leaving the user stuck mid-wizard with no way back.
   const [guideResetKey, setGuideResetKey] = useState(0);
+  // Setup wizard entry intent from the guide center (platform preselect).
+  const [setupIntent, setSetupIntent] = useState<{ seq: number; platform: GuideSetupPlatform | null }>(
+    { seq: 0, platform: null });
 
   // AI support drawer: mounted once on first summon, then kept
   // mounted so the conversation history and drafts survive
@@ -3088,7 +3096,7 @@ export function UserPortalPage({
           <PortalSidebar
             locale={locale}
             groups={shellNavGroups}
-            activeView={activeView === "usage" ? "dashboard" : activeView}
+            activeView={activeView === "usage" ? "dashboard" : activeView === "setup" ? "start" : activeView}
             walletBalance={authoritativeWalletBalance}
             onNavigate={navigatePortalView}
           />
@@ -3255,8 +3263,12 @@ export function UserPortalPage({
             onSessionInvalid={invalidateSession}
             onOpenWallet={() => setActiveView("wallet")}
           /></Suspense> : null}
-          {activeView === "start" ? (
+          {activeView === "start" || activeView === "setup" ? (
             <Suspense fallback={null}>
+            {/* Guide center stays mounted (hidden) while the wizard is
+                open so search state and scroll survive the round trip;
+                the wizard likewise keeps its progress in memory. */}
+            <div hidden={activeView !== "start"}>
             <PortalGuideCenter
               locale={locale}
               onOpenSupport={(category) => {
@@ -3267,33 +3279,61 @@ export function UserPortalPage({
                 }
               }}
               onNavigate={(view) => navigatePortalView(view)}
-            >
-              {(intent: GuideWizardIntent) => (
-            <UseGuide
-              key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}-${intent.seq}`}
-              initialPlatform={intent.platform ?? null}
-              autoStart={intent.autoStart}
-              actionError={actionError}
-              copiedOrderRef={copiedOrderRef}
-              created={created}
-              locale={locale}
-              pending={pending}
-              selectedOrder={selectedOrder}
-              hasSetupAccess={hasSetupAccess}
-              walletFirstResource={walletFirstResource}
-              nextWalletFirstSetupIdempotencyKey={nextWalletFirstSetupIdempotencyKey}
-              clearWalletFirstSetupIdempotencyKey={clearWalletFirstSetupIdempotencyKey}
-              portalClient={portalClient}
-              sessionRef={portalSession.sessionRef}
-              setActiveView={setActiveView}
-              openMarketplace={openMarketplace}
-              revealOrCreateSubscriptionLink={revealOrCreateSubscriptionLink}
-              resetSubscriptionLink={resetSubscriptionLink}
-              rereadSubscriptionLink={rereadSubscriptionLink}
-              currentSubscriptionReadGeneration={currentSubscriptionReadGeneration}
+              onStartSetup={(platform) => {
+                setSetupIntent((current) => ({ seq: current.seq + 1, platform: platform ?? null }));
+                navigatePortalView("setup");
+              }}
             />
-              )}
-            </PortalGuideCenter>
+            </div>
+            <div hidden={activeView !== "setup"}>
+            {walletFirstResource ? (
+              <UseGuide
+                key={`${portalSession.sessionRef ?? "portal-session-none"}-${guideResetKey}`}
+                actionError={actionError}
+                copiedOrderRef={copiedOrderRef}
+                created={created}
+                locale={locale}
+                pending={pending}
+                selectedOrder={selectedOrder}
+                hasSetupAccess={hasSetupAccess}
+                walletFirstResource={walletFirstResource}
+                nextWalletFirstSetupIdempotencyKey={nextWalletFirstSetupIdempotencyKey}
+                clearWalletFirstSetupIdempotencyKey={clearWalletFirstSetupIdempotencyKey}
+                portalClient={portalClient}
+                sessionRef={portalSession.sessionRef}
+                setActiveView={setActiveView}
+                openMarketplace={openMarketplace}
+                revealOrCreateSubscriptionLink={revealOrCreateSubscriptionLink}
+                resetSubscriptionLink={resetSubscriptionLink}
+                rereadSubscriptionLink={rereadSubscriptionLink}
+                currentSubscriptionReadGeneration={currentSubscriptionReadGeneration}
+              />
+            ) : (
+              <PortalSetupWizard
+                key={portalSession.sessionRef ?? "portal-session-none"}
+                locale={locale}
+                initialPlatform={setupIntent.platform}
+                intentSeq={setupIntent.seq}
+                hasSetupAccess={hasSetupAccess}
+                subscriptionActive={selectedOrder?.status === "active"}
+                pending={pending}
+                actionError={actionError}
+                revealOrCreateSubscriptionLink={revealOrCreateSubscriptionLink}
+                rereadSubscriptionLink={rereadSubscriptionLink}
+                onBackToGuide={() => navigatePortalView("start")}
+                onOpenMarketplace={openMarketplace}
+                onStartUsing={() => navigatePortalView("dashboard")}
+                onViewPlatformGuide={() => navigatePortalView("start")}
+                onOpenSupport={() => {
+                  if (portalClient.cognitoMode) {
+                    openSupportDrawer({ tab: "submit", category: "client_import" });
+                  } else {
+                    navigatePortalView("support");
+                  }
+                }}
+              />
+            )}
+            </div>
             </Suspense>
           ) : null}
           {activeView === "support" && !portalClient.cognitoMode ? (

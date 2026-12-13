@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   readPortalLocation,
   writePortalLocation,
@@ -54,17 +54,42 @@ export function usePortalNavigation(session: PortalSession | null) {
 
   // Direct setActiveView calls from panels (e.g. dashboard shortcut
   // buttons) also change views, so the reset lives on the view itself,
-  // not only on the navigate helpers below.
+  // not only on the navigate helpers below. Guide center <-> setup
+  // wizard transitions keep the guide's scroll position so returning
+  // lands where the user left off.
+  const previousViewRef = useRef<PortalView>(activeView);
+  const guideScrollRef = useRef(0);
   useEffect(() => {
+    const previous = previousViewRef.current;
+    previousViewRef.current = activeView;
+    if (previous === "start" && activeView === "setup") {
+      const main = document.querySelector(".portal-v2-main");
+      guideScrollRef.current = main?.scrollTop
+        ?? (document.scrollingElement ?? document.documentElement).scrollTop;
+      resetPortalScrollPosition();
+      return;
+    }
+    if (previous === "setup" && activeView === "start") {
+      const restore = guideScrollRef.current;
+      window.requestAnimationFrame(() => {
+        const main = document.querySelector(".portal-v2-main");
+        if (main) main.scrollTop = restore;
+        (document.scrollingElement ?? document.documentElement).scrollTop = restore;
+      });
+      return;
+    }
     resetPortalScrollPosition();
   }, [activeView]);
 
   const navigatePortalView = useCallback((view: PortalView) => {
     setOrderCenterFilter("all");
-    setActiveView(view);
-    // Reset synchronously so the outgoing page is already at the top when
-    // React swaps the content; the effect above covers the same change.
-    resetPortalScrollPosition();
+    setActiveView((current) => {
+      // Guide <-> setup keeps scroll handling in the effect above.
+      const guideSetupPair = (current === "start" && view === "setup")
+        || (current === "setup" && view === "start");
+      if (!guideSetupPair) resetPortalScrollPosition();
+      return view;
+    });
   }, []);
 
   const navigatePortalOrderFilter = useCallback((filter: PortalOrderFilter) => {
