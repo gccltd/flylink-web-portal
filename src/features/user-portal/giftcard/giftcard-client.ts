@@ -62,6 +62,8 @@ export type PortalGiftcardPreview = {
   plan: string | null;
   monthlyTrafficGb: number | null;
   durationDays: number | null;
+  /** Batch theme snapshot when the preview carries one; default otherwise. */
+  theme: PortalGiftcardThemeSnapshot;
 };
 
 export type PortalGiftcardClient = {
@@ -337,6 +339,7 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
             : null,
           monthlyTrafficGb: raw.kind === "subscription" ? optUnits(raw.monthlyTrafficGb) : null,
           durationDays: raw.kind === "subscription" ? optUnits(raw.durationDays) : null,
+          theme: resolveGiftcardTheme(body),
         };
       }
       const errorCode = errorCodeOf(body);

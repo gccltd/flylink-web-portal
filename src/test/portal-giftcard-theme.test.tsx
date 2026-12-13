@@ -1,6 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
+
+// Captured-code flow: unboxing first (CSS fallback under jsdom).
+function openGiftBox() {
+  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
+  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+}
 import { resolveGiftcardTheme } from "../features/user-portal/giftcard/giftcard-theme";
 import { createPortalGiftcardClient } from "../features/user-portal/giftcard/giftcard-client";
 import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
@@ -119,7 +125,7 @@ test("panel: preview themes the confirm step, redeem result unboxes and can skip
   const card = () => container.querySelector(".portal-giftcard-theme-card");
   expect(card()).toHaveAttribute("data-theme", "tech-future");
 
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   expect(redeem).not.toHaveBeenCalled();
   expect(preview).toHaveBeenCalledTimes(1);
   await vi.waitFor(() => expect(card()).toHaveAttribute("data-theme", "black-gold"));
@@ -152,7 +158,7 @@ test("panel: preview failure keeps default theme and redemption still works", as
       initialCode={CODE}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  openGiftBox();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect(await screen.findByText("已受理，正在发放")).toBeInTheDocument();
   expect(container.querySelector(".portal-giftcard-theme-card"))

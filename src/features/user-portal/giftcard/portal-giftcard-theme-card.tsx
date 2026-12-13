@@ -24,6 +24,8 @@ type Props = {
    */
   unboxing?: boolean;
   unboxingKey?: number;
+  /** Parent owns the skip control (unbox wrapper fallback mode). */
+  hideSkip?: boolean;
 };
 
 const UNBOXING_MS = 1500;
@@ -42,6 +44,7 @@ export function PortalGiftcardThemeCard({
   badge = null,
   unboxing = false,
   unboxingKey = 0,
+  hideSkip = false,
 }: Props) {
   const zh = locale === "zh";
   const snapshot = resolveGiftcardTheme(theme);
@@ -108,7 +111,7 @@ export function PortalGiftcardThemeCard({
           {zh ? meta.taglineZh : meta.taglineEn}
         </p>
       </div>
-      {phase === "opening" ? (
+      {phase === "opening" && !hideSkip ? (
         <button
           type="button"
           className="portal-giftcard-theme-card__skip"

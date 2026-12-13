@@ -37,7 +37,7 @@ export default defineConfig({
     baseURL: BASE_URL,
     launchOptions: {
       ...(LAUNCH_EXECUTABLE_PATH ? { executablePath: LAUNCH_EXECUTABLE_PATH } : {}),
-      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--mute-audio'],
     },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

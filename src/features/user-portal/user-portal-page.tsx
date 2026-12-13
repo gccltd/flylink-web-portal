@@ -28,6 +28,7 @@ import {
   TicketPercent,
   WalletCards,
   Wifi,
+  X,
   type LucideIcon
 } from "lucide-react";
 import { ModalFrame } from "../../shared/public/modal-frame";
@@ -1723,6 +1724,9 @@ export function UserPortalPage({
   // Re-entering the guide from the sidebar restarts it from step 1 instead
   // of leaving the user stuck mid-wizard with no way back.
   const [guideResetKey, setGuideResetKey] = useState(0);
+  // Gift card arrival notice shown on the overview after a credited
+  // claim (set by the redeem panel, dismissed by the user).
+  const [giftcardArrival, setGiftcardArrival] = useState<string | null>(null);
   // Setup wizard entry intent from the guide center (platform preselect).
   const [setupIntent, setSetupIntent] = useState<{ seq: number; platform: GuideSetupPlatform | null }>(
     { seq: 0, platform: null });
@@ -3145,6 +3149,23 @@ export function UserPortalPage({
             </>
           ) : null}
 
+          {activeView === "dashboard" && giftcardArrival ? (
+            <div className="portal-giftcard-arrival" role="status">
+              <Gift aria-hidden="true" />
+              <div>
+                <strong>{uiText(locale, "礼品卡已到账", "Gift card credited")}</strong>
+                <p>{giftcardArrival}</p>
+              </div>
+              <button
+                type="button"
+                className="portal-giftcard-arrival__dismiss"
+                aria-label={uiText(locale, "关闭到账提示", "Dismiss")}
+                onClick={() => setGiftcardArrival(null)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
           {activeView === "dashboard" ? (
             <DashboardPanel
               key={portalSession.userRef}
@@ -3252,6 +3273,8 @@ export function UserPortalPage({
                 }
               }}
               onWalletMutation={walletModel.refreshWallet}
+              onCredited={setGiftcardArrival}
+              onOpenOverview={() => setActiveView("dashboard")}
             />
             </Suspense>
           ) : null}
