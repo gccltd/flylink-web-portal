@@ -38,6 +38,20 @@ export type PortalSupportClientTarget = "clash" | "karing";
 export type PortalSupportPlatform = (typeof SUPPORT_PLATFORMS)[number];
 export type PortalSupportUrgency = (typeof SUPPORT_URGENCIES)[number];
 
+export type PortalSupportRelatedOrderKind = "commerce" | "recharge";
+
+/** Compact related-order projection resolved by the Worker (0024). */
+export type PortalSupportRelatedOrder = {
+  id: string;
+  kind: PortalSupportRelatedOrderKind;
+  status: string;
+  amountUnits?: number;
+  amountMinor?: number;
+  currency?: string;
+  expectedPaidCoinUnits?: number;
+  createdAt: string;
+};
+
 export type PortalSupportTicket = {
   id: string;
   category: PortalSupportCategory;
@@ -55,6 +69,10 @@ export type PortalSupportTicket = {
   platform: PortalSupportPlatform | null;
   urgency: PortalSupportUrgency;
   contactEmail: string | null;
+  /** Related order link (0024); null on unlinked / pre-0024 tickets. */
+  relatedOrderId: string | null;
+  relatedOrderKind: PortalSupportRelatedOrderKind | null;
+  relatedOrder: PortalSupportRelatedOrder | null;
 };
 
 export type PortalSupportMessage = {
@@ -99,6 +117,8 @@ export type PortalSupportCreateInput = {
   platform?: PortalSupportPlatform;
   urgency?: PortalSupportUrgency;
   contactEmail?: string;
+  relatedOrderId?: string;
+  relatedOrderKind?: PortalSupportRelatedOrderKind;
   idempotencyKey: string;
   signal?: AbortSignal;
 };
@@ -132,6 +152,7 @@ export type PortalSupportClient = {
 
 export type PortalSupportErrorCode =
   | "invalid_input"
+  | "related_order_not_found"
   | "not_found"
   | "state_conflict"
   | "rate_limited"
@@ -221,7 +242,11 @@ function ticketProjection(value: unknown): PortalSupportTicket {
       || (value.urgency !== undefined
         && !(SUPPORT_URGENCIES as readonly string[]).includes(value.urgency as string))
       || (value.contactEmail !== undefined && value.contactEmail !== null
-        && !isValidSupportContactEmail(value.contactEmail))) {
+        && !isValidSupportContactEmail(value.contactEmail))
+      || (value.relatedOrderId !== undefined && value.relatedOrderId !== null
+        && !isValidRelatedOrderId(value.relatedOrderId))
+      || (value.relatedOrderKind !== undefined && value.relatedOrderKind !== null
+        && value.relatedOrderKind !== "commerce" && value.relatedOrderKind !== "recharge")) {
     return failed();
   }
   return {
@@ -243,7 +268,49 @@ function ticketProjection(value: unknown): PortalSupportTicket {
     urgency: typeof value.urgency === "string"
       ? value.urgency as PortalSupportUrgency : "general",
     contactEmail: typeof value.contactEmail === "string" ? value.contactEmail : null,
+    relatedOrderId: typeof value.relatedOrderId === "string" ? value.relatedOrderId : null,
+    relatedOrderKind: value.relatedOrderKind === "commerce" || value.relatedOrderKind === "recharge"
+      ? value.relatedOrderKind : null,
+    relatedOrder: relatedOrderProjection(value.relatedOrder),
   };
+}
+
+const RELATED_ORDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+
+export function isValidRelatedOrderId(value: unknown): value is string {
+  return typeof value === "string" && RELATED_ORDER_ID.test(value);
+}
+
+function relatedOrderProjection(value: unknown): PortalSupportRelatedOrder | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)
+      || !isValidRelatedOrderId(value.id)
+      || (value.kind !== "commerce" && value.kind !== "recharge")
+      || typeof value.status !== "string" || !value.status || value.status.length > 64
+      || typeof value.createdAt !== "string" || !value.createdAt
+      || value.createdAt.length > 64) {
+    return failed();
+  }
+  const order: PortalSupportRelatedOrder = {
+    id: value.id,
+    kind: value.kind,
+    status: value.status,
+    createdAt: value.createdAt,
+  };
+  for (const field of ["amountUnits", "amountMinor", "expectedPaidCoinUnits"] as const) {
+    const amount = value[field];
+    if (amount !== undefined) {
+      if (!Number.isSafeInteger(amount) || (amount as number) < 0) return failed();
+      order[field] = amount as number;
+    }
+  }
+  if (value.currency !== undefined) {
+    if (typeof value.currency !== "string" || !/^[A-Z]{3}$/u.test(value.currency)) {
+      return failed();
+    }
+    order.currency = value.currency;
+  }
+  return order;
 }
 
 function messageProjection(value: unknown): PortalSupportMessage {
@@ -353,7 +420,11 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
         throw new PortalSupportClientError("state_conflict", false);
       }
       if (response.status === 400) {
-        throw new PortalSupportClientError("invalid_input", false);
+        // related_order_not_found: the referenced order does not exist
+        // for this account (missing and cross-account are identical).
+        throw new PortalSupportClientError(
+          code === "related_order_not_found" ? "related_order_not_found" : "invalid_input",
+          false);
       }
       return failed();
     } catch (error) {
@@ -426,6 +497,13 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
             && !(SUPPORT_URGENCIES as readonly string[]).includes(input.urgency))
           || (input.contactEmail !== undefined
             && !isValidSupportContactEmail(input.contactEmail))
+          || (input.relatedOrderId !== undefined
+            && !isValidRelatedOrderId(input.relatedOrderId))
+          || (input.relatedOrderKind !== undefined
+            && input.relatedOrderKind !== "commerce"
+            && input.relatedOrderKind !== "recharge")
+          || (input.relatedOrderKind !== undefined
+            && input.relatedOrderId === undefined)
           || typeof input.idempotencyKey !== "string"
           || !IDEMPOTENCY_KEY.test(input.idempotencyKey)) {
         throw new PortalSupportClientError("invalid_input", false);
@@ -439,6 +517,8 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
       if (input.platform !== undefined) body.platform = input.platform;
       if (input.urgency !== undefined) body.urgency = input.urgency;
       if (input.contactEmail !== undefined) body.contactEmail = input.contactEmail;
+      if (input.relatedOrderId !== undefined) body.relatedOrderId = input.relatedOrderId;
+      if (input.relatedOrderKind !== undefined) body.relatedOrderKind = input.relatedOrderKind;
       const { body: payload } = await request("create", "/api/portal/support-requests", {
         method: "POST",
         sessionRef: input.sessionRef,

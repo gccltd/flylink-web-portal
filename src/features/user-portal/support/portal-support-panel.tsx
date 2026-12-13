@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   MessagesSquare,
   MonitorSmartphone,
+  ReceiptText,
   RefreshCw,
   Search,
   Send,
@@ -45,13 +46,33 @@ import {
   type PortalSupportUrgency,
 } from "./support-client";
 import {
+  SUPPORT_FAQ_ENTRIES,
+  type PortalSupportNavigateView,
+} from "./support-faq";
+import { SupportOrderPicker } from "./support-order-picker";
+import {
+  supportRelatedOrderStatusLabel,
+  type SupportOrderClients,
+  type SupportRelatedOrderSelection,
+} from "./support-order-types";
+import {
   supportCategoryLabel,
   supportPlatformLabel,
   supportStatusLabel,
   supportUrgencyLabel,
 } from "./support-labels";
 
-export type PortalSupportNavigateView = "start" | "marketplace" | "orders" | "wallet";
+export type { PortalSupportNavigateView } from "./support-faq";
+export type { SupportRelatedOrderSelection } from "./support-order-types";
+
+/** One-shot prefill applied when the popup is summoned with intent. */
+export type PortalSupportPrefill = {
+  seq: number;
+  tab?: "submit" | "tickets" | "faq";
+  category?: PortalSupportCategory;
+  relatedOrder?: SupportRelatedOrderSelection | null;
+  ticketId?: string | null;
+};
 
 type Props = {
   locale: "zh" | "en";
@@ -67,6 +88,12 @@ type Props = {
   contactEmail?: string | null;
   /** Jump to a real portal view (guide / marketplace / orders / wallet). */
   onNavigate?: (view: PortalSupportNavigateView) => void;
+  /** "page" = standalone view; "popup" = global support dialog body. */
+  variant?: "page" | "popup";
+  /** Real order clients for the related-order picker (on-demand). */
+  orderClients?: SupportOrderClients;
+  /** Summon intent (guide category / order detail / notification). */
+  prefill?: PortalSupportPrefill | null;
 };
 
 type Failure = { code: PortalSupportErrorCode; retryAfterSeconds: number | null };
@@ -99,6 +126,9 @@ function failureOf(error: unknown): Failure {
 
 function failureCopy(failure: Failure, zh: boolean): string {
   return {
+    related_order_not_found: zh
+      ? "关联的订单不存在或不属于当前账户，请取消关联或重新选择订单后再提交。"
+      : "The linked order does not exist for this account. Unlink it or choose another order, then retry.",
     invalid_input: zh
       ? "内容不符合要求：标题需为 6–100 字，问题描述需为 6–1200 字，联系邮箱需为有效邮箱格式，请检查后重试。"
       : "Check the content: title 6–100 characters, description 6–1200 characters, and a valid contact email.",
@@ -123,73 +153,6 @@ function failureCopy(failure: Failure, zh: boolean): string {
     request_aborted: "",
   }[failure.code];
 }
-
-type FaqEntry = {
-  questionZh: string;
-  questionEn: string;
-  answerZh: string;
-  answerEn: string;
-  linkView?: PortalSupportNavigateView;
-  linkZh?: string;
-  linkEn?: string;
-};
-
-// Only entries backed by real guide / portal content. Purchase,
-// payment-failure handling and multi-device policy have no real
-// content yet, so they are entry links only, never invented answers.
-const FAQ_ENTRIES: FaqEntry[] = [
-  {
-    questionZh: "如何下载安装客户端？",
-    questionEn: "How do I download and install a client?",
-    answerZh: "在订阅使用指南里选择你的设备和客户端，即可看到对应客户端的真实下载地址与选包说明，下载安装后按指南继续导入订阅。",
-    answerEn: "Pick your device and client in the subscription guide to see the real download links and package notes, then continue with importing your subscription.",
-    linkView: "start",
-    linkZh: "打开订阅使用指南",
-    linkEn: "Open the subscription guide",
-  },
-  {
-    questionZh: "如何导入订阅链接？",
-    questionEn: "How do I import my subscription link?",
-    answerZh: "先在指南中复制订阅链接，再按所选客户端的导入步骤粘贴导入。指南里有每个客户端的图文导入说明，请勿把订阅原始链接发到工单里。",
-    answerEn: "Copy the subscription link in the guide, then follow the import steps for your client. The guide has illustrated steps per client; never paste the raw link into a ticket.",
-    linkView: "start",
-    linkZh: "查看导入步骤",
-    linkEn: "View import steps",
-  },
-  {
-    questionZh: "连接失败怎么办？",
-    questionEn: "What if the connection fails?",
-    answerZh: "先更新订阅，或换一条线路再试；同时确认客户端的系统代理或 VPN 权限已经开启。仍无法连接时，提交工单并写明客户端名称、版本和报错信息。",
-    answerEn: "Update the subscription or switch to another line first, and make sure the system proxy or VPN permission is on. If it still fails, open a ticket with the client name, version, and error message.",
-    linkView: "start",
-    linkZh: "打开订阅使用指南",
-    linkEn: "Open the subscription guide",
-  },
-  {
-    questionZh: "订阅链接泄露了怎么办？",
-    questionEn: "What if my subscription link leaked?",
-    answerZh: "可以在订阅使用指南中重置订阅链接。重置后旧链接失效；已经下载到客户端的配置不会仅因链接重置被远程删除，需要在客户端重新导入新链接。",
-    answerEn: "Reset the subscription link in the guide. The old link stops working; configs already downloaded are not remotely deleted, so re-import the new link in your client.",
-    linkView: "start",
-    linkZh: "去重置订阅链接",
-    linkEn: "Reset the subscription link",
-  },
-  {
-    questionZh: "如何购买或续费套餐？",
-    questionEn: "How do I buy or renew a plan?",
-    answerZh: "购买与续费在套餐商城完成，余额与充值在钱包余额页查看；已购买的订单状态可在订单流水中查看。",
-    answerEn: "Buy or renew in the plan marketplace, check balance and top-ups in the wallet, and review order status in your order history.",
-    linkView: "marketplace",
-    linkZh: "打开套餐商城",
-    linkEn: "Open the marketplace",
-  },
-  {
-    questionZh: "工单回复在哪里看？",
-    questionEn: "Where do I see ticket replies?",
-    answerZh: "客服回复会显示在工单详情里，工单状态变为「已回复」时需要你补充信息；进度也可在本页与通知中心查看。",
-    answerEn: "Replies appear in the ticket detail. When the status becomes Replied, we need more information from you; progress is also visible here and in the notification center.",
-  },
-];
 
 const PLATFORM_ICONS: Record<PortalSupportPlatform, ComponentType<SVGProps<SVGSVGElement>>> = {
   windows: WindowsPlatformIcon,
@@ -219,7 +182,11 @@ function PortalSupportContent({
   pollIntervalMs = DEFAULT_POLL_MS,
   contactEmail: prefillEmail = null,
   onNavigate,
+  variant = "page",
+  orderClients,
+  prefill = null,
 }: Props) {
+  const popup = variant === "popup";
   const zh = locale === "zh";
   const unavailable = !supportClient || !sessionRef;
 
@@ -230,6 +197,8 @@ function PortalSupportContent({
   const [message, setMessage] = useState("");
   const [urgency, setUrgency] = useState<PortalSupportUrgency>("general");
   const [contactEmail, setContactEmail] = useState(prefillEmail ?? "");
+  const [relatedOrder, setRelatedOrder] = useState<SupportRelatedOrderSelection | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createFailure, setCreateFailure] = useState<Failure | null>(null);
   const [createNotice, setCreateNotice] = useState("");
@@ -272,7 +241,13 @@ function PortalSupportContent({
     if (failure.code === "invalid_session") invalidSession.current?.();
   }, []);
 
-  const loadList = useCallback(async (cursor: string | null, nextFilters?: ListFilters) => {
+  const listFlight = useRef<Promise<void> | null>(null);
+  const loadList = useCallback((cursor: string | null, nextFilters?: ListFilters) => {
+    // Request de-duplication: concurrent identical first-page loads
+    // (popup open + tab switch + notification refresh) share one
+    // flight instead of stacking duplicate list requests.
+    if (!cursor && !nextFilters && listFlight.current) return listFlight.current;
+    const flight = (async () => {
     if (!supportClient || !sessionRef) return;
     const active = nextFilters ?? filtersRef.current;
     setListLoading(true);
@@ -305,6 +280,14 @@ function PortalSupportContent({
     } finally {
       if (mounted.current) setListLoading(false);
     }
+    })();
+    if (!cursor && !nextFilters) {
+      listFlight.current = flight;
+      void flight.finally(() => {
+        if (listFlight.current === flight) listFlight.current = null;
+      });
+    }
+    return flight;
   }, [supportClient, sessionRef, noteFailure]);
 
   useEffect(() => {
@@ -379,6 +362,26 @@ function PortalSupportContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTicketId, unavailable]);
 
+  // Summon prefill: applied once per seq so closing/reopening the
+  // popup without new intent restores the draft untouched.
+  const prefillApplied = useRef(0);
+  useEffect(() => {
+    if (!prefill || prefillApplied.current === prefill.seq) return;
+    prefillApplied.current = prefill.seq;
+    if (prefill.category) setCategory(prefill.category);
+    if (prefill.relatedOrder !== undefined) setRelatedOrder(prefill.relatedOrder);
+    if (prefill.ticketId) {
+      openTicket(prefill.ticketId);
+    } else if (prefill.tab) {
+      detailIdRef.current = null;
+      setDetail(null);
+      setDetailFailure(null);
+      setTab(prefill.tab);
+    }
+    // openTicket is recreated per render; seq is the guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
+
   function openTicket(ticketId: string) {
     detailIdRef.current = ticketId;
     setTab("tickets");
@@ -407,6 +410,8 @@ function PortalSupportContent({
     setMessage("");
     setUrgency("general");
     setContactEmail(prefillEmail ?? "");
+    setRelatedOrder(null);
+    setPickerOpen(false);
     setCreateFailure(null);
     createKey.current = null;
   }
@@ -424,7 +429,8 @@ function PortalSupportContent({
     const foldedTitle = foldSupportMessage(title);
     const folded = foldSupportMessage(message);
     const email = contactEmail.trim();
-    const fingerprint = [category, platform ?? "", foldedTitle, folded, urgency, email].join("\n");
+    const fingerprint = [category, platform ?? "", foldedTitle, folded, urgency, email,
+      relatedOrder ? `${relatedOrder.kind}:${relatedOrder.id}` : ""].join("\n");
     if (createKey.current?.fingerprint !== fingerprint) {
       createKey.current = {
         fingerprint,
@@ -444,6 +450,9 @@ function PortalSupportContent({
         ...(platform ? { platform } : {}),
         urgency,
         ...(email ? { contactEmail: email } : {}),
+        ...(relatedOrder
+          ? { relatedOrderId: relatedOrder.id, relatedOrderKind: relatedOrder.kind }
+          : {}),
         idempotencyKey: createKey.current.key,
       });
       if (!mounted.current) return;
@@ -452,6 +461,8 @@ function PortalSupportContent({
       setMessage("");
       setPlatform(null);
       setUrgency("general");
+      setRelatedOrder(null);
+      setPickerOpen(false);
       setCreateNotice(zh
         ? `工单已提交，编号 ${result.request.id}。客服回复会显示在工单详情里，进度也可在通知中心查看。`
         : `Ticket submitted: ${result.request.id}. Replies appear in the ticket detail and the notification center.`);
@@ -631,6 +642,11 @@ function PortalSupportContent({
                     <span title={ticket.title ?? undefined}>
                       {ticket.title ?? supportCategoryLabel(ticket.category, zh)}
                     </span>
+                    {ticket.relatedOrderId ? (
+                      <small className="portal-support-table__related">
+                        {zh ? "关联订单" : "Order"} {ticket.relatedOrderId}
+                      </small>
+                    ) : null}
                   </td>
                   <td data-label={zh ? "类型" : "Type"}>{supportCategoryLabel(ticket.category, zh)}</td>
                   <td data-label={zh ? "状态" : "Status"}>
@@ -680,7 +696,7 @@ function PortalSupportContent({
 
   const faqList = (compact: boolean) => (
     <ul className="portal-support-faq">
-      {(compact ? FAQ_ENTRIES.slice(0, 4) : FAQ_ENTRIES).map((entry) => (
+      {(compact ? SUPPORT_FAQ_ENTRIES.slice(0, 4) : SUPPORT_FAQ_ENTRIES).map((entry) => (
         <li key={entry.questionZh}>
           <details>
             <summary>
@@ -733,7 +749,7 @@ function PortalSupportContent({
         {onNavigate ? (
           <div className="portal-support-side-links">
             <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("start")}>
-              <BookOpen aria-hidden="true" />{zh ? "订阅使用指南" : "Subscription guide"}
+              <BookOpen aria-hidden="true" />{zh ? "指导中心" : "Guide center"}
             </button>
             <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("marketplace")}>
               <ShoppingBag aria-hidden="true" />{zh ? "套餐商城" : "Marketplace"}
@@ -859,6 +875,59 @@ function PortalSupportContent({
         <small id="portal-ticket-message-count">{messageLength} / 1200</small>
       </div>
 
+      <div className="portal-support-related">
+        <span className="portal-support-related__label">
+          {zh ? "关联订单（可选）" : "Related order (optional)"}
+        </span>
+        {relatedOrder ? (
+          <div className="portal-support-related__chip">
+            <span>
+              <strong>{relatedOrder.label}</strong>
+              <small>
+                {relatedOrder.id}
+                {" · "}
+                {supportRelatedOrderStatusLabel(relatedOrder.kind, relatedOrder.status, zh)}
+                {" · "}
+                {relatedOrder.amountLabel}
+              </small>
+            </span>
+            <button
+              type="button"
+              className="portal-support-link-btn"
+              onClick={() => setRelatedOrder(null)}
+            >
+              {zh ? "取消关联" : "Unlink"}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="portal-ticket-btn portal-ticket-btn--secondary"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            <ReceiptText aria-hidden="true" />
+            {zh ? "选择订单" : "Choose an order"}
+          </button>
+        )}
+        <SupportOrderPicker
+          locale={locale}
+          open={pickerOpen && !relatedOrder}
+          selected={relatedOrder}
+          commerceClient={orderClients?.commerceClient ?? null}
+          rechargeClient={orderClients?.rechargeClient ?? null}
+          sessionRef={orderClients?.sessionRef ?? sessionRef}
+          onSelect={(order) => {
+            setRelatedOrder(order);
+            setPickerOpen(false);
+            if (order.kind === "recharge" || order.kind === "commerce") {
+              setCategory("subscription");
+            }
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      </div>
+
       <div className="portal-support-attachment" aria-disabled="true">
         <CloudUpload aria-hidden="true" />
         <span>
@@ -921,7 +990,9 @@ function PortalSupportContent({
           onClick={clearForm}
         >
           <Eraser aria-hidden="true" />
-          {zh ? "清空" : "Clear"}
+          {popup
+            ? (zh ? "取消并清空草稿" : "Cancel and clear draft")
+            : (zh ? "清空" : "Clear")}
         </button>
         <button
           type="submit"
@@ -1020,6 +1091,29 @@ function PortalSupportContent({
                 <small>{formatTime(description.createdAt, zh)}</small>
               </section>
             ) : null}
+            {request.relatedOrderId ? (
+              <section className="portal-support-detail-section" aria-label={zh ? "关联订单" : "Related order"}>
+                <h4>{zh ? "关联订单" : "Related order"}</h4>
+                <p>
+                  {request.relatedOrder
+                    ? `${request.relatedOrder.id} · ${supportRelatedOrderStatusLabel(request.relatedOrder.kind, request.relatedOrder.status, zh)}`
+                    : request.relatedOrderId}
+                  {request.relatedOrder?.amountUnits !== undefined
+                    ? ` · ${request.relatedOrder.amountUnits} Coins` : ""}
+                  {request.relatedOrder?.amountMinor !== undefined
+                    ? ` · ${(request.relatedOrder.amountMinor / 100).toFixed(2)} ${request.relatedOrder.currency ?? ""}` : ""}
+                </p>
+                {onNavigate ? (
+                  <button
+                    type="button"
+                    className="portal-support-link-btn"
+                    onClick={() => onNavigate("orders")}
+                  >
+                    {zh ? "在订单流水中查看" : "View in order history"}
+                  </button>
+                ) : null}
+              </section>
+            ) : null}
             <section className="portal-support-detail-section" aria-label={zh ? "附件" : "Attachments"}>
               <h4>{zh ? "附件" : "Attachments"}</h4>
               <p className="portal-support-hint">
@@ -1095,7 +1189,7 @@ function PortalSupportContent({
   ) : null;
 
   return (
-    <section className="portal-support-center" aria-label={zh ? "支持中心" : "Support center"}>
+    <section className={`portal-support-center${popup ? " portal-support-center--popup" : ""}`} aria-label={zh ? "支持中心" : "Support center"}>
       <div className="portal-support-head">
         <h2><LifeBuoy aria-hidden="true" />{zh ? "支持中心" : "Support center"}</h2>
         <p>
@@ -1133,54 +1227,58 @@ function PortalSupportContent({
       {unavailable ? (
         <p className="portal-ticket-notice" role="status">
           {zh
-            ? "支持中心工单暂未启用，请稍后再试；常见问题与订阅使用指南仍可正常查看。"
-            : "Support tickets are not enabled yet. The FAQ and subscription guide remain available."}
+            ? "支持中心工单暂未启用，请稍后再试；常见问题与指导中心仍可正常查看。"
+            : "Support tickets are not enabled yet. The FAQ and guide center remain available."}
         </p>
       ) : null}
 
-      {detailView ?? (
-        <>
-          {tab === "submit" ? (
-            <div
-              role="tabpanel"
-              id="portal-support-panel-submit"
-              aria-labelledby="portal-support-tab-submit"
-              className="portal-support-submit"
-            >
-              <div className="portal-support-columns">
-                {submitForm}
-                {sideCards}
-              </div>
-              {ticketTable("portal-support-submit")}
-            </div>
-          ) : null}
-          {tab === "tickets" ? (
-            <div
-              role="tabpanel"
-              id="portal-support-panel-tickets"
-              aria-labelledby="portal-support-tab-tickets"
-            >
-              {ticketTable("portal-support-tickets")}
-            </div>
-          ) : null}
-          {tab === "faq" ? (
-            <div
-              role="tabpanel"
-              id="portal-support-panel-faq"
-              aria-labelledby="portal-support-tab-faq"
-              className="portal-support-columns"
-            >
-              <section className="portal-support-form-card" aria-label={zh ? "常见问题" : "FAQ"}>
-                <h3 className="portal-support-card-title">
-                  <CircleHelp aria-hidden="true" />{zh ? "常见问题" : "FAQ"}
-                </h3>
-                {faqList(false)}
-              </section>
+      {/* Tab panels stay mounted (hidden) so switching tabs never
+          remounts the form, loses a draft, or refetches the list. */}
+      {detailView}
+      <div hidden={detailOpen || tab !== "submit"}>
+        <div
+          role="tabpanel"
+          id="portal-support-panel-submit"
+          aria-labelledby="portal-support-tab-submit"
+          className="portal-support-submit"
+        >
+          {popup ? submitForm : (
+            <div className="portal-support-columns">
+              {submitForm}
               {sideCards}
             </div>
-          ) : null}
-        </>
-      )}
+          )}
+        </div>
+      </div>
+      <div hidden={detailOpen || tab !== "tickets"}>
+        <div
+          role="tabpanel"
+          id="portal-support-panel-tickets"
+          aria-labelledby="portal-support-tab-tickets"
+        >
+          {popup ? ticketTable("portal-support-tickets") : null}
+        </div>
+      </div>
+      <div hidden={detailOpen || tab !== "faq"}>
+        <div
+          role="tabpanel"
+          id="portal-support-panel-faq"
+          aria-labelledby="portal-support-tab-faq"
+          
+        >
+          <section className="portal-support-form-card" aria-label={zh ? "常见问题" : "FAQ"}>
+            <h3 className="portal-support-card-title">
+              <CircleHelp aria-hidden="true" />{zh ? "常见问题" : "FAQ"}
+            </h3>
+            {faqList(false)}
+          </section>
+        </div>
+      </div>
+      {/* Page variant: one shared ticket table under submit/tickets
+          (single instance, so no duplicate rows in the DOM). */}
+      {!popup && !detailOpen && tab !== "faq"
+        ? ticketTable("portal-support-page")
+        : null}
     </section>
   );
 }

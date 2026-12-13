@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { Check, ChevronDown, Copy, Info, ReceiptText, Search } from "lucide-react";
+import { Check, ChevronDown, Copy, Info, LifeBuoy, ReceiptText, Search } from "lucide-react";
 
 import {
   PortalCoinCommerceClientError,
@@ -41,6 +41,7 @@ import {
   storeOrderPageSize,
   type PortalOrderPageSize
 } from "./portal-order-pagination-model";
+import type { SupportRelatedOrderSelection } from "../support/support-order-types";
 import {
   buildPortalOrderCenterItems,
   type PortalOrderCenterItem,
@@ -99,6 +100,8 @@ export type PortalOrdersPanelProps = {
   onOrderSearchChange: (value: string) => void;
   onOpenServiceOrder: (order: PortalServiceOrder) => void;
   onOpenMarketplace: () => void;
+  /** Open the support popup with this order auto-linked (identifier only). */
+  onOpenSupportOrder?: (order: SupportRelatedOrderSelection) => void;
   onContinueRechargeOrder?: (
     order: PortalRechargeOrder,
   ) => PortalRechargePaymentRedirectResult;
@@ -513,6 +516,7 @@ export function PortalOrdersPanel({
   onOrderSearchChange = () => undefined,
   onOpenServiceOrder = () => undefined,
   onOpenMarketplace = () => undefined,
+  onOpenSupportOrder,
   onContinueRechargeOrder
 }: PortalOrdersPanelProps) {
   const desktopScrollRegion = useDesktopScrollRegion();
@@ -1142,6 +1146,20 @@ export function PortalOrdersPanel({
    * labelled 预计到账, never presented as actually credited; an expired
    * order reads as expired, never as a payment failure.
    */
+  const supportOrderButton = (order: SupportRelatedOrderSelection) =>
+    onOpenSupportOrder ? (
+      <div className="portal-order-detail__support">
+        <button
+          type="button"
+          className="portal-support-link-btn"
+          onClick={() => onOpenSupportOrder(order)}
+        >
+          <LifeBuoy aria-hidden="true" />
+          {copy(locale, "联系客服（关联此订单）", "Contact support (link this order)")}
+        </button>
+      </div>
+    ) : null;
+
   const detailBody = (item: PortalOrderCenterItem) => {
     if (item.kind === "coins_consumption") {
       if (visibleDetailState.phase === "loading") {
@@ -1177,6 +1195,14 @@ export function PortalOrdersPanel({
               detailField("fulfillment", copy(locale, "履约状态", "Fulfillment"), <strong>{fulfillmentLabel(order.fulfillment.status, locale)}</strong>)
             ]
           )}
+          {supportOrderButton({
+            id: order.orderRef,
+            kind: "commerce",
+            label: locale === "zh" ? order.offer.title.zh : order.offer.title.en,
+            status: order.paymentStatus,
+            amountLabel: `${order.amountUnits} Coins`,
+            createdAt: order.createdAt,
+          })}
           {order.offer.category === "data_pack"
             && order.paymentStatus === "captured"
             && order.fulfillment.status === "delivered"
@@ -1198,7 +1224,9 @@ export function PortalOrdersPanel({
     }
     if (item.kind === "coin_recharge") {
       const order = item.source;
-      return detailGrid(
+      return (
+        <>
+          {detailGrid(
         [
           detailRefField(item),
           detailField("amount", copy(locale, "订单金额", "Order amount"), <strong>{amountLabel(item)}</strong>),
@@ -1212,6 +1240,16 @@ export function PortalOrdersPanel({
           detailField("payment", copy(locale, "支付方式", "Payment method"), <strong>{portalRechargePaymentMethodLabel(order.paymentMethod, locale)}</strong>),
           detailField("status", copy(locale, "订单状态", "Order status"), <strong>{itemStatusLabel(item, locale)}</strong>)
         ]
+          )}
+          {supportOrderButton({
+            id: order.orderRef,
+            kind: "recharge",
+            label: copy(locale, "Coins 充值订单", "Coins recharge order"),
+            status: order.status,
+            amountLabel: amountLabel(item),
+            createdAt: order.createdAt,
+          })}
+        </>
       );
     }
     if (item.kind === "legacy_payment") {

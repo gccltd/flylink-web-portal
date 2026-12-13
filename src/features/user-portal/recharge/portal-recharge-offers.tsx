@@ -1,6 +1,10 @@
-import { LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 
-import { formatPortalRechargeAmount, portalRechargePaymentMethodLabel } from "./portal-recharge-presentation";
+import {
+  formatPortalRechargeAmount,
+  formatPortalRechargeCheckoutAmount,
+  portalRechargePaymentMethodLabel
+} from "./portal-recharge-presentation";
 import type { PortalRechargeModel, PortalRechargeOffersState } from "./use-portal-recharge";
 import { portalAssetPath } from "../portal-entry";
 
@@ -9,6 +13,17 @@ export type PortalRechargeOffersProps = {
   model: PortalRechargeModel;
   compact?: boolean;
   onChoose?: (offerRef: string) => void | Promise<void>;
+  /*
+   * Wallet account overview (2026-12-12): "select" renders the server
+   * denominations as a radio group only — picking a tier never creates
+   * an order and never names a payment provider. The wallet's single
+   * capsule button owns order creation for the selected tier. The
+   * default "pay" variant keeps the per-offer payment action used by
+   * the recharge dialog.
+   */
+  variant?: "pay" | "select";
+  selectedOfferRef?: string | null;
+  onSelect?: (offerRef: string) => void;
 };
 
 function RechargeOffersState({ locale, state, onRetry }: {
@@ -47,13 +62,51 @@ function RechargeOffersState({ locale, state, onRetry }: {
   return null;
 }
 
-export function PortalRechargeOffers({ locale, model, compact = false, onChoose = model.createOrder }: PortalRechargeOffersProps) {
+export function PortalRechargeOffers({ locale, model, compact = false, onChoose = model.createOrder, variant = "pay", selectedOfferRef = null, onSelect }: PortalRechargeOffersProps) {
   const zh = locale === "zh";
   // An unknown creation result must be recovered with its existing key, not a
   // second denomination. Its owner presents the explicit recovery action.
   if (model.unresolvedCreateOfferRef) return null;
   if (model.offersState.status !== "ready") {
     return <RechargeOffersState locale={locale} onRetry={model.retryOffers} state={model.offersState} />;
+  }
+  if (variant === "select") {
+    return (
+      <div
+        className="portal-recharge-offers portal-recharge-offers--select"
+        role="radiogroup"
+        aria-label={zh ? "Coins 充值档位" : "Coins recharge denominations"}
+      >
+        {model.offers.map((offer, index) => {
+          const selected = offer.offerRef === selectedOfferRef;
+          const amount = formatPortalRechargeCheckoutAmount(offer);
+          return (
+            <button
+              key={offer.offerRef}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={zh
+                ? `选择 ${offer.paidCoinUnits} Coins，${amount}，第 ${index + 1} 个档位`
+                : `Select ${offer.paidCoinUnits} Coins, ${amount}, option ${index + 1}`}
+              className={selected
+                ? "portal-recharge-offer-option portal-recharge-offer-option--selected"
+                : "portal-recharge-offer-option"}
+              disabled={model.busy}
+              onClick={() => onSelect?.(offer.offerRef)}
+            >
+              {selected ? (
+                <span className="portal-recharge-offer-option__check" aria-hidden="true">
+                  <Check size={12} strokeWidth={3.5} />
+                </span>
+              ) : null}
+              <strong>{offer.paidCoinUnits} Coins</strong>
+              <span>{amount}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
   }
   return (
     <ul className="portal-recharge-offers" aria-label={zh ? "Coins 充值档位" : "Coins recharge denominations"}>

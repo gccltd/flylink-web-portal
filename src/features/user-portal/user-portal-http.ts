@@ -509,7 +509,7 @@ function mapCognitoMoneyWrite(
       && supportCreateKeys.includes("category")
       && supportCreateKeys.includes("message")
       && supportCreateKeys.every((key) => ["category", "clientTarget", "contactEmail",
-        "message", "platform", "title", "urgency"].includes(key))
+        "message", "platform", "relatedOrderId", "relatedOrderKind", "title", "urgency"].includes(key))
       && ["subscription", "client_import", "account_security", "other"].includes(record.category as string)
       && typeof record.message === "string"
       && [...record.message.replace(/\s+/gu, " ").trim()].length >= 6
@@ -526,6 +526,13 @@ function mapCognitoMoneyWrite(
       && (record.contactEmail === undefined || (typeof record.contactEmail === "string"
         && record.contactEmail.length <= 254
         && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.contactEmail)))
+      && (record.relatedOrderId === undefined
+        || (typeof record.relatedOrderId === "string"
+          && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(record.relatedOrderId)))
+      && (record.relatedOrderKind === undefined
+        || record.relatedOrderKind === "commerce"
+        || record.relatedOrderKind === "recharge")
+      && (record.relatedOrderKind === undefined || record.relatedOrderId !== undefined)
       && keyOk(headerKey)) {
     // Support create: body keys exactly as the Worker contract
     // (PR #1116 optional title/platform/urgency/contactEmail); the
@@ -542,6 +549,10 @@ function mapCognitoMoneyWrite(
     if (record.platform !== undefined) body.platform = record.platform as string;
     if (record.urgency !== undefined) body.urgency = record.urgency as string;
     if (record.contactEmail !== undefined) body.contactEmail = record.contactEmail as string;
+    // Related order (0024): identifier only; the Worker verifies the
+    // order belongs to the creator before writing the ticket.
+    if (record.relatedOrderId !== undefined) body.relatedOrderId = record.relatedOrderId as string;
+    if (record.relatedOrderKind !== undefined) body.relatedOrderKind = record.relatedOrderKind as string;
     return {
       path: "/api/write/v1/me/support-requests",
       idempotencyKey: headerKey,
