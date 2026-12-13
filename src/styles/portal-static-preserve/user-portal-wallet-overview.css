@@ -1,0 +1,662 @@
+/*
+ * Wallet account overview (2026-12-12): left 68% / right 32% split
+ * with a thin divider and no large cards. Imported last so it can
+ * flatten the older commerce card chrome for the wallet surface
+ * only; the recharge dialog keeps its own styles.
+ */
+
+.portal-v2-shell .portal-wallet-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 68fr) minmax(0, 32fr);
+  align-items: start;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-wallet-overview__main {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  min-width: 0;
+  padding-right: 36px;
+}
+
+.portal-v2-shell .portal-wallet-overview__rail {
+  min-width: 0;
+  border-left: 1px solid var(--portal-wallet-border);
+  padding-left: 32px;
+}
+
+/* Flatten the legacy big-card chrome inside the overview. */
+.portal-v2-shell[data-portal-theme]
+  .portal-commerce-layout--wallet
+  .portal-wallet-overview
+  .portal-wallet-balance-card,
+.portal-v2-shell[data-portal-theme]
+  .portal-commerce-layout--wallet
+  .portal-wallet-overview
+  .portal-wallet-recharge,
+.portal-v2-shell[data-portal-theme]
+  .portal-commerce-layout--wallet
+  .portal-wallet-overview
+  .portal-wallet-recent-activity,
+.portal-v2-shell[data-portal-theme]
+  .portal-commerce-layout--wallet
+  .portal-wallet-overview
+  .portal-wallet-guide {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+
+.portal-v2-shell .portal-wallet-overview__header h2 {
+  margin: 0;
+  border-left: 4px solid #0a5cff;
+  padding-left: 12px;
+  color: var(--portal-wallet-text);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.portal-v2-shell .portal-wallet-overview__header p {
+  margin: 10px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Spendable headline + real account status pill. */
+.portal-v2-shell .portal-wallet-spendable {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-wallet-spendable__main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-wallet-spendable__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--portal-wallet-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-wallet-spendable__hint {
+  color: var(--portal-wallet-muted);
+}
+
+.portal-v2-shell .portal-wallet-spendable__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--portal-wallet-text);
+  font-size: 16px;
+}
+
+.portal-v2-shell .portal-wallet-spendable__value strong {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-wallet-status-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--portal-recharge-success-bg);
+  color: var(--portal-recharge-success-text);
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-wallet-status-pill--frozen,
+.portal-v2-shell .portal-wallet-status-pill--closed {
+  background: var(--portal-recharge-attention-bg);
+  color: var(--portal-recharge-attention-text);
+}
+
+.portal-v2-shell .portal-wallet-status-pill--not_created {
+  background: transparent;
+  border: 1px solid var(--portal-wallet-border);
+  color: var(--portal-wallet-muted);
+}
+
+/* Four real buckets in one row: value above label. */
+.portal-v2-shell .portal-wallet-overview .portal-wallet-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 26px 0 0;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-balance-grid > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-balance-grid dd {
+  margin: 0;
+  color: var(--portal-wallet-text);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-balance-grid dt {
+  color: var(--portal-wallet-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.portal-v2-shell .portal-wallet-pending-note {
+  margin: 14px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.portal-v2-shell .portal-wallet-pending-note strong {
+  color: var(--portal-wallet-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recharge: server tiers, three columns, selected = blue frame + check. */
+.portal-v2-shell .portal-wallet-recharge {
+  gap: 0;
+}
+
+.portal-v2-shell .portal-wallet-recharge h3 {
+  margin: 0;
+  color: var(--portal-wallet-text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.portal-v2-shell .portal-wallet-recharge__hint {
+  margin: 8px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.portal-v2-shell .portal-recharge-offers--select {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 0;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-recharge-offer-option {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 76px;
+  border: 1px solid var(--portal-wallet-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--portal-wallet-text);
+  padding: 16px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.portal-v2-shell .portal-recharge-offer-option strong {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-recharge-offer-option > span:last-child {
+  color: var(--portal-wallet-muted);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-recharge-offer-option--selected {
+  border-color: #2f7bff;
+  box-shadow: inset 0 0 0 1px #2f7bff;
+  background: color-mix(in srgb, #2f7bff 5%, transparent);
+}
+
+.portal-v2-shell .portal-recharge-offer-option__check {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 0 11px 0 10px;
+  background: #0a5cff;
+  color: #ffffff;
+}
+
+.portal-v2-shell .portal-recharge-offer-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.portal-v2-shell .portal-recharge-offer-option:focus-visible {
+  outline: 3px solid #2f7bff;
+  outline-offset: 2px;
+}
+
+.portal-v2-shell .portal-wallet-recharge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  margin-top: 20px;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-recharge__submit {
+  min-width: 208px;
+  min-height: 46px;
+  border: 1px solid #0a5cff;
+  border-radius: 999px;
+  background: #0a5cff;
+  color: #ffffff;
+  padding: 0 32px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-wallet-recharge__submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.portal-v2-shell .portal-wallet-recharge__submit:focus-visible {
+  outline: 3px solid #2f7bff;
+  outline-offset: 2px;
+}
+
+.portal-v2-shell .portal-wallet-recharge__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--portal-wallet-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Recent bills: heading, type filter, view-all, signed deltas. */
+.portal-v2-shell .portal-wallet-recent-activity h3 {
+  margin: 0;
+  color: var(--portal-wallet-text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.portal-v2-shell .portal-wallet-section-heading__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-wallet-ledger-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--portal-wallet-muted);
+}
+
+.portal-v2-shell .portal-wallet-ledger-filter select {
+  appearance: none;
+  min-height: 36px;
+  border: 1px solid var(--portal-wallet-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--portal-wallet-text);
+  padding: 0 30px 0 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.portal-v2-shell .portal-wallet-ledger-filter svg {
+  position: absolute;
+  right: 9px;
+  pointer-events: none;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: #0a5cff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-wallet-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger-wrap--overview {
+  margin-top: 14px;
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger--overview {
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger th,
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger td {
+  border-bottom: 1px solid color-mix(in srgb, var(--portal-wallet-border) 55%, transparent);
+  padding: 11px 8px;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger td {
+  font-family: inherit;
+}
+
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger th:last-child,
+.portal-v2-shell .portal-wallet-overview .portal-wallet-ledger td:last-child {
+  text-align: right;
+}
+
+.portal-v2-shell .portal-wallet-ledger-sign {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: -3px;
+}
+
+.portal-v2-shell .portal-wallet-ledger-sign--positive,
+.portal-v2-shell .portal-wallet-ledger-delta--positive {
+  color: #1a9e4b;
+}
+
+.portal-v2-shell .portal-wallet-ledger-sign--negative,
+.portal-v2-shell .portal-wallet-ledger-delta--negative {
+  color: #e5484d;
+}
+
+.portal-v2-shell .portal-wallet-ledger-sign--zero,
+.portal-v2-shell .portal-wallet-ledger-delta--zero {
+  color: var(--portal-wallet-muted);
+}
+
+.portal-v2-shell .portal-wallet-ledger-delta {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Right rail: rules, FAQ accordion, support summon. */
+.portal-v2-shell .portal-wallet-guide__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--portal-wallet-text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.portal-v2-shell .portal-wallet-guide__title-icon {
+  display: inline-grid;
+  place-items: center;
+  color: #0a5cff;
+}
+
+.portal-v2-shell .portal-wallet-guide__rules {
+  display: grid;
+  gap: 22px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-v2-shell .portal-wallet-guide__rules li {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-wallet-guide__rule-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #2f7bff 10%, transparent);
+  color: #0a5cff;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-guide__rules strong {
+  color: var(--portal-wallet-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-wallet-guide__rules p {
+  margin: 5px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 34px 0 0;
+  color: var(--portal-wallet-text);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-title svg {
+  color: #0a5cff;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq {
+  margin-top: 8px;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-item {
+  border-bottom: 1px solid color-mix(in srgb, var(--portal-wallet-border) 55%, transparent);
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-guide__faq-item button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--portal-wallet-text);
+  padding: 10px 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-item button svg {
+  flex: 0 0 auto;
+  color: var(--portal-wallet-muted);
+  transition: transform 160ms ease;
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-chevron--open {
+  transform: rotate(180deg);
+}
+
+.portal-v2-shell .portal-wallet-guide__faq-item p {
+  margin: 0;
+  padding: 0 0 14px;
+  color: var(--portal-wallet-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.portal-v2-shell .portal-wallet-guide__support {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 26px;
+  border-radius: 14px;
+  background: color-mix(in srgb, #2f7bff 8%, transparent);
+  padding: 16px;
+}
+
+.portal-v2-shell .portal-wallet-guide__support-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #0a5cff;
+}
+
+.portal-v2-shell .portal-wallet-guide__support strong {
+  color: var(--portal-wallet-text);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-wallet-guide__support p {
+  margin: 3px 0 0;
+  color: var(--portal-wallet-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-guide__support-button {
+  flex: 0 0 auto;
+  min-height: 40px;
+  margin-left: auto;
+  border: 1px solid #0a5cff;
+  border-radius: 999px;
+  background: #0a5cff;
+  color: #ffffff;
+  padding: 0 18px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-wallet-guide__support-button:focus-visible,
+.portal-v2-shell .portal-wallet-guide__faq-item button:focus-visible {
+  outline: 3px solid #2f7bff;
+  outline-offset: 2px;
+}
+
+/* Stack the rail under the main column on narrow shells. */
+@media (max-width: 1080px) {
+  .portal-v2-shell .portal-wallet-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 34px;
+  }
+
+  .portal-v2-shell .portal-wallet-overview__main {
+    padding-right: 0;
+  }
+
+  .portal-v2-shell .portal-wallet-overview__rail {
+    border-left: 0;
+    border-top: 1px solid var(--portal-wallet-border);
+    padding-top: 28px;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .portal-v2-shell .portal-wallet-overview__header h2 {
+    font-size: 24px;
+  }
+
+  .portal-v2-shell .portal-wallet-spendable__value strong {
+    font-size: 36px;
+  }
+
+  .portal-v2-shell .portal-wallet-overview .portal-wallet-balance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 16px;
+  }
+
+  .portal-v2-shell .portal-recharge-offers--select {
+    gap: 10px;
+  }
+
+  .portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-recharge-offer-option {
+    min-height: 68px;
+    padding: 12px 6px;
+  }
+
+  .portal-v2-shell .portal-recharge-offer-option strong {
+    font-size: 15px;
+  }
+
+  .portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-recharge__submit {
+    width: 100%;
+  }
+
+  .portal-v2-shell .portal-wallet-guide__support {
+    flex-wrap: wrap;
+  }
+
+  .portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-guide__support-button {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-v2-shell .portal-wallet-guide__faq-item button svg {
+    transition: none;
+  }
+}
