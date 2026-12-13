@@ -1,0 +1,524 @@
+/*
+ * Order records page-level integration (2026-12-13): no card wrapper,
+ * white background with the brand blue, custom dropdowns, a full-width
+ * table and the pagination bar. Loaded last so it wins over the legacy
+ * orders styles without editing them (other rounds own those files).
+ */
+
+.portal-v2-shell .portal-orders-panel {
+  --portal-orders-control-height: 40px;
+  --portal-orders-control-radius: 8px;
+  --portal-orders-control-border: #d7e0ef;
+  --portal-orders-control-border-hover: #b9c9e4;
+  gap: 14px;
+  background: transparent;
+}
+
+.portal-v2-shell[data-portal-theme="dark"] .portal-orders-panel {
+  --portal-orders-control-border: rgba(255, 255, 255, 0.18);
+  --portal-orders-control-border-hover: rgba(255, 255, 255, 0.32);
+}
+
+/* Header: title left, marketplace action right. */
+.portal-v2-shell .portal-orders-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.portal-v2-shell .portal-orders-title {
+  margin: 0;
+  color: var(--portal-orders-text);
+  font-family: var(--portal-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.portal-v2-shell .portal-orders-marketplace-button {
+  min-height: 38px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2f6bff 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.portal-v2-shell .portal-orders-marketplace-button:hover {
+  filter: brightness(1.06);
+}
+
+.portal-v2-shell .portal-orders-marketplace-button[data-empty-hidden="true"] {
+  visibility: hidden;
+}
+
+/* Filter toolbar: one row, wraps on narrow widths without squeezing. */
+.portal-v2-shell .portal-order-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.portal-v2-shell .portal-order-toolbar .portal-order-dropdown {
+  flex: 0 1 168px;
+  min-width: 140px;
+}
+
+.portal-v2-shell .portal-order-toolbar .portal-order-search-control {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.portal-v2-shell .portal-order-toolbar .portal-order-search-control > span:first-child {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--portal-orders-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--portal-orders-control-height);
+  padding: 0 12px;
+  border: 1px solid var(--portal-orders-control-border);
+  border-radius: var(--portal-orders-control-radius);
+  background: var(--portal-orders-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-field > svg {
+  display: block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: var(--portal-orders-muted);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-field:hover {
+  border-color: var(--portal-orders-control-border-hover);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-field:focus-within {
+  border-color: var(--portal-orders-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  outline: none;
+}
+
+/* Custom dropdown trigger. */
+.portal-order-dropdown {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.portal-order-dropdown__label {
+  color: #5e6a7f;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.portal-order-dropdown__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d7e0ef;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172033;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.portal-order-dropdown__trigger:hover:not(:disabled) {
+  border-color: #b9c9e4;
+}
+
+.portal-order-dropdown[data-open="true"] .portal-order-dropdown__trigger,
+.portal-order-dropdown__trigger:focus-visible {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  outline: none;
+}
+
+.portal-order-dropdown__trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.portal-order-dropdown__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-order-dropdown__chevron {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: #5e6a7f;
+  transition: transform 0.18s ease;
+}
+
+.portal-order-dropdown[data-open="true"] .portal-order-dropdown__chevron {
+  transform: rotate(180deg);
+}
+
+/* Dropdown menu: portalled to body, fixed, never clipped by overflow. */
+.portal-order-dropdown__menu {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  max-height: 288px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #dfe7f3;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(23, 43, 99, 0.14), 0 2px 8px rgba(23, 43, 99, 0.08);
+  animation: portal-order-dropdown-in 0.14s ease;
+}
+
+.portal-order-dropdown__menu[data-placement="above"] {
+  animation-name: portal-order-dropdown-in-above;
+}
+
+@keyframes portal-order-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes portal-order-dropdown-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.portal-order-dropdown__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #172033;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portal-order-dropdown__option[data-active="true"] {
+  background: #eef4ff;
+}
+
+.portal-order-dropdown__option[data-selected="true"] {
+  background: #e3edff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.portal-order-dropdown__option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-order-dropdown__check {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: #2563eb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-order-dropdown__menu {
+    animation: none;
+  }
+
+  .portal-order-dropdown__chevron {
+    transition: none;
+  }
+}
+
+/* Table: full width, no card, 68-72px rows, status capsules. */
+.portal-v2-shell .portal-orders-panel .portal-order-table-wrap {
+  border: 1px solid var(--portal-orders-border);
+  border-radius: 12px;
+  background: var(--portal-orders-surface);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-table thead th {
+  background: #f2f6fc;
+  color: var(--portal-orders-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+
+.portal-v2-shell[data-portal-theme="dark"] .portal-orders-panel .portal-order-table thead th {
+  background: var(--portal-orders-subtle);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-summary-row td {
+  height: 70px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-amount {
+  font-weight: 700;
+  color: var(--portal-orders-text);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--portal-orders-in-progress-border);
+  border-radius: 999px;
+  background: var(--portal-orders-in-progress-background);
+  color: var(--portal-orders-in-progress-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-status.successful {
+  border-color: var(--portal-orders-successful-border);
+  background: var(--portal-orders-successful-background);
+  color: var(--portal-orders-successful-text);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-status.attention {
+  border-color: var(--portal-orders-attention-border);
+  background: var(--portal-orders-attention-background);
+  color: var(--portal-orders-attention-text);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-status.closed {
+  border-color: var(--portal-orders-closed-border);
+  background: var(--portal-orders-closed-background);
+  color: var(--portal-orders-closed-text);
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view__chevron {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.18s ease;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-view[data-expanded="true"] .portal-order-view__chevron {
+  transform: rotate(180deg);
+}
+
+/* Pagination bar. */
+.portal-v2-shell .portal-order-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.portal-v2-shell .portal-order-pagination__summary {
+  margin: 0;
+  color: var(--portal-orders-muted);
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-order-pagination__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.portal-v2-shell .portal-order-pagination__page-size {
+  width: 104px;
+}
+
+.portal-v2-shell .portal-order-pagination__page-size .portal-order-dropdown__trigger {
+  height: 36px;
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-order-pagination__pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-v2-shell .portal-order-pagination__button,
+.portal-v2-shell .portal-order-pagination__page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--portal-orders-control-border);
+  border-radius: 8px;
+  background: var(--portal-orders-surface);
+  color: var(--portal-orders-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.portal-v2-shell .portal-order-pagination__button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.portal-v2-shell .portal-order-pagination__button:hover:not(:disabled),
+.portal-v2-shell .portal-order-pagination__page:hover:not(:disabled) {
+  background: #eef4ff;
+  border-color: var(--portal-orders-control-border-hover);
+}
+
+.portal-v2-shell .portal-order-pagination__page[data-current="true"] {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.portal-v2-shell .portal-order-pagination__button:disabled,
+.portal-v2-shell .portal-order-pagination__page:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.portal-v2-shell .portal-order-pagination__ellipsis {
+  color: var(--portal-orders-muted);
+  padding: 0 2px;
+}
+
+@media (max-width: 900px) {
+  .portal-v2-shell .portal-order-toolbar .portal-order-dropdown {
+    flex: 1 1 150px;
+  }
+
+  .portal-v2-shell .portal-order-pagination {
+    justify-content: flex-start;
+  }
+
+  .portal-v2-shell .portal-order-pagination__button span {
+    display: none;
+  }
+}
+
+/* Overrides with matching specificity against the legacy desktop grid
+   toolbar (4 columns) and boxed view button. */
+.portal-v2-shell .portal-orders-panel .portal-order-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-control {
+  flex: 1 1 230px;
+  min-width: 190px;
+  max-width: 360px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-search-field {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: 40px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view,
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view[data-expanded="true"],
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view:hover:not(:disabled) {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: #2563eb;
+  padding: 4px 2px;
+}
+
+.portal-v2-shell .portal-orders-panel .portal-order-actions .portal-order-view:hover:not(:disabled) {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-actions .portal-order-view[data-expanded="false"],
+.portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-actions .portal-order-view[data-expanded="true"],
+.portal-v2-shell.portal-v2-shell--web .portal-orders-panel .portal-order-actions .portal-order-view:hover:not(:disabled) {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: #2563eb;
+  padding: 4px 2px;
+}
