@@ -378,8 +378,10 @@ test.describe('wallet-orders merge: mobile', () => {
       const cs = btn ? getComputedStyle(btn) : null;
       return { backgroundColor: cs?.backgroundColor ?? null, color: cs?.color ?? null };
     });
-    expect(expandedBtn.color).toBe('rgb(255, 255, 255)');
-    expect(expandedBtn.backgroundColor).toBe('rgb(40, 88, 216)');
+    // Order-records redesign (2026-12-13): 查看/收起 is blue text with a
+    // chevron, no filled button in either state.
+    expect(expandedBtn.color).toBe('rgb(29, 78, 216)');
+    expect(expandedBtn.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     await page.waitForTimeout(400);
     await assertNoHorizontalOverflow(page);
     await page.screenshot({ path: path.join(SHOTS, 'mobile-390-ledger-expanded.png') });
