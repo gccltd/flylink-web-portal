@@ -7,6 +7,8 @@ import {
   type PortalGiftcardErrorCode,
   type PortalGiftcardRedemption,
 } from "./giftcard-client";
+import type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
+import { PortalGiftcardThemeCard } from "./portal-giftcard-theme-card";
 
 type Props = {
   locale: "zh" | "en";
@@ -67,8 +69,14 @@ function PortalGiftcardContent({
   // spends the card. Only the confirm button calls the redeem endpoint.
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<PortalGiftcardRedemption | null>(null);
+  // Batch theme for the card face: preview (best-effort, cosmetic)
+  // first, then the redeem response snapshot wins. Null = default.
+  const [previewTheme, setPreviewTheme] = useState<PortalGiftcardThemeSnapshot | null>(null);
+  const [unboxingKey, setUnboxingKey] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const mutation = useRef(false);
+  const codeRef = useRef(code);
+  useEffect(() => { codeRef.current = code; }, [code]);
   const controller = useRef<AbortController | null>(null);
   const invalidSession = useRef(onSessionInvalid);
   useEffect(() => { invalidSession.current = onSessionInvalid; }, [onSessionInvalid]);
@@ -84,6 +92,20 @@ function PortalGiftcardContent({
     setFailure(null);
     setResult(null);
     setConfirming(true);
+    // Best-effort theme preview so the confirm step already shows the
+    // batch's card face. Presentation only: any failure keeps the
+    // default theme and never blocks or alters redemption.
+    if (giftcardClient?.preview && sessionRef) {
+      const previewCode = trimmed;
+      void giftcardClient.preview({ sessionRef, code: previewCode })
+        .then((theme) => {
+          // Ignore a preview that resolves after the code changed.
+          if (theme && codeRef.current.trim() === previewCode) {
+            setPreviewTheme(theme);
+          }
+        })
+        .catch(() => { /* default theme stays */ });
+    }
   }
 
   async function submit() {
@@ -100,6 +122,7 @@ function PortalGiftcardContent({
       });
       setConfirming(false);
       setResult(redemption);
+      setUnboxingKey((key) => key + 1);
       // The code is spent (or already was, on an idempotent replay):
       // clear it from the form and from the captured link state so it
       // is never resubmitted or left on screen.
@@ -146,6 +169,34 @@ function PortalGiftcardContent({
     request_aborted: "",
   }[failure.code] : "";
 
+  const cardTheme = result?.theme ?? previewTheme;
+  const cardHeadline = result?.status === "credited" && result.kind === "coins"
+    ? `${result.amountUnits ?? 0} Coins`
+    : result?.status === "credited" && result.kind === "subscription"
+      ? (result.title ?? result.subscriptionUsage?.plan
+        ?? (zh ? "订阅流量" : "Subscription traffic"))
+      : result
+        ? (zh ? "正在发放" : "Crediting in progress")
+        : (zh ? "Coins 或订阅流量" : "Coins or subscription traffic");
+  const cardDetail = result?.status === "credited" && result.kind === "coins"
+    ? (result.title ?? (result.coinsUsage
+      ? (zh
+        ? `有效期至 ${formatDate(result.coinsUsage.expiresAt, zh)}`
+        : `Valid until ${formatDate(result.coinsUsage.expiresAt, zh)}`)
+      : null))
+    : result?.status === "credited" && result.kind === "subscription" && result.subscriptionUsage
+      ? (zh
+        ? `${formatDate(result.subscriptionUsage.validFrom, zh)} 至 ${formatDate(result.subscriptionUsage.validUntil, zh)}`
+        : `${formatDate(result.subscriptionUsage.validFrom, zh)} to ${formatDate(result.subscriptionUsage.validUntil, zh)}`)
+      : (zh
+        ? "面额与有效期以领取到账结果为准"
+        : "Amount and validity are shown once credited");
+  const cardBadge = result?.status === "credited"
+    ? (zh ? "已到账" : "Credited")
+    : result
+      ? (zh ? "发放中" : "In progress")
+      : (zh ? "礼品卡" : "Gift Card");
+
   const queued = result?.subscriptionUsage
     ? Date.parse(result.subscriptionUsage.validFrom) > Date.now() + 60_000
     : false;
@@ -188,6 +239,16 @@ function PortalGiftcardContent({
           </p>
         </div>
 
+        <PortalGiftcardThemeCard
+          locale={locale}
+          theme={cardTheme}
+          headline={cardHeadline}
+          detail={cardDetail}
+          badge={cardBadge}
+          unboxing={Boolean(result)}
+          unboxingKey={unboxingKey}
+        />
+
         {unavailable ? (
           <p className="portal-giftcard-notice" role="status">
             {zh ? "兑换暂未开放，敬请期待。" : "Gift card redemption is not open yet."}
@@ -206,6 +267,7 @@ function PortalGiftcardContent({
                       setCode(event.target.value);
                       setFailure(null);
                       setConfirming(false);
+                      setPreviewTheme(null);
                     }}
                     placeholder={zh ? "请输入 32 位礼品卡码" : "Enter the 32-character code"}
                     autoComplete="off"

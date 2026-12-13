@@ -471,6 +471,7 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
 ] as const;
 

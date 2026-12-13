@@ -1,4 +1,10 @@
 import { createPortalBrowserFetch } from "../portal-browser-session";
+import {
+  resolveGiftcardTheme,
+  type PortalGiftcardThemeSnapshot,
+} from "./giftcard-theme";
+
+export type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
 
 // Gift card redemption (batch 4 Web entry). The browser posts to the
 // same-origin portal path; in Cognito mode the gate fetch in
@@ -37,11 +43,20 @@ export type PortalGiftcardRedemption = {
   amountUnits: number | null;
   coinsUsage: PortalGiftcardCoinsUsage | null;
   subscriptionUsage: PortalGiftcardSubscriptionUsage | null;
+  /** Batch theme snapshot from the response; default theme when absent/unknown. */
+  theme: PortalGiftcardThemeSnapshot;
 };
 
 export type PortalGiftcardRequest = { sessionRef: string; code: string; signal?: AbortSignal };
 export type PortalGiftcardClient = {
   redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption>;
+  /**
+   * Best-effort theme preview for the card face. Presentation only:
+   * resolves to the batch theme snapshot, or null on any failure
+   * (gate off, unknown route, invalid code, network). It never throws
+   * and its result must never gate or alter redemption.
+   */
+  preview?(input: PortalGiftcardRequest): Promise<PortalGiftcardThemeSnapshot | null>;
 };
 
 export type PortalGiftcardErrorCode =
@@ -145,6 +160,9 @@ function redemptionProjection(body: unknown, httpStatus: number): PortalGiftcard
     coinsUsage: credited && raw.kind === "coins" ? coinsUsage(raw.usage) : null,
     subscriptionUsage: credited && raw.kind === "subscription"
       ? subscriptionUsage(raw.usage) : null,
+    // Theme snapshot may ride flat on the redemption, under
+    // `snapshot`, or at the top level; unknown/missing -> default.
+    theme: resolveGiftcardTheme(body),
   };
 }
 
@@ -240,5 +258,51 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
     }
   }
 
-  return { redeem };
+  async function preview(
+    input: PortalGiftcardRequest,
+  ): Promise<PortalGiftcardThemeSnapshot | null> {
+    try {
+      if (!input || typeof input.sessionRef !== "string"
+          || input.sessionRef.trim() !== input.sessionRef
+          || !SESSION_REFERENCE.test(input.sessionRef)
+          || typeof input.code !== "string"
+          || !GIFTCARD_CODE_PATTERN.test(input.code.trim())
+          || (input.signal !== undefined && !(input.signal instanceof AbortSignal))
+          || input.signal?.aborted) {
+        return null;
+      }
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      input.signal?.addEventListener("abort", abort, { once: true });
+      const timeout = setTimeout(abort, 6_000);
+      try {
+        const response = await fetchFn("/api/portal/giftcard/preview", {
+          method: "POST",
+          headers: new Headers({
+            "X-Portal-Session": input.sessionRef,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          }),
+          body: JSON.stringify({ code: input.code.trim(), channel: "web" }),
+          signal: controller.signal,
+        });
+        if (response.redirected || response.status !== 200) return null;
+        const text = await response.text();
+        if (typeof text !== "string" || text.length > MAX_RESPONSE_BYTES) return null;
+        let body: unknown = null;
+        try { body = text ? JSON.parse(text) : null; } catch { return null; }
+        const theme = resolveGiftcardTheme(body);
+        // A 200 without a usable snapshot is indistinguishable from
+        // "no preview": keep the default face instead of pretending.
+        return theme.isFallback ? null : theme;
+      } finally {
+        clearTimeout(timeout);
+        input.signal?.removeEventListener("abort", abort);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return { redeem, preview };
 }
