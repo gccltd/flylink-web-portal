@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
   BookOpen,
   ChevronDown,
   CircleHelp,
   CreditCard,
   Download,
-  LifeBuoy,
-  MonitorSmartphone,
+  Headphones,
+  Layers,
   Rocket,
   Search,
   Wifi,
@@ -57,7 +58,7 @@ const TOPICS: Topic[] = [
     id: "quick-start",
     titleZh: "快速上手",
     titleEn: "Quick start",
-    detailZh: "选择设备、下载客户端、导入订阅并连接，一步步完成配置。",
+    detailZh: "选择设备、下载客户端、导入订阅链接，一步步完成配置。",
     detailEn: "Choose a device, download a client, import your subscription, and connect step by step.",
     stepsZh: ["选择你要使用的设备", "下载并安装适合该设备的客户端", "复制订阅链接并导入客户端", "选择线路并打开连接", "打开常用网站检查是否可用"],
     stepsEn: ["Choose the device you will use", "Download and install a client for that device", "Copy the subscription link and import it", "Choose a route and connect", "Open a familiar site to check it works"],
@@ -68,7 +69,7 @@ const TOPICS: Topic[] = [
     id: "download-install",
     titleZh: "下载与安装",
     titleEn: "Download & install",
-    detailZh: "按设备查看真实下载地址与选包说明，装好后回到指南继续导入。",
+    detailZh: "获取各平台客户端并完成安装。",
     detailEn: "See the real download links and package notes for your device, then return to import.",
     stepsZh: ["在向导中选择设备与客户端", "打开对应客户端的真实下载地址", "按选包说明下载正式版安装包", "安装并打开客户端后回到本页"],
     stepsEn: ["Pick your device and client in the wizard", "Open that client's real download link", "Download the stable package for your device", "Install, open the client, and return here"],
@@ -79,7 +80,7 @@ const TOPICS: Topic[] = [
     id: "import-connect",
     titleZh: "导入与连接",
     titleEn: "Import & connect",
-    detailZh: "复制订阅链接、按客户端图文步骤导入、选择线路并开启系统代理或 VPN。",
+    detailZh: "导入订阅配置信息并建立连接。",
     detailEn: "Copy the subscription link, follow the illustrated import steps, choose a route, and enable the system proxy or VPN.",
     stepsZh: ["在向导中复制你的订阅链接（不要发给别人）", "在客户端选择从 URL 导入并粘贴链接", "更新完成后选择一条可用线路", "打开系统代理或连接开关，允许系统 VPN 权限", "不可用时先更新订阅或换一条线路"],
     stepsEn: ["Copy your subscription link in the wizard (never share it)", "Choose Import from URL in the client and paste the link", "After updating, choose an available route", "Enable the system proxy or connection and allow VPN permission", "If it fails, update the subscription or switch routes"],
@@ -90,7 +91,7 @@ const TOPICS: Topic[] = [
     id: "plans-payment",
     titleZh: "套餐与支付",
     titleEn: "Plans & payment",
-    detailZh: "购买与续费在套餐商城完成，余额与充值在钱包查看，订单状态在订单流水查看。",
+    detailZh: "购买套餐、续费与订单管理。",
     detailEn: "Buy or renew in the marketplace, check balance and top-ups in the wallet, and review orders in order history.",
     stepsZh: ["在套餐商城选择套餐并完成购买或续费", "在钱包余额页查看余额与充值", "在订单流水查看已购买订单的状态"],
     stepsEn: ["Choose a plan in the marketplace to buy or renew", "Check balance and top-ups in the wallet", "Review purchased order status in order history"],
@@ -211,136 +212,142 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
 
   return (
     <div className="portal-guide-center">
-      <section className="portal-guide-hero" aria-label={zh ? "指导中心" : "Guide center"}>
-        <h2><BookOpen aria-hidden="true" />{zh ? "指导中心" : "Guide center"}</h2>
-        <p>
-          {zh
-            ? "搜索教程与常见问题，或按设备一步步完成下载、导入与连接。"
-            : "Search tutorials and FAQs, or follow the step-by-step setup for your device."}
-        </p>
-        <div className="portal-guide-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={zh ? "搜索问题，如：导入、连接失败、续费" : "Search, e.g. import, connection, renew"}
-            aria-label={zh ? "搜索指导中心" : "Search the guide center"}
-          />
-          {searching ? (
-            <button
-              type="button"
-              className="portal-guide-search__clear"
-              aria-label={zh ? "清空搜索" : "Clear search"}
-              onClick={() => setQuery("")}
-            >
-              <X aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-      </section>
-
-      {empty ? (
-        <section className="portal-guide-card portal-guide-empty" role="status">
-          <CircleHelp aria-hidden="true" />
-          <p>
-            {zh
-              ? `没有找到与「${query.trim()}」相关的内容，换个关键词试试，或直接联系人工客服。`
-              : `Nothing matches “${query.trim()}”. Try another keyword, or contact support.`}
-          </p>
-          <span className="portal-guide-faq-actions">
-            <button type="button" className="portal-support-link-btn" onClick={() => setQuery("")}>
-              {zh ? "清空搜索" : "Clear search"}
-            </button>
-            <button type="button" className="portal-support-link-btn" onClick={() => onOpenSupport("other")}>
-              {zh ? "联系人工客服" : "Contact support"}
-            </button>
-          </span>
-        </section>
-      ) : (
-        <>
-          {topicResults.length > 0 ? (
-            <section className="portal-guide-card" aria-label={zh ? "快速上手" : "Quick start"}>
-              <h3><Rocket aria-hidden="true" />{zh ? "快速上手" : "Quick start"}</h3>
-              <div className="portal-guide-topics">
-                {topicResults.map((item) => {
-                  const Icon = TOPIC_ICONS[item.id];
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="portal-guide-topic"
-                      data-selected={topic?.id === item.id || undefined}
-                      onClick={() => openTopic(item)}
-                    >
-                      <Icon aria-hidden="true" />
-                      <span>
-                        <strong>{highlight(zh ? item.titleZh : item.titleEn, query)}</strong>
-                        <small>{highlight(zh ? item.detailZh : item.detailEn, query)}</small>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {topic ? (
-                <article
-                  ref={detailRef}
-                  className="portal-guide-detail"
-                  aria-label={zh ? topic.titleZh : topic.titleEn}
+      <div className="portal-guide-split">
+        <div className="portal-guide-main">
+          <section className="portal-guide-hero" aria-label={zh ? "指导中心" : "Guide center"}>
+            <h2><BookOpen aria-hidden="true" />{zh ? "指导中心" : "Guide center"}</h2>
+            <p>
+              {zh
+                ? "搜索教程与常见问题，或选择设备指引快速完成配置，轻松上手飞连 VPN。"
+                : "Search tutorials and FAQs, or pick a device guide to finish setup quickly."}
+            </p>
+            <div className="portal-guide-search">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={zh ? "搜索问题，如：导入、连接失败、续费..." : "Search, e.g. import, connection, renew..."}
+                aria-label={zh ? "搜索指导中心" : "Search the guide center"}
+              />
+              {searching ? (
+                <button
+                  type="button"
+                  className="portal-guide-search__clear"
+                  aria-label={zh ? "清空搜索" : "Clear search"}
+                  onClick={() => setQuery("")}
                 >
-                  <h4>{zh ? topic.titleZh : topic.titleEn}</h4>
-                  <ol>
-                    {(zh ? topic.stepsZh : topic.stepsEn).map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
-                  <span className="portal-guide-faq-actions">
-                    {topic.id === "plans-payment" ? (
-                      <>
-                        <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("marketplace")}>
-                          {zh ? "打开套餐商城" : "Open the marketplace"}
-                        </button>
-                        <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("wallet")}>
-                          {zh ? "打开钱包余额" : "Open the wallet"}
-                        </button>
-                        <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("orders")}>
-                          {zh ? "查看订单流水" : "View order history"}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="portal-support-link-btn"
-                        onClick={() => openWizard({ autoStart: true })}
-                      >
-                        {zh ? "打开配置向导" : "Open the setup wizard"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="portal-support-link-btn"
-                      onClick={() => onOpenSupport(topic.category)}
-                    >
-                      {zh ? "仍未解决？联系人工客服" : "Still stuck? Contact support"}
-                    </button>
-                  </span>
-                </article>
+                  <X aria-hidden="true" />
+                </button>
               ) : null}
-            </section>
-          ) : null}
+            </div>
+          </section>
 
-          {faqResults.length > 0 ? (
-            <section className="portal-guide-card" aria-label={zh ? "热门问题" : "Popular questions"}>
-              <h3><CircleHelp aria-hidden="true" />{zh ? "热门问题" : "Popular questions"}</h3>
-              <ul className="portal-support-faq">
-                {(searching ? faqResults : SUPPORT_FAQ_ENTRIES).map(faqItem)}
-              </ul>
+          {empty ? (
+            <section className="portal-guide-empty" role="status">
+              <CircleHelp aria-hidden="true" />
+              <p>
+                {zh
+                  ? `没有找到与「${query.trim()}」相关的内容，换个关键词试试，或直接联系人工客服。`
+                  : `Nothing matches “${query.trim()}”. Try another keyword, or contact support.`}
+              </p>
+              <span className="portal-guide-faq-actions">
+                <button type="button" className="portal-support-link-btn" onClick={() => setQuery("")}>
+                  {zh ? "清空搜索" : "Clear search"}
+                </button>
+                <button type="button" className="portal-support-link-btn" onClick={() => onOpenSupport("other")}>
+                  {zh ? "联系人工客服" : "Contact support"}
+                </button>
+              </span>
             </section>
-          ) : null}
+          ) : (
+            <>
+              {topicResults.length > 0 ? (
+                <section className="portal-guide-section" aria-label={zh ? "快速上手" : "Quick start"}>
+                  <h3><Rocket aria-hidden="true" />{zh ? "快速上手" : "Quick start"}</h3>
+                  <div className="portal-guide-topics">
+                    {topicResults.map((item) => {
+                      const Icon = TOPIC_ICONS[item.id];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="portal-guide-topic"
+                          data-selected={topic?.id === item.id || undefined}
+                          onClick={() => openTopic(item)}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>
+                            <strong>{highlight(zh ? item.titleZh : item.titleEn, query)}</strong>
+                            <small>{highlight(zh ? item.detailZh : item.detailEn, query)}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {topic ? (
+                    <article
+                      ref={detailRef}
+                      className="portal-guide-detail"
+                      aria-label={zh ? topic.titleZh : topic.titleEn}
+                    >
+                      <h4>{zh ? topic.titleZh : topic.titleEn}</h4>
+                      <ol>
+                        {(zh ? topic.stepsZh : topic.stepsEn).map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ol>
+                      <span className="portal-guide-faq-actions">
+                        {topic.id === "plans-payment" ? (
+                          <>
+                            <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("marketplace")}>
+                              {zh ? "打开套餐商城" : "Open the marketplace"}
+                            </button>
+                            <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("wallet")}>
+                              {zh ? "打开钱包余额" : "Open the wallet"}
+                            </button>
+                            <button type="button" className="portal-support-link-btn" onClick={() => onNavigate("orders")}>
+                              {zh ? "查看订单流水" : "View order history"}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="portal-support-link-btn"
+                            onClick={() => openWizard({ autoStart: true })}
+                          >
+                            {zh ? "打开配置向导" : "Open the setup wizard"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="portal-support-link-btn"
+                          onClick={() => onOpenSupport(topic.category)}
+                        >
+                          {zh ? "仍未解决？联系人工客服" : "Still stuck? Contact support"}
+                        </button>
+                      </span>
+                    </article>
+                  ) : null}
+                </section>
+              ) : null}
 
+              {faqResults.length > 0 ? (
+                <section className="portal-guide-section" aria-label={zh ? "热门问题" : "Popular questions"}>
+                  <h3><CircleHelp aria-hidden="true" />{zh ? "热门问题" : "Popular questions"}</h3>
+                  <ul className="portal-support-faq">
+                    {(searching ? faqResults : SUPPORT_FAQ_ENTRIES).map(faqItem)}
+                  </ul>
+                </section>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        <aside className="portal-guide-side">
           {platformResults.length > 0 ? (
-            <section className="portal-guide-card" aria-label={zh ? "平台指南" : "Platform guides"}>
-              <h3><MonitorSmartphone aria-hidden="true" />{zh ? "平台指南" : "Platform guides"}</h3>
+            <section className="portal-guide-section" aria-label={zh ? "平台指南" : "Platform guides"}>
+              <h3><Layers aria-hidden="true" />{zh ? "平台指南" : "Platform guides"}</h3>
               <div className="portal-guide-platforms">
                 {platformResults.map((item) => {
                   const Icon = item.icon;
@@ -356,36 +363,56 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, children 
                         <strong>{highlight(item.title, query)}</strong>
                         <small>{highlight(zh ? item.detailZh : item.detailEn, query)}</small>
                       </span>
+                      <ArrowRight aria-hidden="true" className="portal-guide-platform__arrow" />
                     </button>
                   );
                 })}
               </div>
             </section>
           ) : null}
-        </>
-      )}
+
+          <section className="portal-guide-welcome" aria-label={zh ? "欢迎使用" : "Welcome"}>
+            <h3>{zh ? "欢迎使用" : "Welcome"}</h3>
+            <p>
+              {zh
+                ? "只需几分钟，我们将一步步指引您完成配置。"
+                : "In just a few minutes, we will walk you through the setup step by step."}
+            </p>
+            <button
+              type="button"
+              className="portal-guide-start-btn"
+              onClick={() => openWizard({ autoStart: true })}
+            >
+              {zh ? "开始配置" : "Start setup"}
+              <ArrowRight aria-hidden="true" />
+            </button>
+          </section>
+
+          <section className="portal-guide-human" aria-label={zh ? "人工客服" : "Human support"}>
+            <span>
+              <strong><Headphones aria-hidden="true" />{zh ? "没有找到答案？" : "Didn't find an answer?"}</strong>
+              <small>
+                {zh
+                  ? "提交工单联系客服，客服会在工作时间为您提供帮助。"
+                  : "Submit a ticket and support will help during working hours."}
+              </small>
+            </span>
+            <button
+              type="button"
+              className="portal-guide-contact-link"
+              aria-label={zh ? "联系人工客服" : "Contact support"}
+              onClick={() => onOpenSupport("client_import")}
+            >
+              {zh ? "联系客服" : "Contact support"}
+              <ArrowRight aria-hidden="true" />
+            </button>
+          </section>
+        </aside>
+      </div>
 
       <div ref={wizardRef} className="portal-guide-wizard">
         {children(intent)}
       </div>
-
-      <section className="portal-guide-card portal-guide-human" aria-label={zh ? "人工客服" : "Human support"}>
-        <span>
-          <strong><LifeBuoy aria-hidden="true" />{zh ? "没有找到答案？" : "Didn't find an answer?"}</strong>
-          <small>
-            {zh
-              ? "提交工单联系人工客服，回复会显示在工单详情与通知中心。"
-              : "Submit a ticket to reach human support; replies appear in the ticket detail and notification center."}
-          </small>
-        </span>
-        <button
-          type="button"
-          className="portal-ticket-btn portal-ticket-btn--primary"
-          onClick={() => onOpenSupport("client_import")}
-        >
-          {zh ? "联系人工客服" : "Contact support"}
-        </button>
-      </section>
     </div>
   );
 }

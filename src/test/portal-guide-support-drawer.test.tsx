@@ -138,6 +138,28 @@ test("guide center: quick entry opens tutorial detail, platform preselects wizar
   expect(onOpenSupport).toHaveBeenCalledWith("client_import");
 });
 
+test("guide center: split layout, welcome start reuses wizard, contact opens support", () => {
+  const onOpenSupport = vi.fn();
+  const intents: Array<{ platform?: string; autoStart: boolean }> = [];
+  render(
+    <PortalGuideCenter locale="zh" onOpenSupport={onOpenSupport} onNavigate={vi.fn()}>
+      {(intent) => {
+        intents.push(intent);
+        return <div>向导占位</div>;
+      }}
+    </PortalGuideCenter>,
+  );
+  // No card containers anywhere in the guide center.
+  expect(document.querySelector(".portal-guide-card")).toBeNull();
+  expect(document.querySelector(".portal-guide-split")).not.toBeNull();
+  expect(screen.getByText("欢迎使用")).toBeInTheDocument();
+  expect(screen.getByText("没有找到答案？")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /开始配置/ }));
+  expect(intents.at(-1)).toMatchObject({ autoStart: true });
+  fireEvent.click(screen.getByRole("button", { name: "联系人工客服" }));
+  expect(onOpenSupport).toHaveBeenCalledWith("client_import");
+});
+
 function drawerProps(client = mockSupportClient()) {
   return {
     locale: "zh" as const,
