@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Coins, Gift, TicketPercent, Wifi } from "lucide-react";
+import { Gift } from "lucide-react";
 import { GIFTCARD_CODE_PATTERN } from "./giftcard-client";
+import type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
+import { PortalGiftcardThemeCard } from "./portal-giftcard-theme-card";
 
 type Props = {
   locale: "zh" | "en";
@@ -12,6 +14,12 @@ type Props = {
   onCodeCaptured: (code: string) => void;
   /** Focus/scroll to the sign-in form below the landing. */
   onSignIn: () => void;
+  /**
+   * Batch theme snapshot when known (e.g. from a preview response).
+   * Signed-out visitors have no preview, so this is normally absent
+   * and the default tech-future face renders.
+   */
+  theme?: PortalGiftcardThemeSnapshot | null;
 };
 
 // Public claim landing for gift card links / QR codes
@@ -28,6 +36,7 @@ export function PortalGiftcardClaimLanding({
   registerHref,
   onCodeCaptured,
   onSignIn,
+  theme = null,
 }: Props) {
   const zh = locale === "zh";
   const [typedCode, setTypedCode] = useState("");
@@ -38,31 +47,16 @@ export function PortalGiftcardClaimLanding({
       className="portal-giftcard-claim"
       aria-label={zh ? "礼品卡领取" : "Gift card claim"}
     >
-      <div className="portal-giftcard-claim__face">
-        <div className="portal-giftcard-claim__face-head">
-          <span className="portal-giftcard-claim__brand">
-            <TicketPercent aria-hidden="true" />
-            {zh ? "礼品卡" : "Gift card"}
-          </span>
-          <span className="portal-giftcard-claim__badge">
-            {zh ? "登录后领取" : "Sign in to claim"}
-          </span>
-        </div>
-        <p className="portal-giftcard-claim__kinds">
-          <span>
-            <Coins aria-hidden="true" />
-            Coins
-          </span>
-          <span>
-            <Wifi aria-hidden="true" />
-            {zh ? "订阅流量" : "Subscription traffic"}
-          </span>
-        </p>
-        <p className="portal-giftcard-claim__face-note">
-          {zh
-            ? "面额与有效期以领取到账结果为准；订阅卡如与现有套餐重叠，会排队在现有套餐之后生效。"
-            : "The amount and validity are shown once credited. A subscription card that overlaps your current plan is queued to start after it."}
-        </p>
+      <PortalGiftcardThemeCard
+        locale={locale}
+        theme={theme}
+        headline={zh ? "Coins 或订阅流量" : "Coins or subscription traffic"}
+        detail={zh
+          ? "面额与有效期以领取到账结果为准；订阅卡如与现有套餐重叠，会排队在现有套餐之后生效。"
+          : "The amount and validity are shown once credited. A subscription card that overlaps your current plan is queued to start after it."}
+        badge={zh ? "登录后领取" : "Sign in to claim"}
+      />
+      <div className="portal-giftcard-claim__code">
         {capturedCode ? (
           <p className="portal-giftcard-claim__code-state" role="status">
             <Gift aria-hidden="true" />

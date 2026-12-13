@@ -1548,6 +1548,272 @@
   }
 }
 
+
+/* Gift card batch themes (2026-12-13, theme system v1): card face per
+   themeId snapshot — CSS gradient + glow + cropped concept art (no
+   baked amount/QR; business data renders dynamically). One shared
+   unboxing controller: [data-phase="opening"] plays, skip/reduced
+   motion land on "opened". Silent by design — no audio anywhere. */
+.portal-giftcard-theme-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 232px;
+  border-radius: 20px;
+  color: #ffffff;
+  background:
+    radial-gradient(120% 160% at 88% 0%, rgba(56, 225, 255, 0.45), transparent 55%),
+    radial-gradient(90% 140% at 8% 110%, rgba(124, 58, 237, 0.55), transparent 60%),
+    linear-gradient(120deg, #04122e 0%, #0a2a6b 58%, #123a8f 100%);
+  box-shadow: 0 18px 40px rgba(4, 18, 46, 0.28);
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] {
+  color: #27356b;
+  background:
+    radial-gradient(110% 150% at 90% 0%, rgba(255, 183, 213, 0.75), transparent 55%),
+    radial-gradient(90% 140% at 5% 110%, rgba(147, 197, 253, 0.65), transparent 60%),
+    linear-gradient(120deg, #fff1f7 0%, #e3efff 58%, #fdf4ff 100%);
+  box-shadow: 0 18px 40px rgba(236, 72, 153, 0.18);
+}
+.portal-giftcard-theme-card[data-theme="black-gold"] {
+  color: #f5e7c8;
+  background:
+    radial-gradient(110% 150% at 90% 0%, rgba(212, 175, 55, 0.32), transparent 55%),
+    radial-gradient(90% 140% at 5% 115%, rgba(146, 110, 32, 0.35), transparent 60%),
+    linear-gradient(120deg, #050505 0%, #171410 58%, #262017 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+}
+.portal-giftcard-theme-card__art {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: 47%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 26%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 26%);
+  pointer-events: none;
+  user-select: none;
+}
+.portal-giftcard-theme-card__glow {
+  position: absolute;
+  z-index: 1;
+  right: 6%;
+  bottom: -38%;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 225, 255, 0.5), transparent 65%);
+  filter: blur(6px);
+  pointer-events: none;
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__glow {
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.45), transparent 65%);
+}
+.portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__glow {
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.5), transparent 65%);
+}
+.portal-giftcard-theme-card__shine {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.35) 50%, transparent 62%);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+.portal-giftcard-theme-card__body {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  max-width: 60%;
+  padding: 22px 0 22px 24px;
+  box-sizing: border-box;
+}
+.portal-giftcard-theme-card__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.portal-giftcard-theme-card .portal-giftcard-theme-card__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.portal-giftcard-theme-card__brand svg {
+  width: 19px;
+  height: 19px;
+  color: #38e1ff;
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__brand svg { color: #ec4899; }
+.portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__brand svg { color: #d4af37; }
+.portal-giftcard-theme-card__badge {
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__badge {
+  border-color: rgba(236, 72, 153, 0.55);
+  color: #be185d;
+}
+.portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__badge {
+  border-color: rgba(212, 175, 55, 0.65);
+  color: #e8cf8f;
+}
+.portal-v2-shell .portal-giftcard-theme-card .portal-giftcard-theme-card__headline,
+.portal-giftcard-claim .portal-giftcard-theme-card .portal-giftcard-theme-card__headline {
+  margin: 8px 0 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.portal-giftcard-theme-card .portal-giftcard-theme-card__detail {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  opacity: 0.88;
+}
+.portal-giftcard-theme-card .portal-giftcard-theme-card__tagline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.95;
+}
+.portal-giftcard-theme-card__tagline svg {
+  width: 15px;
+  height: 15px;
+  color: #38e1ff;
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__tagline svg { color: #ec4899; }
+.portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__tagline svg { color: #d4af37; }
+.portal-giftcard-theme-card__burst {
+  position: absolute;
+  z-index: 2;
+  right: 22%;
+  top: 44%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.portal-giftcard-theme-card__burst i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7dd3fc;
+  opacity: 0;
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__burst i { background: #f472b6; }
+.portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__burst i { background: #e8cf8f; }
+.portal-giftcard-theme-card__skip {
+  position: absolute;
+  z-index: 4;
+  right: 14px;
+  bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  color: #ffffff;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__skip {
+  border-color: rgba(39, 53, 107, 0.35);
+  background: rgba(255, 255, 255, 0.65);
+  color: #27356b;
+}
+/* Unboxing: one controller for all themes (glow bloom + art lift +
+   shine sweep + particle burst), ~1.5s, then settles opened. */
+.portal-giftcard-theme-card[data-phase="opening"] {
+  animation: portal-giftcard-unbox-card 1.5s ease both;
+}
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__art {
+  animation: portal-giftcard-unbox-art 1.5s ease both;
+}
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__glow {
+  animation: portal-giftcard-unbox-glow 1.5s ease both;
+}
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__shine {
+  animation: portal-giftcard-unbox-shine 1.5s ease both;
+}
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i {
+  animation: portal-giftcard-unbox-burst 1.1s ease-out 0.25s both;
+}
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i:nth-child(2) { --burst-x: 64px; --burst-y: -52px; }
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i:nth-child(3) { --burst-x: -58px; --burst-y: -66px; }
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i:nth-child(4) { --burst-x: 78px; --burst-y: 30px; }
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i:nth-child(5) { --burst-x: -72px; --burst-y: 38px; }
+.portal-giftcard-theme-card[data-phase="opening"] .portal-giftcard-theme-card__burst i:nth-child(6) { --burst-x: 6px; --burst-y: -88px; }
+@keyframes portal-giftcard-unbox-card {
+  0% { transform: scale(0.985); }
+  35% { transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+@keyframes portal-giftcard-unbox-art {
+  0% { transform: translateY(14px) scale(0.96); filter: brightness(0.85); }
+  45% { transform: translateY(-8px) scale(1.04); filter: brightness(1.25); }
+  100% { transform: translateY(0) scale(1); filter: brightness(1.05); }
+}
+@keyframes portal-giftcard-unbox-glow {
+  0% { opacity: 0.35; transform: scale(0.8); }
+  45% { opacity: 1; transform: scale(1.35); }
+  100% { opacity: 0.8; transform: scale(1.1); }
+}
+@keyframes portal-giftcard-unbox-shine {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
+}
+@keyframes portal-giftcard-unbox-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  25% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(var(--burst-x, -40px), var(--burst-y, -70px)) scale(1.15);
+  }
+}
+.portal-giftcard-claim__code {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .portal-giftcard-theme-card { min-height: 208px; }
+  .portal-giftcard-theme-card__body {
+    max-width: 66%;
+    padding: 18px 0 18px 18px;
+  }
+  .portal-v2-shell .portal-giftcard-theme-card .portal-giftcard-theme-card__headline,
+.portal-giftcard-claim .portal-giftcard-theme-card .portal-giftcard-theme-card__headline { font-size: 23px; }
+  .portal-giftcard-theme-card__art { width: 52%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-giftcard-theme-card,
+  .portal-giftcard-theme-card__art,
+  .portal-giftcard-theme-card__glow,
+  .portal-giftcard-theme-card__shine,
+  .portal-giftcard-theme-card__burst i {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /* Support Center user entry (2026-12-12). Same card/button language as
    the gift card center above; list + detail share one flat card. */
 .portal-v2-shell .portal-ticket-center {

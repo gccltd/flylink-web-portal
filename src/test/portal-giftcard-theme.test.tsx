@@ -1,0 +1,188 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { resolveGiftcardTheme } from "../features/user-portal/giftcard/giftcard-theme";
+import { createPortalGiftcardClient } from "../features/user-portal/giftcard/giftcard-client";
+import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
+import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
+
+const CODE = "A".repeat(32);
+const SESSION = "cognito_read_only";
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+test("resolver: three themes, nested snapshot, packaging-only, version forms", () => {
+  expect(resolveGiftcardTheme({ themeId: "tech-future", themeVersion: "v1", packagingId: "tech-hologram" }))
+    .toEqual({ themeId: "tech-future", themeVersion: "v1", packagingId: "tech-hologram", isFallback: false });
+  expect(resolveGiftcardTheme({ redemption: { snapshot: { themeId: "cute-flink", themeVersion: 1, packagingId: "cute-robot" } } }))
+    .toEqual({ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false });
+  expect(resolveGiftcardTheme({ preview: { packagingId: "blackgold-box" } }).themeId).toBe("black-gold");
+  expect(resolveGiftcardTheme("black-gold").packagingId).toBe("blackgold-box");
+  // Mismatched packaging is replaced by the theme's own packaging.
+  expect(resolveGiftcardTheme({ themeId: "cute-flink", packagingId: "blackgold-box" }).packagingId)
+    .toBe("cute-robot");
+});
+
+test("resolver: missing/unknown/malformed input falls back to tech-future, never throws", () => {
+  for (const input of [null, undefined, {}, { themeId: "neon-2099" }, { snapshot: "junk" }, 42, []]) {
+    expect(resolveGiftcardTheme(input)).toEqual({
+      themeId: "tech-future", themeVersion: "v1",
+      packagingId: "tech-hologram", isFallback: true,
+    });
+  }
+});
+
+function jsonResponse(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status, headers: { "content-type": "application/json" },
+  });
+}
+
+test("redeem response theme snapshot is parsed; absent snapshot defaults", async () => {
+  const themed = createPortalGiftcardClient({
+    fetchFn: vi.fn(async () => jsonResponse(200, {
+      redemption: {
+        redemptionRef: "gcr_theme1", status: "credited", kind: "coins",
+        title: "萌系礼包", creditedAt: "2026-12-13T00:00:00.000Z",
+        replayed: false, amountUnits: 100,
+        usage: { issuedUnits: 100, availableUnits: 100, expiresAt: "2026-12-20T00:00:00.000Z" },
+        themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot",
+      },
+    })) as never,
+  });
+  const result = await themed.redeem({ sessionRef: SESSION, code: CODE });
+  expect(result.theme).toEqual({
+    themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false,
+  });
+
+  const plain = createPortalGiftcardClient({
+    fetchFn: vi.fn(async () => jsonResponse(202, {
+      redemption: {
+        redemptionRef: "gcr_theme2", status: "pending", kind: null,
+        title: null, creditedAt: null, replayed: false,
+      },
+    })) as never,
+  });
+  const pending = await plain.redeem({ sessionRef: SESSION, code: CODE });
+  expect(pending.theme.themeId).toBe("tech-future");
+  expect(pending.theme.isFallback).toBe(true);
+});
+
+test("preview returns the snapshot on 200 and null (never throws) on any failure", async () => {
+  const ok = createPortalGiftcardClient({
+    fetchFn: vi.fn(async () => jsonResponse(200, {
+      preview: { snapshot: { themeId: "black-gold", themeVersion: "v1", packagingId: "blackgold-box" } },
+    })) as never,
+  });
+  await expect(ok.preview!({ sessionRef: SESSION, code: CODE })).resolves.toMatchObject({
+    themeId: "black-gold", packagingId: "blackgold-box", isFallback: false,
+  });
+
+  for (const status of [400, 404, 503]) {
+    const gated = createPortalGiftcardClient({
+      fetchFn: vi.fn(async () => jsonResponse(status, { error: { code: "x" } })) as never,
+    });
+    await expect(gated.preview!({ sessionRef: SESSION, code: CODE })).resolves.toBeNull();
+  }
+  const broken = createPortalGiftcardClient({
+    fetchFn: vi.fn(async () => { throw new Error("network"); }) as never,
+  });
+  await expect(broken.preview!({ sessionRef: SESSION, code: CODE })).resolves.toBeNull();
+  await expect(broken.preview!({ sessionRef: SESSION, code: "short" })).resolves.toBeNull();
+});
+
+test("panel: preview themes the confirm step, redeem result unboxes and can skip", async () => {
+  const preview = vi.fn(async () => ({
+    themeId: "black-gold" as const, themeVersion: "v1",
+    packagingId: "blackgold-box" as const, isFallback: false,
+  }));
+  const redeem = vi.fn(async () => ({
+    redemptionRef: "gcr_theme3", status: "credited", kind: "coins" as const,
+    title: "黑金礼包", creditedAt: "2026-12-13T00:00:00.000Z", replayed: false,
+    amountUnits: 500,
+    coinsUsage: { issuedUnits: 500, availableUnits: 500, expiresAt: "2026-12-20T00:00:00.000Z" },
+    subscriptionUsage: null,
+    theme: {
+      themeId: "black-gold" as const, themeVersion: "v1",
+      packagingId: "blackgold-box" as const, isFallback: false,
+    },
+  }));
+  const { container } = render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem, preview }}
+      sessionRef={SESSION}
+      initialCode={CODE}
+    />,
+  );
+  const card = () => container.querySelector(".portal-giftcard-theme-card");
+  expect(card()).toHaveAttribute("data-theme", "tech-future");
+
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  expect(redeem).not.toHaveBeenCalled();
+  expect(preview).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(card()).toHaveAttribute("data-theme", "black-gold"));
+  expect(card()).toHaveAttribute("data-packaging", "blackgold-box");
+
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
+  await vi.waitFor(() => expect(card()).toHaveAttribute("data-phase", "opening"));
+  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  expect(card()).toHaveAttribute("data-phase", "opened");
+  expect(screen.queryByRole("button", { name: "跳过动画" })).not.toBeInTheDocument();
+});
+
+test("panel: preview failure keeps default theme and redemption still works", async () => {
+  const preview = vi.fn(async () => null);
+  const redeem = vi.fn(async () => ({
+    redemptionRef: "gcr_theme4", status: "pending", kind: null,
+    title: null, creditedAt: null, replayed: false, amountUnits: null,
+    coinsUsage: null, subscriptionUsage: null,
+    theme: {
+      themeId: "tech-future" as const, themeVersion: "v1",
+      packagingId: "tech-hologram" as const, isFallback: true,
+    },
+  }));
+  const { container } = render(
+    <PortalGiftcardPanel
+      locale="zh"
+      giftcardClient={{ redeem, preview }}
+      sessionRef={SESSION}
+      initialCode={CODE}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "立即兑换" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
+  expect(await screen.findByText("已受理，正在发放")).toBeInTheDocument();
+  expect(container.querySelector(".portal-giftcard-theme-card"))
+    .toHaveAttribute("data-theme", "tech-future");
+});
+
+test("claim landing: default tech-future face, snapshot prop switches theme", () => {
+  const { container, rerender } = render(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={CODE}
+      registerHref="/register#portal=redeem"
+      onCodeCaptured={vi.fn()}
+      onSignIn={vi.fn()}
+    />,
+  );
+  expect(container.querySelector(".portal-giftcard-theme-card"))
+    .toHaveAttribute("data-theme", "tech-future");
+  rerender(
+    <PortalGiftcardClaimLanding
+      locale="zh"
+      capturedCode={CODE}
+      registerHref="/register#portal=redeem"
+      onCodeCaptured={vi.fn()}
+      onSignIn={vi.fn()}
+      theme={{
+        themeId: "cute-flink", themeVersion: "v1",
+        packagingId: "cute-robot", isFallback: false,
+      }}
+    />,
+  );
+  expect(container.querySelector(".portal-giftcard-theme-card"))
+    .toHaveAttribute("data-theme", "cute-flink");
+});
