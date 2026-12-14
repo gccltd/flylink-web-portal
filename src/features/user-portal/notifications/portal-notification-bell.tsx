@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Bell, LifeBuoy, ReceiptText } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Bell, LifeBuoy, ReceiptText, X } from "lucide-react";
 import {
   countUnreadNotifications,
   type PortalNotification,
@@ -65,33 +66,58 @@ export function PortalNotificationBell({
   onMarkAllRead,
 }: Props) {
   const zh = locale === "zh";
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  // Right-side message drawer over a translucent backdrop (2026-12-14):
+  // the page underneath greys through rgba(25,40,65,0.10), the drawer
+  // itself stays pure white. "closing" keeps it mounted for the 200ms
+  // slide-out so open/close are symmetric.
+  const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
+  const open = phase === "open";
+  const bellRef = useRef<HTMLButtonElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const unreadCount = countUnreadNotifications(notifications);
 
+  const close = useCallback(() => {
+    setPhase((current) => {
+      if (current !== "open") return current;
+      closeTimerRef.current = window.setTimeout(() => { setPhase("closed"); bellRef.current?.focus(); }, 200);
+      return "closing";
+    });
+  }, []);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+  }, []);
+
   useEffect(() => {
-    if (!open) return;
-    function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
+    if (phase === "closed") return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") close();
     }
-    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    // Lock the underlying scrollers (shell main column + body) and
+    // restore their exact prior values on close/unmount.
+    const main = document.querySelector<HTMLElement>(".portal-v2-main");
+    const prevMainOverflow = main?.style.overflowY ?? "";
+    const prevBodyOverflow = document.body.style.overflow;
+    if (main) main.style.overflowY = "hidden";
+    document.body.style.overflow = "hidden";
+    if (phase === "open") closeRef.current?.focus();
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      if (main) main.style.overflowY = prevMainOverflow;
+      document.body.style.overflow = prevBodyOverflow;
     };
-  }, [open ]);
+  }, [phase, close]);
 
   const bellLabel = unreadCount > 0
     ? (zh ? `消息通知，${unreadCount} 条未读` : `Notifications, ${unreadCount} unread`)
     : (zh ? "消息通知" : "Notifications");
 
   return (
-    <div className="portal-v2-notification" ref={rootRef}>
+    <div className="portal-v2-notification">
       <button
+        ref={bellRef}
         type="button"
         className={["portal-v2-topbar-icon-button", "portal-v2-notification-button", open && "active"].filter(Boolean).join(" ")}
         aria-label={bellLabel}
@@ -99,8 +125,11 @@ export function PortalNotificationBell({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          if (!open) onOpen?.();
-          setOpen(!open);
+          if (open) close();
+          else if (phase === "closed") {
+            onOpen?.();
+            setPhase("open");
+          }
         }}
       >
         <Bell aria-hidden="true" />
@@ -110,23 +139,45 @@ export function PortalNotificationBell({
           </span>
         ) : null}
       </button>
-      {open ? (
+      {phase !== "closed" ? createPortal(
+        <>
+        <button
+          type="button"
+          className="portal-v2-notification-backdrop"
+          data-state={phase}
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={close}
+        />
         <div
-          className="portal-v2-notification-panel"
+          className="portal-v2-notification-panel portal-v2-notification-drawer"
+          data-state={phase}
           role="dialog"
+          aria-modal="true"
           aria-label={zh ? "消息通知" : "Notifications"}
         >
           <div className="portal-v2-notification-panel-head">
             <strong>{zh ? "消息通知" : "Notifications"}</strong>
-            {unreadCount > 0 ? (
+            <span className="portal-v2-notification-head-actions">
+              {unreadCount > 0 ? (
+                <button
+                  type="button"
+                  className="portal-v2-notification-mark-read"
+                  onClick={onMarkAllRead}
+                >
+                  {zh ? "全部已读" : "Mark all read"}
+                </button>
+              ) : null}
               <button
+                ref={closeRef}
                 type="button"
-                className="portal-v2-notification-mark-read"
-                onClick={onMarkAllRead}
+                className="portal-v2-notification-close"
+                aria-label={zh ? "关闭" : "Close"}
+                onClick={close}
               >
-                {zh ? "全部已读" : "Mark all read"}
+                <X aria-hidden="true" />
               </button>
-            ) : null}
+            </span>
           </div>
           {notifications.length === 0 ? (
             <p className="portal-v2-notification-empty">
@@ -144,7 +195,7 @@ export function PortalNotificationBell({
                     type="button"
                     className={["portal-v2-notification-item", item.unread && "unread"].filter(Boolean).join(" ")}
                     onClick={() => {
-                      setOpen(false);
+                      close();
                       onSelect(item);
                     }}
                   >
@@ -172,6 +223,8 @@ export function PortalNotificationBell({
               : "Notifications come from support tickets and order/wallet activity."}
           </p>
         </div>
+        </>,
+        document.body,
       ) : null}
     </div>
   );

@@ -31,7 +31,7 @@ async function installSessionMocks(page: import('@playwright/test').Page) {
 // button opens the AI support drawer / legacy support view instead.
 const VIEWS = ['dashboard', 'marketplace', 'wallet', 'redeem', 'referrals', 'start'] as const;
 // #F3F7FC, #E5F0FF, #1677FF, #FFFFFF, #EDF4FC as rgb()
-const NAV_BG = 'rgb(243, 247, 252)';
+const NAV_BG = 'rgb(243, 247, 253)';
 const SELECTED_BG = 'rgb(229, 240, 255)';
 const BRAND = 'rgb(22, 119, 255)';
 const WHITE = 'rgb(255, 255, 255)';

@@ -144,8 +144,46 @@ test('bell opens the notification panel (not orders), badge matches unread, item
   // the badge reflects the mocked data before asserting on it.
   await expect(bell).toHaveAccessibleName(/条未读/, { timeout: 20000 });
 
+  // Global white surface: main page pure white, rail light blue-grey,
+  // topbar white (2026-12-14).
+  const surfaces = await page.evaluate(() => {
+    const bg = (sel: string) => {
+      const el = document.querySelector(sel);
+      return el ? getComputedStyle(el).backgroundColor : null;
+    };
+    return { main: bg('.portal-v2-main'), sidebar: bg('.portal-v2-sidebar'), topbar: bg('.portal-v2-topbar') };
+  });
+  expect(surfaces.main).toBe('rgb(255, 255, 255)');
+  expect(surfaces.topbar).toBe('rgb(255, 255, 255)');
+  expect(surfaces.sidebar).toBe('rgb(243, 247, 253)');
+
   await bell.click();
   const panel = page.getByRole('dialog', { name: '消息通知' });
+  await expect(panel).toBeVisible();
+  // Drawer + translucent backdrop: drawer white/full-height/right edge,
+  // backdrop rgba(25,40,65,0.10), underlying main scroll locked.
+  await expect(page.locator('.portal-v2-notification-backdrop')).toBeVisible();
+  const viewport = page.viewportSize();
+  // Wait out the 200ms slide-in before measuring the settled drawer.
+  await expect.poll(async () => {
+    const box = await panel.boundingBox();
+    return box ? Math.abs((box.x + box.width) - viewport!.width) : 999;
+  }).toBeLessThan(2);
+  const drawerBox = await panel.boundingBox();
+  expect(drawerBox!.height).toBe(viewport!.height);
+  const drawerStyles = await page.evaluate(() => ({
+    drawerBg: getComputedStyle(document.querySelector('.portal-v2-notification-drawer')!).backgroundColor,
+    backdropBg: getComputedStyle(document.querySelector('.portal-v2-notification-backdrop')!).backgroundColor,
+    mainOverflow: getComputedStyle(document.querySelector('.portal-v2-main')!).overflowY,
+  }));
+  expect(drawerStyles.drawerBg).toBe('rgb(255, 255, 255)');
+  expect(drawerStyles.backdropBg).toBe('rgba(25, 40, 65, 0.1)');
+  expect(drawerStyles.mainOverflow).toBe('hidden');
+  await page.screenshot({ path: test.info().outputPath('notification-drawer.png') });
+  // ESC closes and unlocks; reopen for the rest of the flow.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await bell.click();
   await expect(panel).toBeVisible();
   // Not the orders page: still on the dashboard hash, no orders heading.
   await expect(page).toHaveURL(/#portal=dashboard/);

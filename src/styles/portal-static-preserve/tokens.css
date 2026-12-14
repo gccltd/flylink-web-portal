@@ -124,7 +124,7 @@
      shell, navigation and shared-component colours across every view. */
   --portal-bg-primary: #ffffff;
   --portal-bg-secondary: #f5f8fc;
-  --portal-bg-nav: #f3f7fc;
+  --portal-bg-nav: #f3f7fd;
   --portal-text-primary: #172b4d;
   --portal-text-secondary: #64748b;
   --portal-text-nav: #34465e;
@@ -133,8 +133,8 @@
   --portal-brand-hover: #0f66d6;
   --portal-bg-selected: #e5f0ff;
   --portal-bg-hover: #edf4fc;
-  --portal-divider: #e3eaf3;
-  --portal-divider-strong: #d6e1ee;
+  --portal-divider: #e8edf4;
+  --portal-divider-strong: #dce5f0;
   --portal-success: #16a36a;
   --portal-danger: #dc5555;
   --portal-radius-control: 8px;
@@ -145,6 +145,28 @@
   --portal-header-height: 68px;
   --portal-shadow-menu: 0 12px 32px rgba(23, 43, 77, 0.12);
   --portal-shadow-panel: 0 1px 2px rgba(23, 43, 77, 0.04), 0 8px 24px rgba(23, 43, 77, 0.05);
+  /* Global white-surface aliases (Yi, 2026-12-14): one naming layer
+     over the --portal-* tokens above; pages reference these, never a
+     local grey. */
+  --page-bg: #ffffff;
+  --surface-primary: #ffffff;
+  --surface-secondary: #f3f7fd;
+  --sidebar-bg: #f3f7fd;
+  --topbar-bg: #ffffff;
+  --border-subtle: #e8edf4;
+  --border-default: #dce5f0;
+  --brand-primary: #1677ff;
+  --brand-primary-hover: #0969da;
+  --text-primary: #172b4d;
+  --text-secondary: #8491a5;
+  --text-tertiary: #a0aabb;
+  --drawer-backdrop: rgba(25, 40, 65, 0.10);
+  --drawer-bg: #ffffff;
+  --drawer-shadow: -8px 0 32px rgba(25, 40, 65, 0.08);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --transition-ui: 200ms ease;
   background: var(--admin-surface-muted);
   color: var(--admin-text);
   text-rendering: geometricPrecision;

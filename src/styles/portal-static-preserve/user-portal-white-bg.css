@@ -1,0 +1,153 @@
+/*
+ * Global white surface + notification drawer backdrop (Yi, 2026-12-14).
+ * Imported last: every main business page sits on pure white, the rail
+ * keeps its light blue-grey, the topbar stays white, and opening the
+ * message drawer greys the page underneath through one translucent
+ * backdrop while the drawer itself stays white. Component surfaces
+ * (cards, table heads, tabs, status tints) keep their own colours;
+ * only page/shell/main backgrounds are unified here.
+ */
+
+.portal-v2-shell,
+.portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]),
+.portal-v2-shell.portal-v2-shell--web,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"],
+.portal-v2-shell.portal-v2-shell--web:is([data-portal-theme="light"], [data-portal-theme="dark"]):has(.portal-v2-dashboard-column),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme]:has(.portal-orders-panel),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme]:has(.portal-commerce-layout--wallet),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme]:has(.portal-commerce-layout--marketplace),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme]:has(.portal-wallet-first-orders-history),
+.portal-v2-shell.portal-v2-shell--web:has(.portal-orders-panel),
+.portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--wallet),
+.portal-v2-shell.portal-v2-shell--web:has(.portal-commerce-layout--marketplace),
+.portal-v2-shell.portal-v2-shell--web:has(.portal-wallet-first-orders-history) {
+  background-color: var(--page-bg);
+  background-image: none;
+}
+
+.portal-v2-shell .portal-v2-main,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme] > .portal-v2-main,
+.portal-v2-shell[data-portal-theme] .portal-v2-main.portal-v2-main,
+.portal-v2-shell.portal-v2-shell--web > .portal-v2-main,
+.portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column),
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] > .portal-v2-main,
+.portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] .portal-v2-main:has(.portal-v2-dashboard-column),
+.portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-main {
+  background-color: var(--page-bg);
+  background-image: none;
+}
+
+.portal-v2-shell .portal-v2-sidebar,
+.portal-v2-shell.portal-v2-shell--web .portal-v2-sidebar,
+.portal-v2-shell.portal-v2-shell--web:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-sidebar {
+  background-color: var(--sidebar-bg);
+  background-image: none;
+}
+
+.portal-v2-shell .portal-v2-topbar,
+.portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar {
+  background-color: var(--topbar-bg);
+  background-image: none;
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+/* ---- Message notification drawer + backdrop ---- */
+.portal-v2-notification-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  border: 0;
+  padding: 0;
+  background: var(--drawer-backdrop);
+  cursor: default;
+  animation: portal-notification-backdrop-in var(--transition-ui) both;
+}
+.portal-v2-notification-backdrop[data-state="closing"] {
+  animation: portal-notification-backdrop-out var(--transition-ui) both;
+}
+
+.portal-v2-shell .portal-v2-notification-panel.portal-v2-notification-drawer,
+.portal-v2-notification-panel.portal-v2-notification-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--drawer-bg);
+  background-image: none;
+  box-shadow: var(--drawer-shadow);
+  color: var(--text-primary);
+  animation: portal-notification-drawer-in var(--transition-ui) both;
+}
+.portal-v2-notification-panel.portal-v2-notification-drawer[data-state="closing"] {
+  animation: portal-notification-drawer-out var(--transition-ui) both;
+}
+
+.portal-v2-notification-drawer .portal-v2-notification-panel-head {
+  flex: 0 0 auto;
+  min-height: var(--portal-header-height);
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.portal-v2-notification-drawer .portal-v2-notification-panel-head strong { font-size: 16px; }
+.portal-v2-notification-head-actions { display: inline-flex; align-items: center; gap: 4px; }
+.portal-v2-notification-close {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--text-secondary); cursor: pointer;
+}
+.portal-v2-notification-close:hover { background: var(--surface-secondary); color: var(--text-primary); }
+.portal-v2-notification-close svg { width: 18px; height: 18px; }
+.portal-v2-notification-drawer .portal-v2-notification-list {
+  flex: 1 1 auto; max-height: none; overflow-y: auto; padding: 8px 12px;
+}
+.portal-v2-notification-drawer .portal-v2-notification-empty { padding: 20px; color: var(--text-secondary); }
+.portal-v2-notification-drawer .portal-v2-notification-source {
+  flex: 0 0 auto; padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-subtle); color: var(--text-secondary); opacity: 1;
+}
+.portal-v2-notification-drawer .portal-v2-notification-item { border-radius: var(--radius-md); }
+.portal-v2-notification-drawer .portal-v2-notification-item:hover,
+.portal-v2-notification-drawer .portal-v2-notification-item:focus-visible { background: var(--surface-secondary); }
+.portal-v2-notification-drawer .portal-v2-notification-item small { color: var(--text-secondary); }
+
+@keyframes portal-notification-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes portal-notification-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes portal-notification-drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes portal-notification-drawer-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-v2-notification-backdrop,
+  .portal-v2-notification-panel.portal-v2-notification-drawer { animation: none; }
+}
+
+/* Mobile: repeat inside max-width so the force-mobile clone
+   (portal-entry.ts) carries the white surface too, after the older
+   grey mobile rules it clones. Longhand only (clone drops var()
+   background shorthand). */
+@media (max-width: 720px) {
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]),
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-main {
+    background-color: var(--page-bg);
+    background-image: none;
+  }
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-sidebar {
+    background-color: var(--sidebar-bg);
+    background-image: none;
+  }
+  .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-topbar {
+    background-color: var(--topbar-bg);
+    background-image: none;
+  }
+}
