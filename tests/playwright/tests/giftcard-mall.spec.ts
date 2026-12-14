@@ -89,11 +89,14 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   expect(body).not.toContain('8折');
   expect(body).not.toContain('50%');
 
-  // Banner geometry: 90-105px tall on desktop.
+  // Banner geometry: 90-105px tall on desktop (mobile stacks zones).
+  const isDesktop = testInfo.project.name === 'desktop';
   const banner = await page.locator('.portal-giftmall__banner').boundingBox();
   expect(banner).not.toBeNull();
-  expect(banner!.height).toBeGreaterThanOrEqual(90);
-  expect(banner!.height).toBeLessThanOrEqual(105);
+  if (isDesktop) {
+    expect(banner!.height).toBeGreaterThanOrEqual(90);
+    expect(banner!.height).toBeLessThanOrEqual(105);
+  }
 
   await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toBeVisible({ timeout: 15000 });
 
@@ -113,6 +116,7 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
       faceRatio: rect(faces[0]).width / rect(faces[0]).height,
       buttonHeights: buttons.slice(0, 3).map((el) => rect(el).height),
       buttonBottoms: buttons.slice(0, 3).map((el) => Math.round(rect(el).bottom)),
+      cardTops: cards.slice(0, 3).map((el) => Math.round(rect(el).top)),
       faceImgLazy: faces[0].querySelector('img')?.getAttribute('loading'),
       faceImgSrc: faces[0].querySelector('img')?.getAttribute('src') ?? '',
     };
@@ -121,12 +125,19 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   expect(geometry.faceRatio).toBeGreaterThanOrEqual(2.4);
   expect(geometry.faceRatio).toBeLessThanOrEqual(2.8);
   // P1 card at 1440 measured ~450px tall; R2 must be >=25% shorter.
-  expect(geometry.firstCard.height).toBeLessThanOrEqual(338);
+  // (Mobile single-column cards are wider, hence taller faces.)
+  if (isDesktop) {
+    expect(geometry.firstCard.height).toBeLessThanOrEqual(338);
+  }
   for (const height of geometry.buttonHeights) {
     expect(height).toBeGreaterThanOrEqual(40);
     expect(height).toBeLessThanOrEqual(44);
   }
-  expect(new Set(geometry.buttonBottoms).size).toBe(1);
+  // Same-baseline buttons where the first three cards share a row
+  // (mobile emulation stacks them in one column).
+  if (new Set(geometry.cardTops).size === 1) {
+    expect(new Set(geometry.buttonBottoms).size).toBe(1);
+  }
   expect(geometry.faceImgLazy).toBe('lazy');
   expect(geometry.faceImgSrc).toContain('.webp');
 
@@ -147,10 +158,16 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
     await expect(page.getByRole('button', { name: new RegExp(`${name}外观预览`) })).toBeVisible();
   }
-  await page.evaluate(() => window.scrollTo(0, 420));
+  const festivalButton = page.getByRole('button', { name: /节日限定外观预览/ });
+  await festivalButton.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
-  const scrollBefore = await page.evaluate(() => window.scrollY);
-  await page.getByRole('button', { name: /节日限定外观预览/ }).click();
+  const scrollProbe = () => page.evaluate(() => ({
+    windowY: window.scrollY,
+    maxScroller: Math.max(0, ...[...document.querySelectorAll('*')]
+      .map((el) => el.scrollTop)),
+  }));
+  const scrollBefore = await scrollProbe();
+  await festivalButton.click();
   const themeDialog = page.getByRole('dialog', { name: '节日限定完整卡面预览' });
   await expect(themeDialog).toBeVisible();
   await expect(themeDialog.getByText(/后端快照尚未注册/)).toBeVisible();
@@ -161,8 +178,9 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   await themeDialog.getByRole('button', { name: '使用此外观' }).click();
   await expect(themeDialog).toBeHidden();
   await page.waitForTimeout(200);
-  const scrollAfter = await page.evaluate(() => window.scrollY);
-  expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(2);
+  const scrollAfter = await scrollProbe();
+  expect(Math.abs(scrollAfter.windowY - scrollBefore.windowY)).toBeLessThanOrEqual(2);
+  expect(Math.abs(scrollAfter.maxScroller - scrollBefore.maxScroller)).toBeLessThanOrEqual(2);
   await page.evaluate(() => window.scrollTo(0, 0));
 
   // Drawer: 520px, product info on top, packaging grid, fixed
@@ -172,7 +190,9 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
   expect(box).not.toBeNull();
-  expect(Math.round(box!.width)).toBe(520);
+  // 520px on desktop, full-width on small screens.
+  const viewportWidth = page.viewportSize()!.width;
+  expect(Math.round(box!.width)).toBe(Math.min(520, viewportWidth));
   await expect(drawer.getByText('预计支付')).toBeVisible();
   await expect(drawer.getByText('30 Coins')).toBeVisible();
   await expect(drawer.getByText('预计奖励')).toBeVisible();

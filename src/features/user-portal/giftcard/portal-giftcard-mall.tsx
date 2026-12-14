@@ -168,7 +168,10 @@ export function PortalGiftcardMall(props: Props) {
     product: GiftcardMallProduct | null;
   } | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
-  const scrollBeforePreviewRef = useRef<number | null>(null);
+  const scrollBeforePreviewRef = useRef<{
+    windowY: number;
+    scrollers: { element: Element; top: number }[];
+  } | null>(null);
 
   useEffect(() => {
     if (!commerceClient || !sessionRef) {
@@ -233,23 +236,36 @@ export function PortalGiftcardMall(props: Props) {
     setDelivery("link");
   }
 
-  function openThemePreview(id: GiftcardMallAppearanceId) {
+  function openThemePreview(id: GiftcardMallAppearanceId, anchor?: Element | null) {
     // Appearance choice is decoupled from products: selecting a theme
     // never touches the catalog filter or a chosen product.
-    scrollBeforePreviewRef.current = window.scrollY;
+    // Remember every scrollable ancestor (the portal shell scrolls an
+    // inner region on mobile) so closing restores the exact position.
+    const scrollers: { element: Element; top: number }[] = [];
+    let node = anchor?.parentElement ?? null;
+    while (node) {
+      if (node.scrollHeight > node.clientHeight && node.scrollTop > 0) {
+        scrollers.push({ element: node, top: node.scrollTop });
+      }
+      node = node.parentElement;
+    }
+    scrollBeforePreviewRef.current = { windowY: window.scrollY, scrollers };
     setAppearanceId(id);
     setThemePreviewId(id);
   }
 
   function closeThemePreview() {
     setThemePreviewId(null);
-    const y = scrollBeforePreviewRef.current;
+    const saved = scrollBeforePreviewRef.current;
     scrollBeforePreviewRef.current = null;
-    if (y !== null) {
+    if (saved) {
       // The overlay never unmounts the page; restoring explicitly
       // keeps the reader exactly where they opened the preview.
       requestAnimationFrame(() => {
-        try { window.scrollTo(0, y); } catch { /* non-browser env */ }
+        try {
+          window.scrollTo(0, saved.windowY);
+          for (const { element, top } of saved.scrollers) element.scrollTop = top;
+        } catch { /* non-browser env */ }
       });
     }
   }
@@ -480,7 +496,7 @@ export function PortalGiftcardMall(props: Props) {
                     aria-pressed={appearanceId === item.id}
                     aria-label={zh ? `${name}外观预览（${status}）` : `${name} appearance preview (${status})`}
                     className={appearanceId === item.id ? "is-active" : undefined}
-                    onClick={() => openThemePreview(item.id)}>
+                    onClick={(event) => openThemePreview(item.id, event.currentTarget)}>
                     <span className="portal-giftmall__theme-thumb"
                       style={{ background: item.gradient }}>
                       <img src={item.art} alt="" aria-hidden="true"
