@@ -141,7 +141,7 @@ const ReferralRewardsPanel = lazy(() => import("./referrals/portal-referral-pane
 const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then((module) => ({ default: module.PortalOrdersPanel })));
 const PortalWalletFirstOrdersPanel = lazy(() => import("./orders/portal-wallet-first-orders-panel").then((module) => ({ default: module.PortalWalletFirstOrdersPanel })));
 const PortalWalletPanel = lazy(() => import("./wallet/portal-wallet-panel").then((module) => ({ default: module.PortalWalletPanel })));
-const PortalGiftcardPanel = lazy(() => import("./giftcard/portal-giftcard-panel").then((module) => ({ default: module.PortalGiftcardPanel })));
+const PortalGiftcardMall = lazy(() => import("./giftcard/portal-giftcard-mall").then((module) => ({ default: module.PortalGiftcardMall })));
 const PortalGiftcardClaimLanding = lazy(() => import("./giftcard/portal-giftcard-claim-landing").then((module) => ({ default: module.PortalGiftcardClaimLanding })));
 const PortalGuideCenter = lazy(() => import("./guide/portal-guide-center").then((module) => ({ default: module.PortalGuideCenter })));
 const PortalSetupWizard = lazy(() => import("./guide/portal-setup-wizard").then((module) => ({ default: module.PortalSetupWizard })));
@@ -3255,9 +3255,10 @@ export function UserPortalPage({
           ) : null}
           {activeView === "redeem" ? (
             <Suspense fallback={null}>
-            <PortalGiftcardPanel
+            <PortalGiftcardMall
               locale={locale}
               giftcardClient={portalClient.giftcard ?? null}
+              commerceClient={portalClient.commerce ?? null}
               sessionRef={portalSession.sessionRef ?? null}
               sessionGeneration={sessionGeneration}
               initialCode={redeemCode}

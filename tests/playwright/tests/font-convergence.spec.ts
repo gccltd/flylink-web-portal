@@ -254,6 +254,8 @@ test('peer buttons and descriptions share sizes across pages', async ({ page }) 
 
   await page.goto('/web/?v=redeem#portal=redeem', { waitUntil: 'load' });
   await expect(page.getByText('领取礼品卡').first()).toBeVisible({ timeout: 20000 });
+  // Mall is the default tab; redemption sizes live on the redeem tab.
+  await page.getByRole('tab', { name: '礼品卡兑换' }).click();
   await page.waitForTimeout(800);
   expect((await fontOf(page, '.portal-giftcard-btn--primary'))?.size).toBe(16);
   expect((await fontOf(page, '.portal-giftcard-note'))?.size).toBe(12);

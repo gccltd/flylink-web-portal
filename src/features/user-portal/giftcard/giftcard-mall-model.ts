@@ -1,0 +1,127 @@
+// Gift card mall (P1) pure model: product projection + appearances.
+//
+// Products come from the real server catalog (commerce listOffers);
+// nothing here hardcodes a price or a traffic amount. The mall only
+// re-presents catalog offers as giftable cards — gift purchase /
+// issuance has no backend yet, so the UI must never present a
+// completed order, link, or QR code (see portal-giftcard-mall.tsx).
+//
+// Appearances are decoupled from products: any appearance can wrap
+// any product. The backend batch snapshot currently knows three
+// theme ids (tech-future / cute-flink / black-gold); the six mall
+// appearances map onto those three for the Nova preview until the
+// backend/Admin registers the remaining appearance ids — that gap is
+// recorded in the P0 audit, not hidden by inventing snapshot ids.
+
+import type { PortalCoinOffer } from "../commerce/api-contract";
+import type { PortalGiftcardThemeId } from "./giftcard-theme";
+
+export type GiftcardMallCategory = "month" | "quarter" | "year" | "limited";
+
+export type GiftcardMallProduct = {
+  offerRef: string;
+  category: GiftcardMallCategory;
+  titleZh: string;
+  titleEn: string;
+  summaryZh: string;
+  summaryEn: string;
+  /** Catalog price in Coins (server value, never a local constant). */
+  priceCoins: number;
+  /** Plan offers: monthly traffic; data packs: total traffic. */
+  trafficGb: number | null;
+  durationDays: number | null;
+  neverExpires: boolean;
+  /** Server discount for this offer, basis points (0 = none). */
+  discountBasisPoints: number;
+};
+
+export function giftcardMallCategoryOf(offer: PortalCoinOffer): GiftcardMallCategory {
+  if (offer.category === "data_pack") return "limited";
+  const days = offer.delivery.durationDays;
+  if (days <= 31) return "month";
+  if (days <= 100) return "quarter";
+  return "year";
+}
+
+export function giftcardMallProductOf(offer: PortalCoinOffer): GiftcardMallProduct {
+  const plan = offer.category === "plan" ? offer.delivery : null;
+  const pack = offer.category === "data_pack" ? offer.delivery : null;
+  return {
+    offerRef: offer.offerRef,
+    category: giftcardMallCategoryOf(offer),
+    titleZh: offer.title.zh,
+    titleEn: offer.title.en,
+    summaryZh: offer.summary.zh,
+    summaryEn: offer.summary.en,
+    priceCoins: offer.baseCoinUnits,
+    trafficGb: plan ? plan.monthlyTrafficGb : pack ? pack.trafficGb : null,
+    durationDays: plan ? plan.durationDays : null,
+    neverExpires: pack ? pack.neverExpires : false,
+    discountBasisPoints: plan ? plan.discountBasisPoints : 0,
+  };
+}
+
+export type GiftcardMallAppearanceId =
+  | "tech-future"
+  | "scene"
+  | "cute-animal"
+  | "black-business"
+  | "hologram"
+  | "festival";
+
+export type GiftcardMallAppearance = {
+  id: GiftcardMallAppearanceId;
+  nameZh: string;
+  nameEn: string;
+  /** Nova snapshot theme used for the dynamic preview. */
+  previewThemeId: PortalGiftcardThemeId;
+  /** Card-face gradient (presentation only, lazy CSS — no image). */
+  gradient: string;
+  accent: string;
+};
+
+export const GIFTCARD_MALL_APPEARANCES: readonly GiftcardMallAppearance[] = [
+  {
+    id: "tech-future", nameZh: "科技未来", nameEn: "Tech Future",
+    previewThemeId: "tech-future",
+    gradient: "linear-gradient(135deg,#0b2a6b 0%,#2878f0 55%,#66e6ff 100%)",
+    accent: "#2878f0",
+  },
+  {
+    id: "scene", nameZh: "场景氛围", nameEn: "Scene Mood",
+    previewThemeId: "cute-flink",
+    gradient: "linear-gradient(135deg,#123a5c 0%,#2a9d8f 55%,#a7e8bd 100%)",
+    accent: "#2a9d8f",
+  },
+  {
+    id: "cute-animal", nameZh: "萌系动物", nameEn: "Cute Animal",
+    previewThemeId: "cute-flink",
+    gradient: "linear-gradient(135deg,#7b2d8b 0%,#e0459e 55%,#ffc2f2 100%)",
+    accent: "#e0459e",
+  },
+  {
+    id: "black-business", nameZh: "黑色经典商务", nameEn: "Black Business",
+    previewThemeId: "black-gold",
+    gradient: "linear-gradient(135deg,#101114 0%,#2b2b30 55%,#8a6d3b 100%)",
+    accent: "#b08d57",
+  },
+  {
+    id: "hologram", nameZh: "全息科技", nameEn: "Hologram Tech",
+    previewThemeId: "tech-future",
+    gradient: "linear-gradient(135deg,#1b1055 0%,#6846e9 55%,#66e6ff 100%)",
+    accent: "#6846e9",
+  },
+  {
+    id: "festival", nameZh: "节日限定", nameEn: "Festival Limited",
+    previewThemeId: "black-gold",
+    gradient: "linear-gradient(135deg,#5c0e14 0%,#c0392b 55%,#f5b041 100%)",
+    accent: "#c0392b",
+  },
+];
+
+export function giftcardMallAppearanceOf(
+  id: GiftcardMallAppearanceId,
+): GiftcardMallAppearance {
+  return GIFTCARD_MALL_APPEARANCES.find((item) => item.id === id)
+    ?? GIFTCARD_MALL_APPEARANCES[0];
+}

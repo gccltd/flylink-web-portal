@@ -83,6 +83,8 @@ for (const theme of THEMES) {
     const net = await mockSession(page, theme);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#portal=redeem', { waitUntil: 'load' });
+    // Mall is the default tab now; redemption lives on its own tab.
+    await page.getByRole('tab', { name: '礼品卡兑换' }).click();
 
     const card = page.locator('.portal-giftcard-theme-card');
     await expect(card).toBeVisible({ timeout: 15000 });
@@ -130,6 +132,8 @@ test('unknown theme snapshot falls back to tech-future without error', async ({ 
   test.setTimeout(180_000);
   await mockSession(page, { themeId: 'neon-2099', packagingId: 'mystery-box' } as never);
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
+    // Mall is the default tab now; redemption lives on its own tab.
+    await page.getByRole('tab', { name: '礼品卡兑换' }).click();
   const card = page.locator('.portal-giftcard-theme-card');
   await expect(card).toBeVisible({ timeout: 15000 });
   // The panel remounts once when the session hydrates; refill until
