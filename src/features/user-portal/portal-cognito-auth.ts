@@ -507,3 +507,35 @@ export async function portalWriteFetch(
     body: JSON.stringify(body),
   });
 }
+
+/** AI support assistant chat (2026-12-14). Same-origin BFF write
+ *  surface, Bearer <redacted> only: no Idempotency-Key (chat is not a
+ *  business write), no ingress key, credentials omitted. The exact
+ *  path is the only allowlisted assistant entry; the response is an
+ *  SSE stream the caller reads incrementally. The model is only ever
+ *  called server-side (Worker); the browser never holds a model key. */
+export const PORTAL_ASSISTANT_PATH = "/api/write/v1/me/support-assistant/respond";
+
+export async function portalAssistantFetch(
+  path: string,
+  accessToken: string,
+  body: { messages: Array<{ role: "user" | "assistant"; text: string }> },
+  signal?: AbortSignal,
+  fetchImpl: FetchLike = fetch,
+): Promise<Response> {
+  if (path !== PORTAL_ASSISTANT_PATH) {
+    throw new Error("assistant_path_not_allowed");
+  }
+  return fetchImpl(path, {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+      accept: "text/event-stream",
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+}

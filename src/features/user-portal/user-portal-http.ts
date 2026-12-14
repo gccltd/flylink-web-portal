@@ -27,6 +27,8 @@ import {
   portalCognitoResendCode,
   portalCognitoSignUp,
   portalCognitoVerifyTotp,
+  PORTAL_ASSISTANT_PATH,
+  portalAssistantFetch,
   portalReadFetch,
   portalWriteFetch,
   readStoredPortalCognitoEmail,
@@ -711,6 +713,11 @@ export function createHttpUserPortalClient(
   const cognitoWrite = options.cognitoWriteFetch
     ?? ((path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) =>
       portalWriteFetch(path, accessToken, idempotencyKey, body, options.fetchFn ?? fetch));
+  const cognitoAssistant = options.cognitoAssistantFetch
+    ?? ((path: string, accessToken: string,
+      body: { messages: Array<{ role: "user" | "assistant"; text: string }> },
+      signal?: AbortSignal) =>
+      portalAssistantFetch(path, accessToken, body, signal, options.fetchFn ?? fetch));
   const cognitoSignUp = options.cognitoSignUp
     ?? ((email: string, password: string) => portalCognitoSignUp(email, password, options.fetchFn ?? fetch));
   const cognitoConfirmSignUp = options.cognitoConfirmSignUp
@@ -817,6 +824,42 @@ export function createHttpUserPortalClient(
     );
     const method = (init.method ?? "GET").toUpperCase();
     const url = new URL(String(input), "http://localhost");
+    if (method === "POST" && url.pathname === "/api/portal/support-assistant/respond") {
+      // AI support assistant chat: exact path, strict history shape
+      // (user/assistant text turns only, bounded), Bearer <redacted> the
+      // BFF write surface. No Idempotency-Key (not a business write),
+      // no account identifier ever leaves the browser.
+      let parsed: unknown = null;
+      try {
+        parsed = typeof init.body === "string" ? JSON.parse(init.body) : null;
+      } catch { parsed = null; }
+      const messages = (parsed as { messages?: unknown } | null)?.messages;
+      const valid = Array.isArray(messages)
+        && messages.length >= 1 && messages.length <= 20
+        && Object.keys(parsed as Record<string, unknown>).length === 1
+        && messages.every((message) => {
+          if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+          const record = message as Record<string, unknown>;
+          return Object.keys(record).length === 2
+            && (record.role === "user" || record.role === "assistant")
+            && typeof record.text === "string"
+            && [...record.text.trim()].length >= 1
+            && [...record.text.trim()].length <= 2000;
+        })
+        && (messages[messages.length - 1] as { role?: unknown }).role === "user";
+      if (!valid) {
+        return new Response(
+          JSON.stringify({ error: { code: "invalid_body" } }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      }
+      return cognitoAssistant(
+        PORTAL_ASSISTANT_PATH,
+        await cognitoAccessToken(),
+        { messages: messages as Array<{ role: "user" | "assistant"; text: string }> },
+        init.signal ?? undefined,
+      );
+    }
     if (method === "POST") {
       const mappedWrite = mapCognitoMoneyWrite(url.pathname, init);
       if (!mappedWrite) return unavailable();

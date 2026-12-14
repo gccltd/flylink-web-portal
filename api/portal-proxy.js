@@ -9,6 +9,14 @@ const UPSTREAM_ORIGIN = "https://portal.gccwebos.com";
 const SUPPORT_RELAY_ORIGIN = "https://agent-control.flinkvpn.com";
 const SUPPORT_READ_PATH = /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u;
 const SUPPORT_WRITE_PATH = /^\/api\/write\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+\/messages)?$/u;
+// AI support assistant chat (2026-12-14): exact BFF write path,
+// forwarded to the relay user surface (/api/me/support-assistant/
+// respond -> Worker /v1/me/support-assistant/respond, relay kind
+// assistant_chat). Bearer <redacted> no Idempotency-Key (chat is
+// not a business write); the SSE response streams through unbuffered
+// with a longer upstream timeout than ordinary JSON calls.
+const ASSISTANT_BFF_PATH = "/api/write/v1/me/support-assistant/respond";
+const ASSISTANT_UPSTREAM_TIMEOUT_MS = 60_000;
 const PORTAL_COOKIE_NAME = "__Host-PortalSession";
 const PORTAL_CONTEXT_PATTERN = /^portalctx_[0-9a-f]{64}$/u;
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
@@ -87,6 +95,7 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
+  ASSISTANT_BFF_PATH,
 ]);
 
 // Dynamic write paths (one ticket id segment): support replies only.
@@ -348,7 +357,8 @@ export function createPortalApiProxyHandler({
           return;
         }
       }
-      if (bff.surface === "write" && !giftcardPreview) {
+      const assistantChat = bff.pathname === ASSISTANT_BFF_PATH;
+      if (bff.surface === "write" && !giftcardPreview && !assistantChat) {
         bffIdempotencyKey = readHeader(req, "idempotency-key");
         if (!bffIdempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/u.test(bffIdempotencyKey)) {
           sendJson(res, 400, { error: "idempotency_key_required" });
@@ -400,18 +410,24 @@ export function createPortalApiProxyHandler({
       }
     }
 
+    const isAssistantBff = Boolean(bff) && resolved.pathname === ASSISTANT_BFF_PATH;
     const isSupportBff = Boolean(bff)
       && (SUPPORT_READ_PATH.test(resolved.pathname)
         || SUPPORT_WRITE_PATH.test(resolved.pathname));
-    const effectiveUpstreamOrigin = isSupportBff ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
-    const upstreamPathname = isSupportBff
-      ? resolved.pathname.replace(/^\/api\/(?:read|write)\/v1\/me\/support-requests/u, "/api/me/support-requests")
-      : resolved.pathname;
+    const effectiveUpstreamOrigin = isSupportBff || isAssistantBff
+      ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
+    const upstreamPathname = isAssistantBff
+      ? "/api/me/support-assistant/respond"
+      : isSupportBff
+        ? resolved.pathname.replace(/^\/api\/(?:read|write)\/v1\/me\/support-requests/u, "/api/me/support-requests")
+        : resolved.pathname;
     const upstreamUrl = new URL(upstreamPathname, effectiveUpstreamOrigin);
     upstreamUrl.search = resolved.query.toString();
 
     const headers = new Headers({
-      Accept: readHeader(req, "accept") || "application/json",
+      Accept: isAssistantBff
+        ? "text/event-stream"
+        : readHeader(req, "accept") || "application/json",
       Origin: effectiveUpstreamOrigin,
       "Sec-Fetch-Site": "same-origin",
       "X-Portal-Request": "browser-v1",
@@ -445,7 +461,8 @@ export function createPortalApiProxyHandler({
         headers,
         body,
         redirect: "manual",
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+          isAssistantBff ? ASSISTANT_UPSTREAM_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS),
       });
     } catch {
       sendJson(res, 502, { error: "portal_upstream_unavailable" });
@@ -454,6 +471,35 @@ export function createPortalApiProxyHandler({
 
     if (upstream.status >= 300 && upstream.status < 400) {
       sendJson(res, 502, { error: "portal_upstream_redirect_blocked" });
+      return;
+    }
+
+    if (isAssistantBff
+        && (upstream.headers.get("content-type") || "").includes("text/event-stream")
+        && upstream.body
+        && typeof upstream.body.getReader === "function"
+        && typeof res.write === "function") {
+      // Stream SSE chunks as they arrive; never buffer the whole
+      // assistant reply (that would defeat streaming and risk the
+      // response-size cap). Headers mirror the buffered path.
+      res.statusCode = upstream.status;
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Vary", "Cookie, Origin");
+      res.setHeader("Content-Type", upstream.headers.get("content-type"));
+      res.setHeader("X-Accel-Buffering", "no");
+      const reader = upstream.body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) res.write(Buffer.from(value));
+        }
+      } catch {
+        // Upstream stream broke mid-reply; end what we have. The
+        // client treats a truncated stream as a failed reply.
+      } finally {
+        res.end();
+      }
       return;
     }
 
