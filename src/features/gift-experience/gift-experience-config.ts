@@ -122,6 +122,42 @@ export const GIFT_EXPERIENCE_TIMELINE = {
   end: 3.8,
 } as const;
 
+/**
+ * Render-resolution budget for the Nova unboxing stage (clarity
+ * upgrade, 2026-12-14; Yi: 前端模糊达不到视频效果).
+ *
+ * The old cap (~3M pixels, DPR ≤ 2) upscaled on most real screens:
+ * a DPR-3 phone rendered at 2, a Retina 1920×1080 CSS stage at 1.2
+ * instead of 2, and a 2560×1440 stage below CSS resolution (0.9).
+ * Now the stage renders at native device pixels — DPR up to 3,
+ * plus up to 1.25× supersampling on low-DPR desktop displays where
+ * the budget allows — bounded by a pixel budget tiered on device
+ * capability (≈4K on capable hardware, ≈half that on low-core /
+ * low-memory devices). The engine's slow-frame adaptation still
+ * steps the tier down from here, so a weak GPU degrades resolution
+ * instead of frame rate; effects are never simplified.
+ */
+export function resolveGiftExperienceBaseDpr(input: {
+  width: number;
+  height: number;
+  devicePixelRatio: number;
+  hardwareConcurrency?: number;
+  deviceMemory?: number;
+}): number {
+  const { width, height } = input;
+  if (!(width > 0) || !(height > 0)) return 1;
+  const native = input.devicePixelRatio > 0 ? input.devicePixelRatio : 1;
+  // Native pixels first; supersample only low-DPR displays, where
+  // 1 CSS px = 1 device px leaves shader edges visibly aliased.
+  const cap = Math.min(3, native <= 1.5 ? native * 1.25 : native);
+  const lowEnd = (input.hardwareConcurrency !== undefined
+      && input.hardwareConcurrency > 0 && input.hardwareConcurrency <= 4)
+    || (input.deviceMemory !== undefined
+      && input.deviceMemory > 0 && input.deviceMemory <= 2);
+  const budget = lowEnd ? 4_200_000 : 8_300_000;
+  return Math.min(cap, Math.max(0.58, Math.sqrt(budget / (width * height))));
+}
+
 export type ResolvedGiftExperience = {
   snapshot: PortalGiftcardThemeSnapshot;
   config: GiftExperienceThemeConfig;

@@ -171,7 +171,10 @@ export class SkyPainter {
     haze(c, cx + q, cy - .5 * q, q * 3.97, q * 4.31, P.g2, .26);
     haze(c, cx - q, cy, q * 3.5, q * 3.61, P.g1, .24);
     this.tex = document.createElement("canvas");
-    this.W = this.tex.width = Math.min(1540, Math.ceil(w * E.dpr));
+    // Per-pixel sky at (near) backing resolution: the old 1540 cap
+    // upscaled the sky on any wider stage. Painting is idle-sliced
+    // and cached, so the higher cap costs idle time, not frames.
+    this.W = this.tex.width = Math.min(2560, Math.ceil(w * E.dpr));
     this.H = this.tex.height = Math.round(this.W * h / w);
     this.im = this.tex.getContext("2d")!.createImageData(this.W, this.H);
     this.L = rgb(P.g1); this.R = rgb(P.g2); this.A = rgb(P.a); this.B = rgb(P.b);

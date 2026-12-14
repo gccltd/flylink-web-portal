@@ -36,7 +36,9 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { PortalGiftcardThemeId } from "../../user-portal/giftcard/giftcard-theme";
-import { GIFT_EXPERIENCE_TIMELINE } from "../gift-experience-config";
+import {
+  GIFT_EXPERIENCE_TIMELINE, resolveGiftExperienceBaseDpr,
+} from "../gift-experience-config";
 import {
   NOVA_SCHEMES, SkyPainter, at, cachedSky, cubic, fieldAnimation,
   frontLight, pulse, ramp, rayTexture, star, storeSky,
@@ -66,6 +68,9 @@ export type GiftExperienceStats = {
   maxMs: number;
   dpr: number;
   tier: number;
+  /** Actual GL drawing-buffer size (CSS size × effective DPR). */
+  renderWidth: number;
+  renderHeight: number;
   /** Bloom pass active (Nova render-target composite). */
   bloom: boolean;
   /** Celebration fully faded by this phase second (< card settle). */
@@ -118,13 +123,18 @@ const FACE_PALETTES = [
 
 
 const OPENED_AT = GIFT_EXPERIENCE_TIMELINE.completeAt; // settle 2.68s, complete 3.4s
-const DPR_TIERS = [1, 0.85, 0.7, 0.55];
+// Slow-frame steps below the base DPR; the extra floor tier lets
+// weak GPUs shed the higher clarity budget without losing effects.
+const DPR_TIERS = [1, 0.85, 0.7, 0.55, 0.42];
 
 function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const w = canvas.width;
   const h = canvas.height;
+  // Decor was authored against a 1024-wide face; scale its absolute
+  // stroke/radius sizes so the 2048-wide texture looks identical.
+  const s = w / 1024;
   const p = FACE_PALETTES[theme];
   const grad = c.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, p.from);
@@ -147,7 +157,7 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
   for (const [rx, ry, rr] of [[0.82, 0.62, 0.30], [0.82, 0.62, 0.42], [0.82, 0.62, 0.54]] as const) {
     c.beginPath();
     c.ellipse(w * rx, h * ry, w * rr, h * rr * 0.62, -0.35, 0, Math.PI * 2);
-    c.lineWidth = 3;
+    c.lineWidth = 3 * s;
     c.stroke();
   }
   c.globalAlpha = 1;
@@ -157,7 +167,7 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     // Tech: circuit traces with nodes, top-right.
     c.strokeStyle = p.accent;
     c.fillStyle = p.accent;
-    c.lineWidth = 3;
+    c.lineWidth = 3 * s;
     c.globalAlpha = 0.75;
     const traces: [number, number, number, number][] = [
       [0.66, 0.16, 0.84, 0.16], [0.84, 0.16, 0.84, 0.30],
@@ -166,11 +176,11 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     ];
     for (const [x1, y1, x2, y2] of traces) {
       c.beginPath(); c.moveTo(w * x1, h * y1); c.lineTo(w * x2, h * y2); c.stroke();
-      c.beginPath(); c.arc(w * x2, h * y2, 6, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(w * x2, h * y2, 6 * s, 0, Math.PI * 2); c.fill();
     }
     c.globalAlpha = 0.5;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
-      c.beginPath(); c.arc(w * (0.70 + i * 0.055), h * (0.72 + j * 0.09), 3.5, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(w * (0.70 + i * 0.055), h * (0.72 + j * 0.09), 3.5 * s, 0, Math.PI * 2); c.fill();
     }
     c.globalAlpha = 1;
   } else if (theme === 1) {
@@ -181,7 +191,7 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     const rh = h * 0.19;
     c.fillStyle = "#ffffff";
     c.strokeStyle = p.accent;
-    c.lineWidth = 5;
+    c.lineWidth = 5 * s;
     for (const sgn of [-1, 1]) {
       c.beginPath();
       c.roundRect(cx + sgn * rw - rw * 0.30, cy - rh * 1.28, rw * 0.60, rh * 0.72, rw * 0.28);
@@ -193,13 +203,13 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
       c.fillStyle = "#ffffff";
     }
     c.strokeStyle = p.accent;
-    c.lineWidth = 6;
+    c.lineWidth = 6 * s;
     c.beginPath(); c.moveTo(cx, cy - rh); c.lineTo(cx, cy - rh * 1.34); c.stroke();
     c.fillStyle = p.accent;
     c.beginPath(); c.arc(cx, cy - rh * 1.44, rh * 0.14, 0, Math.PI * 2); c.fill();
     c.fillStyle = "#ffffff";
     c.strokeStyle = p.accent;
-    c.lineWidth = 5;
+    c.lineWidth = 5 * s;
     c.beginPath(); c.roundRect(cx - rw, cy - rh, rw * 2, rh * 2, rh * 0.55); c.fill(); c.stroke();
     c.fillStyle = "#27356b";
     for (const sgn of [-1, 1]) {
@@ -209,7 +219,7 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
       c.fillStyle = "#27356b";
     }
     c.strokeStyle = "#27356b";
-    c.lineWidth = 5;
+    c.lineWidth = 5 * s;
     c.beginPath(); c.arc(cx, cy + rh * 0.28, rw * 0.30, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
     c.fillStyle = "rgba(244,114,182,0.65)";
     for (const sgn of [-1, 1]) {
@@ -219,16 +229,16 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     // Black-gold: double gold frame + corner diamonds.
     c.strokeStyle = p.accent;
     c.globalAlpha = 0.9;
-    c.lineWidth = 4;
-    c.beginPath(); c.roundRect(22, 22, w - 44, h - 44, 34); c.stroke();
+    c.lineWidth = 4 * s;
+    c.beginPath(); c.roundRect(22 * s, 22 * s, w - 44 * s, h - 44 * s, 34 * s); c.stroke();
     c.globalAlpha = 0.55;
-    c.lineWidth = 2;
-    c.beginPath(); c.roundRect(38, 38, w - 76, h - 76, 26); c.stroke();
+    c.lineWidth = 2 * s;
+    c.beginPath(); c.roundRect(38 * s, 38 * s, w - 76 * s, h - 76 * s, 26 * s); c.stroke();
     c.globalAlpha = 1;
     c.fillStyle = p.accent;
-    for (const [dx, dy] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22]] as const) {
+    for (const [dx, dy] of [[22 * s, 22 * s], [w - 22 * s, 22 * s], [22 * s, h - 22 * s], [w - 22 * s, h - 22 * s]] as const) {
       c.save(); c.translate(dx, dy); c.rotate(Math.PI / 4);
-      c.fillRect(-9, -9, 18, 18); c.restore();
+      c.fillRect(-9 * s, -9 * s, 18 * s, 18 * s); c.restore();
     }
   }
   c.fillStyle = p.text;
@@ -242,7 +252,7 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     const bx = pad;
     const by = h * 0.26;
     c.strokeStyle = p.accent;
-    c.lineWidth = 2.5;
+    c.lineWidth = 2.5 * s;
     c.beginPath();
     c.roundRect(bx, by, tw + h * 0.09, h * 0.105, h * 0.052);
     c.stroke();
@@ -671,7 +681,8 @@ export function createGiftExperienceEngine(
     }
   }
 
-  // Card with dynamic face texture (1024×640, drawn once per face).
+  // Card with dynamic face texture (2048×1280, drawn once per face;
+  // 2× the old 1024×640 so the settled card stays crisp fullscreen).
   const token = group(scene);
   token.visible = false;
   const shell = new T.Shape();
@@ -689,12 +700,12 @@ export function createGiftExperienceEngine(
   });
   cardGeometry.translate(0, 0, -0.0195);
   const faceCanvas = document.createElement("canvas");
-  faceCanvas.width = 1024;
-  faceCanvas.height = 640;
+  faceCanvas.width = 2048;
+  faceCanvas.height = 1280;
   drawCardFace(faceCanvas, theme, face);
   const faceTexture = new T.CanvasTexture(faceCanvas);
   faceTexture.colorSpace = T.SRGBColorSpace;
-  faceTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  faceTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   faceTexture.minFilter = T.LinearMipmapLinearFilter;
   faceTexture.generateMipmaps = true;
   const cardMaterial = new T.ShaderMaterial({
@@ -880,10 +891,18 @@ export function createGiftExperienceEngine(
     const changed = Math.abs(w - width) > 1 || Math.abs(h - height) > 1;
     width = w;
     height = h;
-    // Source pixel budget: DPR capped so the stage renders ~3M
-    // pixels at most; slow frames step the tier down from there.
-    baseDpr = Math.min(2, window.devicePixelRatio || 1,
-      Math.max(0.58, Math.sqrt(3_000_000 / (w * h))));
+    // Clarity budget: native device pixels (DPR ≤ 3, slight
+    // supersampling on low-DPR desktops) within a capability-tiered
+    // pixel budget; slow frames step the tier down from there. The
+    // bloom target and 2D layers follow via applyDpr, so every
+    // layer renders at the same effective resolution.
+    baseDpr = resolveGiftExperienceBaseDpr({
+      width: w,
+      height: h,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      hardwareConcurrency: navigator.hardwareConcurrency,
+      deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
+    });
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyDpr();
@@ -1233,6 +1252,8 @@ export function createGiftExperienceEngine(
         maxMs: sorted.length ? Math.round(sorted[sorted.length - 1] * 100) / 100 : 0,
         dpr: Math.round(baseDpr * DPR_TIERS[tier] * 100) / 100,
         tier,
+        renderWidth: canvas.width,
+        renderHeight: canvas.height,
         bloom: true,
         celebrationFadeEnd: GIFT_EXPERIENCE_TIMELINE.celebrationFadeEnd,
       };
