@@ -6,6 +6,18 @@ const UPSTREAM_ORIGIN = "https://portal.gccwebos.com";
 // browser only ever calls same-origin /api/read|write/v1/me/support-
 // requests*; this proxy forwards Bearer (+ Idempotency-Key on writes)
 // to the relay and never forwards cookies on that surface.
+//
+// Relay-bound surfaces (support + assistant chat below) bypass the
+// BWH portal read/write proxies, which inject x-flylink-ingress-key
+// from their server env. This BFF must therefore inject the same
+// header itself, server-side only, from the Vercel project env vars
+// PORTAL_READ_RELAY_INGRESS_KEY / PORTAL_WRITE_RELAY_INGRESS_KEY
+// (already configured for Production). The key never reaches the
+// browser: a browser-supplied x-flylink-ingress-key is never
+// forwarded, the header is set only on relay-bound requests (never
+// toward portal.gccwebos.com), and a missing/blank env value fails
+// closed with 503 before any upstream call instead of relaying a
+// request the relay would reject 401.
 const SUPPORT_RELAY_ORIGIN = "https://agent-control.flinkvpn.com";
 const SUPPORT_READ_PATH = /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u;
 const SUPPORT_WRITE_PATH = /^\/api\/write\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+\/messages)?$/u;
@@ -424,6 +436,23 @@ export function createPortalApiProxyHandler({
     const upstreamUrl = new URL(upstreamPathname, effectiveUpstreamOrigin);
     upstreamUrl.search = resolved.query.toString();
 
+    // Server-side relay ingress injection (see SUPPORT_RELAY_ORIGIN
+    // note): read surface uses the read key, write surfaces
+    // (support writes + assistant chat) use the write key, mirroring
+    // the BWH portal read/write proxies. Fail closed when the env
+    // value is missing or blank; never fall back to any
+    // browser-supplied header.
+    let relayIngressKey;
+    if (isSupportBff || isAssistantBff) {
+      relayIngressKey = SUPPORT_READ_PATH.test(resolved.pathname)
+        ? env.PORTAL_READ_RELAY_INGRESS_KEY
+        : env.PORTAL_WRITE_RELAY_INGRESS_KEY;
+      if (typeof relayIngressKey !== "string" || !relayIngressKey.trim()) {
+        sendJson(res, 503, { error: "portal_relay_not_configured" });
+        return;
+      }
+    }
+
     const headers = new Headers({
       Accept: isAssistantBff
         ? "text/event-stream"
@@ -436,6 +465,7 @@ export function createPortalApiProxyHandler({
     if (cookie.cookie) headers.set("Cookie", cookie.cookie);
     if (bffAuthorization) headers.set("Authorization", bffAuthorization);
     if (bffIdempotencyKey) headers.set("Idempotency-Key", bffIdempotencyKey);
+    if (relayIngressKey) headers.set("X-Flylink-Ingress-Key", relayIngressKey);
 
     let body;
     if (method === "POST") {
