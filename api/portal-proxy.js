@@ -38,6 +38,16 @@ const ASSISTANT_BFF_PATH = "/api/write/v1/me/support-assistant/respond";
 // Worker fails closed 503 email_not_configured until a mail
 // provider is configured.
 const GIFT_EMAIL_BFF_PATH = "/api/write/v1/me/giftcard/gift-email";
+// Giftcard mall purchase surface (2026-12-14): purchase + reissue are
+// POST writes and my-gifts is a GET, all on the write surface and all
+// forwarded straight to the relay user surface like gift-email
+// (Bearer <redacted> Idempotency-Key on the POSTs; write ingress injected
+// server-side; cookies never forwarded). The purchase body carries
+// offerRef + themeId; the response carries the claim code — neither
+// is logged here.
+const GIFT_PURCHASE_BFF_PATH = "/api/write/v1/me/giftcard/purchase";
+const GIFT_MY_GIFTS_BFF_PATH = "/api/write/v1/me/giftcard/my-gifts";
+const GIFT_REISSUE_BFF_PATH = /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u;
 const ASSISTANT_UPSTREAM_TIMEOUT_MS = 60_000;
 const PORTAL_COOKIE_NAME = "__Host-PortalSession";
 const PORTAL_CONTEXT_PATTERN = /^portalctx_[0-9a-f]{64}$/u;
@@ -114,16 +124,19 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
-  GIFT_EMAIL_BFF_PATH,
+  "/api/write/v1/me/giftcard/gift-email",
+  "/api/write/v1/me/giftcard/purchase",
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
   ASSISTANT_BFF_PATH,
 ]);
 
-// Dynamic write paths (one ticket id segment): support replies only.
+// Dynamic write paths (one id segment): support replies and gift
+// reissue only.
 const BFF_WRITE_PATH_PATTERNS = [
   /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
+  /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u,
 ];
 
 const BFF_READ_QUERY_PARAMS = new Set([
@@ -353,7 +366,13 @@ export function createPortalApiProxyHandler({
         sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "GET" });
         return;
       }
-      if (bff.surface === "write" && method !== "POST") {
+      const giftcardMyGifts = bff.surface === "write"
+        && bff.pathname === GIFT_MY_GIFTS_BFF_PATH;
+      if (giftcardMyGifts && method !== "GET") {
+        sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "GET" });
+        return;
+      }
+      if (bff.surface === "write" && method !== "POST" && !giftcardMyGifts) {
         sendJson(res, 405, { error: "method_not_allowed" }, { Allow: "POST" });
         return;
       }
@@ -362,7 +381,8 @@ export function createPortalApiProxyHandler({
         sendJson(res, 404, { error: "preview_endpoint_not_enabled" });
         return;
       }
-      if (bff.surface === "write" && !BFF_WRITE_PATHS.has(bff.pathname)
+      if (bff.surface === "write" && !giftcardMyGifts
+        && !BFF_WRITE_PATHS.has(bff.pathname)
         && !BFF_WRITE_PATH_PATTERNS.some((pattern) => pattern.test(bff.pathname))) {
         sendJson(res, 403, { error: "portal_write_not_enabled" });
         return;
@@ -381,7 +401,7 @@ export function createPortalApiProxyHandler({
         }
       }
       const assistantChat = bff.pathname === ASSISTANT_BFF_PATH;
-      if (bff.surface === "write" && !giftcardPreview && !assistantChat) {
+      if (bff.surface === "write" && method === "POST" && !giftcardPreview && !assistantChat) {
         bffIdempotencyKey = readHeader(req, "idempotency-key");
         if (!bffIdempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/u.test(bffIdempotencyKey)) {
           sendJson(res, 400, { error: "idempotency_key_required" });
@@ -435,10 +455,15 @@ export function createPortalApiProxyHandler({
 
     const isAssistantBff = Boolean(bff) && resolved.pathname === ASSISTANT_BFF_PATH;
     const isGiftEmailBff = Boolean(bff) && resolved.pathname === GIFT_EMAIL_BFF_PATH;
+    const isGiftcardPurchaseBff = Boolean(bff)
+      && (resolved.pathname === GIFT_PURCHASE_BFF_PATH
+        || resolved.pathname === GIFT_MY_GIFTS_BFF_PATH
+        || GIFT_REISSUE_BFF_PATH.test(resolved.pathname));
     const isSupportBff = Boolean(bff)
       && (SUPPORT_READ_PATH.test(resolved.pathname)
         || SUPPORT_WRITE_PATH.test(resolved.pathname));
     const effectiveUpstreamOrigin = isSupportBff || isAssistantBff || isGiftEmailBff
+      || isGiftcardPurchaseBff
       ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
     const upstreamPathname = isAssistantBff
       ? "/api/me/support-assistant/respond"
@@ -455,7 +480,7 @@ export function createPortalApiProxyHandler({
     // value is missing or blank; never fall back to any
     // browser-supplied header.
     let relayIngressKey;
-    if (isSupportBff || isAssistantBff || isGiftEmailBff) {
+    if (isSupportBff || isAssistantBff || isGiftEmailBff || isGiftcardPurchaseBff) {
       relayIngressKey = SUPPORT_READ_PATH.test(resolved.pathname)
         ? env.PORTAL_READ_RELAY_INGRESS_KEY
         : env.PORTAL_WRITE_RELAY_INGRESS_KEY;

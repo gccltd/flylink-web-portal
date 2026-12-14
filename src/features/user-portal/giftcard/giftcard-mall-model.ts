@@ -1,10 +1,11 @@
 // Gift card mall (P1) pure model: product projection + appearances.
 //
 // Products come from the real server catalog (commerce listOffers);
-// nothing here hardcodes a price or a traffic amount. The mall only
-// re-presents catalog offers as giftable cards — gift purchase /
-// issuance has no backend yet, so the UI must never present a
-// completed order, link, or QR code (see portal-giftcard-mall.tsx).
+// nothing here hardcodes a price or a traffic amount. The mall
+// re-presents catalog offers as giftable cards; purchase / my-gifts /
+// reissue are wired to the backend (2026-12-14) and a claim link or
+// QR is only ever shown from a confirmed purchase/reissue response
+// (see portal-giftcard-mall.tsx).
 //
 // Appearances are decoupled from products: any appearance can wrap
 // any product. The backend batch snapshot currently knows three
@@ -114,7 +115,8 @@ export type GiftcardMallAppearance = {
   nameZh: string;
   nameEn: string;
   /** Backend snapshot theme id, or null while unregistered （待接入）.
-   * Only non-null appearances may run the Nova dynamic preview. */
+   * Only non-null appearances may run the Nova dynamic preview or be
+   * purchased; pending appearances disable buying. */
   snapshotThemeId: PortalGiftcardThemeId | null;
   /** Formal theme art (WebP). Business text is rendered dynamically
    * on top — no price/traffic/QR is baked into the image. */

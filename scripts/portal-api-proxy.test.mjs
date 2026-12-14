@@ -803,3 +803,139 @@ test("giftcard gift-email forwards to the relay with server-injected ingress, be
   assert.equal(noBearer.statusCode, 401);
   assert.equal(captured.length, 1);
 });
+
+test("giftcard purchase forwards to the relay with server-injected ingress, bearer and idempotency", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({
+        status: 402,
+        body: { error: { code: "insufficient_paid_coins" } },
+      });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/purchase",
+    method: "POST",
+    body: { offerRef: "offer_30_100", themeId: "black-gold" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-purchase-key-0001",
+      "x-flylink-ingress-key": "browser-forged-key",
+      cookie: "__Host-PortalSession=" + "a".repeat(43),
+    },
+  }), res);
+  // Honest 402 passes through; nothing pretends purchased.
+  assert.equal(res.statusCode, 402);
+  assert.equal(JSON.parse(res.body).error.code, "insufficient_paid_coins");
+  assert.equal(captured.length, 1);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/write/v1/me/giftcard/purchase",
+  );
+  assert.match(captured[0].options.headers.get("authorization"), /^Bearer /);
+  assert.equal(captured[0].options.headers.get("idempotency-key"), "giftcard-purchase-key-0001");
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+
+  // Missing idempotency fails closed locally, no upstream call.
+  const noKey = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/purchase",
+    method: "POST",
+    body: { offerRef: "offer_30_100", themeId: "black-gold" },
+    headers: { "content-type": "application/json" },
+  }), noKey);
+  assert.equal(noKey.statusCode, 400);
+  assert.equal(captured.length, 1);
+});
+
+test("giftcard my-gifts GET forwards bearer only on the write surface; POST is 405", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({ body: { items: [], stats: { sent: 0, pending: 0, claimed: 0 } } });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/my-gifts",
+    method: "GET",
+    headers: { "x-flylink-ingress-key": "browser-forged-key" },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(captured.length, 1);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/write/v1/me/giftcard/my-gifts",
+  );
+  assert.equal(captured[0].options.method, "GET");
+  assert.match(captured[0].options.headers.get("authorization"), /^Bearer /);
+  assert.equal(captured[0].options.headers.get("idempotency-key"), null);
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+
+  const post = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/my-gifts",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-purchase-key-0001",
+    },
+  }), post);
+  assert.equal(post.statusCode, 405);
+  assert.equal(captured.length, 1);
+});
+
+test("giftcard reissue forwards to the relay; unlisted giftcard writes fail closed", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({ body: { purchase: { purchaseRef: "gcp_1" } } });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/my-gifts/gcp_1/reissue",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-reissue-key-00001",
+    },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/write/v1/me/giftcard/my-gifts/gcp_1/reissue",
+  );
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+
+  const blocked = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/my-gifts/gcp_1/delete",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-reissue-key-00001",
+    },
+  }), blocked);
+  assert.equal(blocked.statusCode, 403);
+  assert.equal(captured.length, 1);
+});

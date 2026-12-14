@@ -296,6 +296,15 @@ function PortalGiftcardContent({
     request_failed: zh
       ? "发送请求失败，请稍后重试。"
       : "The send request failed. Try again later.",
+    insufficient_paid_coins: zh
+      ? "已购 Coins 余额不足，邮件没有发出。"
+      : "Not enough purchased Coins; nothing was sent.",
+    offer_unavailable: zh
+      ? "该商品暂不可购买，邮件没有发出。"
+      : "That offer is unavailable; nothing was sent.",
+    gift_not_found: zh
+      ? "没有找到这张赠礼记录，邮件没有发出。"
+      : "That gift record was not found; nothing was sent.",
     request_aborted: "",
   }[giftState.code] : "";
 
@@ -326,6 +335,15 @@ function PortalGiftcardContent({
     request_failed: zh
       ? "兑换请求失败，请稍后重试。重复提交同一张卡不会重复到账。"
       : "The redemption request failed. Try again later; resubmitting the same card will not credit twice.",
+    insufficient_paid_coins: zh
+      ? "已购 Coins 余额不足，请充值后再试。"
+      : "Not enough purchased Coins. Top up and try again.",
+    offer_unavailable: zh
+      ? "该商品暂不可购买，请换一个商品再试。"
+      : "That offer is unavailable. Choose another one.",
+    gift_not_found: zh
+      ? "没有找到这张赠礼记录。"
+      : "That gift record was not found.",
     request_aborted: "",
   }[failure.code] : "";
 

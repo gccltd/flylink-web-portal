@@ -471,15 +471,39 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  "/api/write/v1/me/giftcard/gift-email",
+  "/api/write/v1/me/giftcard/purchase",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
 ] as const;
 
-// Dynamic write paths (one ticket id segment), same allowlist discipline
-// as PORTAL_WRITE_PATHS: support replies only.
+// Dynamic write paths (one id segment), same allowlist discipline
+// as PORTAL_WRITE_PATHS: support replies and gift reissue only.
 export const PORTAL_WRITE_PATH_PATTERNS = [
   /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
+  /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u,
 ] as const;
+
+// My-gifts is a GET on the write surface (the purchase backend owns
+// it there, not on the read surface): exact path only, Bearer only,
+// no Idempotency-Key, credentials omitted like every BFF call.
+export const PORTAL_GIFTCARD_MY_GIFTS_PATH = "/api/write/v1/me/giftcard/my-gifts";
+
+export async function portalGiftcardMyGiftsFetch(
+  path: string,
+  accessToken: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<Response> {
+  if (path !== PORTAL_GIFTCARD_MY_GIFTS_PATH) {
+    throw new Error("giftcard_my_gifts_path_not_allowed");
+  }
+  return fetchImpl(path, {
+    method: "GET",
+    credentials: "omit",
+    cache: "no-store",
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+}
 
 export async function portalWriteFetch(
   path: string,

@@ -10,6 +10,7 @@ import {
   giftcardMallProductOf,
 } from "../features/user-portal/giftcard/giftcard-mall-model";
 import type { PortalCoinOffer } from "../features/user-portal/commerce/api-contract";
+import { PortalGiftcardClientError } from "../features/user-portal/giftcard/giftcard-client";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -57,10 +58,15 @@ test("model: categories and projection come from the catalog offer", () => {
   }
 });
 
-test("mall: catalog products, no invented reward ratios, drawer three steps, no fake order", async () => {
+test("mall: catalog products, no invented reward ratios, drawer three steps, wired confirm", async () => {
   const listOffers = vi.fn(async () => [planOffer(30, 100, 30), planOffer(365, 200, 200)]);
+  const purchase = vi.fn(async () => ({
+    purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
+    code: "A".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
+    themeId: "black-gold", status: "pending", replayed: false,
+  }));
   render(
-    <PortalGiftcardMall locale="zh" giftcardClient={{ redeem: vi.fn() }}
+    <PortalGiftcardMall locale="zh" giftcardClient={{ redeem: vi.fn(), purchase }}
       commerceClient={{ listOffers }} sessionRef="cognito_read_only" />,
   );
   expect(screen.getByRole("heading", { name: "礼品卡商城" })).toBeInTheDocument();
@@ -117,8 +123,12 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, no 
   fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
   fireEvent.click(within(drawer).getByRole("button", { name: /二维码赠送/ }));
   fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  expect(within(drawer).getByText(/赠礼购买尚未接入支付与发卡/)).toBeInTheDocument();
-  expect(within(drawer).getByRole("button", { name: /确认订单（未接入）/ })).toBeDisabled();
+  // Confirm states the paid-only rule plainly before any charge.
+  expect(within(drawer).getByText(/已购 Coins（paid）中扣除 30 Coins/)).toBeInTheDocument();
+  expect(within(drawer).getByText(/赠送币和奖励币不能购买礼品卡/)).toBeInTheDocument();
+  expect(within(drawer).getByText(/本人不可兑换；好友须在 90 天内领取/)).toBeInTheDocument();
+  expect(within(drawer).getByRole("button", { name: /确认订单 · 扣 30 已购 Coins/ })).toBeEnabled();
+  expect(purchase).not.toHaveBeenCalled();
 });
 
 test("mall: in-flight catalog request is deduped per client+session", async () => {
@@ -167,7 +177,7 @@ test("redeem tab keeps the existing redemption panel; captured code lands there"
   expect(redeem).not.toHaveBeenCalled();
 });
 
-test("my gifts: frame with explicit not-connected note, no numbers", () => {
+test("my gifts: unwired client keeps the explicit not-connected note, no numbers", () => {
   render(
     <PortalGiftcardMall locale="zh" giftcardClient={{ redeem: vi.fn() }}
       commerceClient={{ listOffers: vi.fn(async () => []) }}
@@ -175,5 +185,131 @@ test("my gifts: frame with explicit not-connected note, no numbers", () => {
   );
   fireEvent.click(screen.getByRole("tab", { name: "我的赠礼" }));
   expect(screen.getByText(/我的赠礼记录接口尚未接入/)).toBeInTheDocument();
-  expect(screen.getAllByText("—")).toHaveLength(4);
+  expect(screen.getAllByText("—")).toHaveLength(3);
+  // Rewards stay honestly pending even though purchase is wired.
+  expect(screen.getByText("待接入")).toBeInTheDocument();
+});
+
+async function openConfirmDrawer() {
+  fireEvent.click(await screen.findByRole("button", { name: /选择包装并购买/ }));
+  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  return drawer;
+}
+
+test("purchase success shows claim link + copy, charges once under double click", async () => {
+  let resolvePurchase: (value: never) => void = () => {};
+  const purchase = vi.fn(() => new Promise((resolve) => {
+    resolvePurchase = resolve as never;
+  }));
+  const onWalletMutation = vi.fn();
+  render(
+    <PortalGiftcardMall locale="zh"
+      giftcardClient={{ redeem: vi.fn(), purchase: purchase as never }}
+      commerceClient={{ listOffers: vi.fn(async () => [planOffer(30, 100, 30)]) }}
+      sessionRef="cognito_read_only" onWalletMutation={onWalletMutation} />,
+  );
+  const drawer = await openConfirmDrawer();
+  const confirm = within(drawer).getByRole("button", { name: /确认订单/ });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(purchase).toHaveBeenCalledTimes(1);
+  expect(purchase).toHaveBeenCalledWith(expect.objectContaining({
+    sessionRef: "cognito_read_only",
+    offerRef: "offer_30_100",
+    themeId: "tech-future",
+    idempotencyKey: expect.stringMatching(/^giftcard-purchase-/),
+  }));
+  expect(within(drawer).getByRole("button", { name: /正在购买/ })).toBeDisabled();
+  resolvePurchase({
+    purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
+    code: "A".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
+    themeId: "tech-future", status: "pending", replayed: false,
+  } as never);
+  expect(await within(drawer).findByText(/购买成功，已扣除 30 已购 Coins/)).toBeInTheDocument();
+  const link = within(drawer).getByLabelText("领取链接") as HTMLInputElement;
+  expect(link.value).toContain(`/#portal=redeem&code=${"A".repeat(32)}`);
+  expect(within(drawer).getByRole("button", { name: /复制领取链接/ })).toBeInTheDocument();
+  expect(within(drawer).getByText(/领取截止/)).toBeInTheDocument();
+  expect(onWalletMutation).toHaveBeenCalledTimes(1);
+});
+
+test("pending appearance cannot buy; confirm explains and stays disabled", async () => {
+  const purchase = vi.fn();
+  render(
+    <PortalGiftcardMall locale="zh"
+      giftcardClient={{ redeem: vi.fn(), purchase }}
+      commerceClient={{ listOffers: vi.fn(async () => [planOffer(30, 100, 30)]) }}
+      sessionRef="cognito_read_only" />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /选择包装并购买/ }));
+  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
+  fireEvent.click(within(drawer).getByRole("button", { name: /^节日限定（待接入）$/ }));
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  expect(within(drawer).getByText(/外观待接入，暂不能用此外观购买/)).toBeInTheDocument();
+  expect(within(drawer).getByRole("button", { name: /此外观待接入，不能购买/ })).toBeDisabled();
+  expect(purchase).not.toHaveBeenCalled();
+});
+
+test("insufficient paid coins errors honestly, offers top-up, retry reuses the key", async () => {
+  const purchase = vi.fn(async (_input: { idempotencyKey?: string }) => {
+    throw new PortalGiftcardClientError("insufficient_paid_coins", false);
+  });
+  const onOpenWallet = vi.fn();
+  render(
+    <PortalGiftcardMall locale="zh"
+      giftcardClient={{ redeem: vi.fn(), purchase }}
+      commerceClient={{ listOffers: vi.fn(async () => [planOffer(30, 100, 30)]) }}
+      sessionRef="cognito_read_only" onOpenWallet={onOpenWallet} />,
+  );
+  const drawer = await openConfirmDrawer();
+  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  expect(await within(drawer).findByText(/已购 Coins 余额不足，未扣费/)).toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  await waitFor(() => expect(purchase).toHaveBeenCalledTimes(2));
+  const keys = purchase.mock.calls.map((call) => call[0].idempotencyKey);
+  expect(keys[0]).toBe(keys[1]);
+  fireEvent.click(within(drawer).getByRole("button", { name: "去充值" }));
+  expect(onOpenWallet).toHaveBeenCalledTimes(1);
+});
+
+test("my gifts lists real items and stats; reissue mints a fresh link after confirm", async () => {
+  const item = {
+    purchaseRef: "gcp_1", offerRef: "offer_30_100", title: "100GB 月度礼品卡",
+    priceCoins: 30, themeId: "tech-future", status: "pending",
+    claimEndAt: "2027-03-14T00:00:00.000Z",
+    createdAt: "2026-12-14T00:00:00.000Z", claimedAt: null,
+  };
+  const myGifts = vi.fn(async () => ({
+    items: [item], stats: { sent: 3, pending: 1, claimed: 2 },
+  }));
+  const reissue = vi.fn(async () => ({
+    purchaseRef: "gcp_1", code: "B".repeat(32),
+    claimEndAt: "2027-03-14T00:00:00.000Z", status: "pending",
+  }));
+  render(
+    <PortalGiftcardMall locale="zh"
+      giftcardClient={{ redeem: vi.fn(), myGifts, reissue }}
+      commerceClient={{ listOffers: vi.fn(async () => []) }}
+      sessionRef="cognito_read_only" />,
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "我的赠礼" }));
+  expect(await screen.findByText("100GB 月度礼品卡")).toBeInTheDocument();
+  expect(screen.getByText("3")).toBeInTheDocument();
+  expect(screen.getByText("2")).toBeInTheDocument();
+  expect(screen.getByText("待领取", { selector: ".portal-giftmall__mine-status" }))
+    .toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /重新生成领取链接/ }));
+  expect(screen.getByText(/旧领取链接将立即失效/)).toBeInTheDocument();
+  expect(reissue).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认重新生成" }));
+  expect(await screen.findByText(/新领取链接已生成，旧链接已失效/)).toBeInTheDocument();
+  const link = screen.getByLabelText("领取链接") as HTMLInputElement;
+  expect(link.value).toContain(`/#portal=redeem&code=${"B".repeat(32)}`);
+  expect(reissue).toHaveBeenCalledWith(expect.objectContaining({
+    sessionRef: "cognito_read_only", purchaseRef: "gcp_1",
+    idempotencyKey: expect.stringMatching(/^giftcard-reissue-/),
+  }));
 });

@@ -3,10 +3,19 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  Check, ChevronRight, Gift, Link2, Package, QrCode, ShieldCheck, Sparkles, X,
+  Check, ChevronRight, Copy, Gift, Link2, QrCode, RefreshCw, ShieldCheck, Sparkles, X,
 } from "lucide-react";
 import type { PortalCoinCommerceClient } from "../commerce/api-contract";
-import type { PortalGiftcardClient, PortalGiftcardPreview } from "./giftcard-client";
+import {
+  PortalGiftcardClientError,
+  type PortalGiftcardClient,
+  type PortalGiftcardErrorCode,
+  type PortalGiftcardMyGift,
+  type PortalGiftcardMyGifts,
+  type PortalGiftcardPreview,
+  type PortalGiftcardPurchase,
+  type PortalGiftcardReissue,
+} from "./giftcard-client";
 import {
   GIFTCARD_MALL_APPEARANCES,
   giftcardMallAppearanceOf,
@@ -29,12 +38,13 @@ import { PortalGiftcardPanel } from "./portal-giftcard-panel";
 //   hardcoded sample products in production. The catalog carries no
 //   original-price field, so no strikethrough price is rendered and
 //   no price is ever derived by a frontend multiplier.
-// - There is no gift-purchase / issuance / my-gifts backend yet and
-//   no server reward-ratio config in production (rewardConfig is
-//   never passed by the page). The banner/card benefit units then
-//   read 待接入 instead of invented 折扣/奖励 percentages, the
-//   confirm step cannot place an order or mint a link/QR, and
-//   我的赠礼 shows the frame with an explicit 未接入 note.
+// - Purchase / my-gifts / reissue are wired to the real backend
+//   (2026-12-14): paid Coins only, buyer cannot redeem, 90-day claim
+//   window, claim link + QR minted only from a confirmed purchase
+//   response. There is still no server reward-ratio config in
+//   production (rewardConfig is never passed by the page), so the
+//   banner/card reward units read 待接入 instead of invented
+//   折扣/奖励 percentages.
 // - Only three appearances have a backend snapshot id
 //   (tech-future / cute-flink / black-gold); the other three are
 //   labelled 待接入 and cannot run the Nova dynamic preview.
@@ -104,6 +114,119 @@ function appearanceStatus(appearance: GiftcardMallAppearance, zh: boolean): stri
   return zh ? "待接入" : "Coming soon";
 }
 
+/** Same claim-link shape the redemption panel already copies. */
+function claimLinkOf(code: string): string {
+  return `${window.location.origin}/#portal=redeem&code=${code}`;
+}
+
+function formatClaimDate(iso: string, zh: boolean): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(zh ? "zh-CN" : "en-US", {
+    year: "numeric", month: "short", day: "numeric",
+  });
+}
+
+const PENDING_GIFT_STATUSES = new Set(["pending", "unclaimed", "issued"]);
+
+function giftStatusLabel(item: PortalGiftcardMyGift, zh: boolean): string {
+  if (item.status === "claimed" || item.claimedAt) return zh ? "已领取" : "Claimed";
+  if (item.status === "expired" || Date.parse(item.claimEndAt) <= Date.now()) {
+    return zh ? "已过期" : "Expired";
+  }
+  if (PENDING_GIFT_STATUSES.has(item.status)) return zh ? "待领取" : "Pending";
+  return item.status;
+}
+
+function isReissuable(item: PortalGiftcardMyGift): boolean {
+  return PENDING_GIFT_STATUSES.has(item.status) && !item.claimedAt
+    && Date.parse(item.claimEndAt) > Date.now();
+}
+
+function purchaseErrorCopy(code: PortalGiftcardErrorCode, zh: boolean): string {
+  switch (code) {
+    case "insufficient_paid_coins":
+      return zh
+        ? "已购 Coins 余额不足，未扣费。赠送币和奖励币不能购买礼品卡，请充值已购 Coins 后再试。"
+        : "Not enough purchased Coins; nothing was charged. Bonus/reward Coins cannot buy gift cards — top up purchased Coins and try again.";
+    case "offer_unavailable":
+      return zh
+        ? "该商品暂不可购买，未扣费。请换一个商品或外观再试。"
+        : "That offer is unavailable; nothing was charged. Choose another product or appearance.";
+    case "not_enabled":
+      return zh ? "礼品卡购买暂未开放，未扣费。" : "Gift card purchase is not open yet; nothing was charged.";
+    case "invalid_session":
+      return zh ? "登录状态已失效，请重新登录后再购买。" : "Your session has expired. Sign in again to buy.";
+    case "rate_limited":
+      return zh ? "操作过于频繁，请稍后再试。" : "Too many attempts. Try again later.";
+    case "gift_not_found":
+      return zh ? "没有找到这张赠礼记录。" : "That gift record was not found.";
+    default:
+      return zh
+        ? "购买请求失败，结果未确认。请重试——重试同一订单不会重复扣费。"
+        : "The purchase request failed and the result is unconfirmed. Retry — retrying the same order will not charge twice.";
+  }
+}
+
+type PurchaseState =
+  | { kind: "idle" }
+  | { kind: "submitting" }
+  | { kind: "success"; purchase: PortalGiftcardPurchase }
+  | { kind: "error"; code: PortalGiftcardErrorCode };
+
+type MyGiftsState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; data: PortalGiftcardMyGifts }
+  | { kind: "error"; code: PortalGiftcardErrorCode };
+
+type ReissueState =
+  | { kind: "confirming" }
+  | { kind: "sending" }
+  | { kind: "done"; result: PortalGiftcardReissue }
+  | { kind: "error"; code: PortalGiftcardErrorCode };
+
+/** Claim link + copy + QR, shared by purchase success and reissue. */
+function ClaimLinkBlock(props: { code: string; zh: boolean; copyKey: string;
+  copiedKey: string | null; onCopied: (key: string | null) => void }) {
+  const { code, zh } = props;
+  const link = claimLinkOf(code);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    import("qrcode")
+      .then(({ default: QRCode }) => QRCode.toDataURL(link, {
+        width: 224, margin: 2, errorCorrectionLevel: "M",
+      }))
+      .then((url) => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(null); });
+    return () => { cancelled = true; };
+  }, [link]);
+  return (
+    <div className="portal-giftmall__claim">
+      <div className="portal-giftmall__claim-link">
+        <input readOnly value={link} aria-label={zh ? "领取链接" : "Claim link"}
+          onFocus={(event) => event.currentTarget.select()} />
+        <button type="button" className="is-secondary"
+          onClick={() => {
+            void navigator.clipboard?.writeText(link)
+              .then(() => props.onCopied(props.copyKey))
+              .catch(() => props.onCopied(null));
+          }}>
+          {props.copiedKey === props.copyKey
+            ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {props.copiedKey === props.copyKey
+            ? (zh ? "已复制" : "Copied") : (zh ? "复制领取链接" : "Copy claim link")}
+        </button>
+      </div>
+      {qrDataUrl ? (
+        <img className="portal-giftmall__claim-qr" src={qrDataUrl}
+          alt={zh ? "领取二维码" : "Claim QR code"} width={168} height={168} />
+      ) : null}
+    </div>
+  );
+}
+
 // In-flight catalog requests are deduped per client + session so a
 // StrictMode double-mount (or a tab round-trip mid-flight) issues a
 // single listOffers call. Settled promises are dropped: the next
@@ -171,6 +294,16 @@ export function PortalGiftcardMall(props: Props) {
     appearanceId: GiftcardMallAppearanceId;
     product: GiftcardMallProduct | null;
   } | null>(null);
+  const [purchaseState, setPurchaseState] = useState<PurchaseState>({ kind: "idle" });
+  const [myGiftsState, setMyGiftsState] = useState<MyGiftsState>({ kind: "idle" });
+  const [reissueStates, setReissueStates] = useState<Record<string, ReissueState>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // One Idempotency-Key per confirm fingerprint: double clicks and
+  // retries of the same order replay instead of charging twice.
+  const purchaseKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const purchaseInFlightRef = useRef(false);
+  const reissueKeysRef = useRef<Record<string, string>>({});
+  const reissueInFlightRef = useRef<Set<string>>(new Set());
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const scrollBeforePreviewRef = useRef<{
     windowY: number;
@@ -194,6 +327,31 @@ export function PortalGiftcardMall(props: Props) {
     return () => { cancelled = true; };
   }, [commerceClient, sessionRef]);
 
+  const giftcardClient = props.giftcardClient ?? null;
+  const myGiftsWired = Boolean(giftcardClient?.myGifts && sessionRef);
+
+  async function loadMyGifts(silent = false) {
+    if (!giftcardClient?.myGifts || !sessionRef) return;
+    if (!silent) setMyGiftsState({ kind: "loading" });
+    try {
+      const data = await giftcardClient.myGifts({ sessionRef });
+      setMyGiftsState({ kind: "ready", data });
+    } catch (error) {
+      const code = error instanceof PortalGiftcardClientError ? error.code : "request_failed";
+      if (code === "invalid_session") props.onSessionInvalid?.();
+      // A silent refresh failure keeps the list already on screen.
+      if (!silent) setMyGiftsState({ kind: "error", code });
+    }
+  }
+
+  useEffect(() => {
+    if (tab === "mine" && myGiftsWired && myGiftsState.kind === "idle") {
+      void loadMyGifts();
+    }
+    // loadMyGifts reads current props; refetch is driven by tab + idle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, myGiftsWired, myGiftsState.kind]);
+
   useEffect(() => {
     if (selected) drawerRef.current?.focus();
   }, [selected]);
@@ -203,7 +361,7 @@ export function PortalGiftcardMall(props: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || novaPreview) return;
       if (themePreviewId) closeThemePreview();
-      else setSelected(null);
+      else if (!purchaseInFlightRef.current) closeDrawer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -238,6 +396,74 @@ export function PortalGiftcardMall(props: Props) {
     setSelected(product);
     setStep(1);
     setDelivery("link");
+    setPurchaseState({ kind: "idle" });
+    setCopiedKey(null);
+  }
+
+  function closeDrawer() {
+    if (purchaseInFlightRef.current) return;
+    setSelected(null);
+    setPurchaseState({ kind: "idle" });
+  }
+
+  async function confirmPurchase() {
+    if (!selected || purchaseInFlightRef.current) return;
+    const themeId = appearance.snapshotThemeId;
+    if (!themeId || !giftcardClient?.purchase || !sessionRef) return;
+    const fingerprint = `${selected.offerRef}:${themeId}`;
+    if (purchaseKeyRef.current?.fingerprint !== fingerprint) {
+      purchaseKeyRef.current = {
+        fingerprint,
+        key: `giftcard-purchase-${crypto.randomUUID()}`,
+      };
+    }
+    purchaseInFlightRef.current = true;
+    setPurchaseState({ kind: "submitting" });
+    try {
+      const purchase = await giftcardClient.purchase({
+        sessionRef,
+        offerRef: selected.offerRef,
+        themeId,
+        idempotencyKey: purchaseKeyRef.current.key,
+      });
+      purchaseKeyRef.current = null;
+      setPurchaseState({ kind: "success", purchase });
+      props.onWalletMutation?.();
+      // The sent list changed; refetch next time 我的赠礼 opens.
+      setMyGiftsState({ kind: "idle" });
+    } catch (error) {
+      const code = error instanceof PortalGiftcardClientError ? error.code : "request_failed";
+      if (code === "invalid_session") props.onSessionInvalid?.();
+      // Keep the key: retrying this confirm replays, never re-charges.
+      setPurchaseState({ kind: "error", code });
+    } finally {
+      purchaseInFlightRef.current = false;
+    }
+  }
+
+  async function confirmReissue(item: PortalGiftcardMyGift) {
+    if (!giftcardClient?.reissue || !sessionRef) return;
+    if (reissueInFlightRef.current.has(item.purchaseRef)) return;
+    reissueKeysRef.current[item.purchaseRef] ??=
+      `giftcard-reissue-${crypto.randomUUID()}`;
+    reissueInFlightRef.current.add(item.purchaseRef);
+    setReissueStates((prev) => ({ ...prev, [item.purchaseRef]: { kind: "sending" } }));
+    try {
+      const result = await giftcardClient.reissue({
+        sessionRef,
+        purchaseRef: item.purchaseRef,
+        idempotencyKey: reissueKeysRef.current[item.purchaseRef],
+      });
+      delete reissueKeysRef.current[item.purchaseRef];
+      setReissueStates((prev) => ({ ...prev, [item.purchaseRef]: { kind: "done", result } }));
+      void loadMyGifts(true);
+    } catch (error) {
+      const code = error instanceof PortalGiftcardClientError ? error.code : "request_failed";
+      if (code === "invalid_session") props.onSessionInvalid?.();
+      setReissueStates((prev) => ({ ...prev, [item.purchaseRef]: { kind: "error", code } }));
+    } finally {
+      reissueInFlightRef.current.delete(item.purchaseRef);
+    }
   }
 
   function openThemePreview(id: GiftcardMallAppearanceId, anchor?: Element | null) {
@@ -346,22 +572,135 @@ export function PortalGiftcardMall(props: Props) {
         <div className="portal-giftmall__mine">
           <div className="portal-giftmall__stats">
             {[
-              zh ? "已赠送" : "Sent",
-              zh ? "待领取" : "Pending",
-              zh ? "已领取" : "Claimed",
-              zh ? "累计奖励" : "Rewards",
-            ].map((label) => (
-              <div key={label} className="portal-giftmall__stat">
-                <span>{label}</span>
-                <strong>—</strong>
+              { label: zh ? "已赠送" : "Sent",
+                value: myGiftsState.kind === "ready" ? myGiftsState.data.stats.sent : "—" },
+              { label: zh ? "待领取" : "Pending",
+                value: myGiftsState.kind === "ready" ? myGiftsState.data.stats.pending : "—" },
+              { label: zh ? "已领取" : "Claimed",
+                value: myGiftsState.kind === "ready" ? myGiftsState.data.stats.claimed : "—" },
+              // Reward rules are still not configured server-side;
+              // this stays an honest 待接入, never an invented number.
+              { label: zh ? "累计奖励" : "Rewards", value: zh ? "待接入" : "Pending" },
+            ].map((stat) => (
+              <div key={stat.label} className="portal-giftmall__stat">
+                <span>{stat.label}</span>
+                <strong>{stat.value}</strong>
               </div>
             ))}
           </div>
-          <p className="portal-giftmall__notice" role="status">
-            {zh
-              ? "我的赠礼记录接口尚未接入，接入后这里会显示你赠送的礼品卡与领取状态。"
-              : "My-gifts records are not connected yet; your sent cards and claim status will appear here once they are."}
-          </p>
+          {!myGiftsWired ? (
+            <p className="portal-giftmall__notice" role="status">
+              {zh
+                ? "我的赠礼记录接口尚未接入，接入后这里会显示你赠送的礼品卡与领取状态。"
+                : "My-gifts records are not connected yet; your sent cards and claim status will appear here once they are."}
+            </p>
+          ) : myGiftsState.kind === "loading" || myGiftsState.kind === "idle" ? (
+            <p className="portal-giftmall__notice" role="status" aria-busy="true">
+              {zh ? "正在读取我的赠礼…" : "Loading your gifts…"}
+            </p>
+          ) : myGiftsState.kind === "error" ? (
+            <div className="portal-giftmall__notice" role="alert">
+              <span>{myGiftsState.code === "not_enabled"
+                ? (zh ? "我的赠礼暂未开放。" : "My gifts is not open yet.")
+                : (zh ? "我的赠礼读取失败，请稍后重试。" : "Could not load your gifts. Try again later.")}</span>
+              <button type="button" className="is-secondary"
+                onClick={() => void loadMyGifts()}>
+                <RefreshCw aria-hidden="true" />
+                {zh ? "重试" : "Retry"}
+              </button>
+            </div>
+          ) : myGiftsState.data.items.length === 0 ? (
+            <p className="portal-giftmall__notice" role="status">
+              {zh
+                ? "你还没有赠送过礼品卡。在商城购买后，赠礼记录与领取状态会显示在这里。"
+                : "You have not sent any gift cards yet. Purchases will appear here with their claim status."}
+            </p>
+          ) : (
+            <ul className="portal-giftmall__mine-list">
+              {myGiftsState.data.items.map((item) => {
+                const reissue = reissueStates[item.purchaseRef];
+                return (
+                  <li key={item.purchaseRef} className="portal-giftmall__mine-item">
+                    <div className="portal-giftmall__mine-main">
+                      <div>
+                        <strong>{item.title}</strong>
+                        <span>
+                          {zh
+                            ? `${item.priceCoins} Coins · 购买于 ${formatClaimDate(item.createdAt, zh)}`
+                            : `${item.priceCoins} Coins · bought ${formatClaimDate(item.createdAt, zh)}`}
+                        </span>
+                        <span>
+                          {item.claimedAt
+                            ? (zh
+                              ? `领取于 ${formatClaimDate(item.claimedAt, zh)}`
+                              : `Claimed ${formatClaimDate(item.claimedAt, zh)}`)
+                            : (zh
+                              ? `领取截止 ${formatClaimDate(item.claimEndAt, zh)}`
+                              : `Claim by ${formatClaimDate(item.claimEndAt, zh)}`)}
+                        </span>
+                      </div>
+                      <em className="portal-giftmall__mine-status">
+                        {giftStatusLabel(item, zh)}
+                      </em>
+                    </div>
+                    {isReissuable(item) && giftcardClient?.reissue ? (
+                      <div className="portal-giftmall__mine-actions">
+                        {reissue?.kind === "confirming" ? (
+                          <>
+                            <span role="status">
+                              {zh
+                                ? "重新生成后，旧领取链接将立即失效。确认重新生成？"
+                                : "The old claim link stops working immediately. Regenerate?"}
+                            </span>
+                            <button type="button" className="is-primary"
+                              onClick={() => void confirmReissue(item)}>
+                              {zh ? "确认重新生成" : "Regenerate"}
+                            </button>
+                            <button type="button" className="is-secondary"
+                              onClick={() => setReissueStates((prev) => {
+                                const next = { ...prev };
+                                delete next[item.purchaseRef];
+                                return next;
+                              })}>
+                              {zh ? "取消" : "Cancel"}
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="is-secondary"
+                            disabled={reissue?.kind === "sending"}
+                            onClick={() => setReissueStates((prev) => ({
+                              ...prev, [item.purchaseRef]: { kind: "confirming" },
+                            }))}>
+                            <RefreshCw aria-hidden="true" />
+                            {reissue?.kind === "sending"
+                              ? (zh ? "正在重新生成…" : "Regenerating…")
+                              : (zh ? "重新生成领取链接" : "Regenerate claim link")}
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                    {reissue?.kind === "error" ? (
+                      <p className="portal-giftmall__error" role="alert">
+                        {purchaseErrorCopy(reissue.code, zh)}
+                      </p>
+                    ) : null}
+                    {reissue?.kind === "done" ? (
+                      <div className="portal-giftmall__reissued">
+                        <p role="status">
+                          {zh
+                            ? `新领取链接已生成，旧链接已失效。领取截止 ${formatClaimDate(reissue.result.claimEndAt, zh)}，请把新链接发给朋友。`
+                            : `New claim link created; the old one no longer works. Claim by ${formatClaimDate(reissue.result.claimEndAt, zh)}.`}
+                        </p>
+                        <ClaimLinkBlock code={reissue.result.code} zh={zh}
+                          copyKey={`reissue:${item.purchaseRef}`}
+                          copiedKey={copiedKey} onCopied={setCopiedKey} />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       ) : null}
 
@@ -411,7 +750,7 @@ export function PortalGiftcardMall(props: Props) {
               </li>
             ))}
             <li className="portal-giftmall__flow-note">
-              {zh ? "购买功能待接入，当前不会扣费" : "Purchase not connected yet; nothing is charged"}
+              {zh ? "仅扣已购 Coins，赠送币/奖励币不能购买" : "Purchased Coins only; bonus/reward Coins cannot buy"}
             </li>
           </ol>
 
@@ -573,7 +912,7 @@ export function PortalGiftcardMall(props: Props) {
 
       {selected ? createPortal(
         <div className="portal-v2-shell portal-giftmall-portal">
-        <div className="portal-giftmall__scrim" onClick={() => setSelected(null)}>
+        <div className="portal-giftmall__scrim" onClick={closeDrawer}>
           <div ref={drawerRef} tabIndex={-1} role="dialog" aria-modal="true"
             aria-label={zh ? "购买礼品卡" : "Buy a gift card"}
             className="portal-giftmall__drawer"
@@ -581,7 +920,7 @@ export function PortalGiftcardMall(props: Props) {
             <div className="portal-giftmall__drawer-head">
               <h3>{zh ? "赠送礼品卡" : "Gift this card"}</h3>
               <button type="button" aria-label={zh ? "关闭" : "Close"}
-                onClick={() => setSelected(null)}>
+                onClick={closeDrawer}>
                 <X aria-hidden="true" />
               </button>
             </div>
@@ -634,7 +973,7 @@ export function PortalGiftcardMall(props: Props) {
                         aria-pressed={active}
                         aria-label={`${name}（${status}）`}
                         className={active ? "is-active" : undefined}
-                        onClick={() => setAppearanceId(item.id)}>
+                        onClick={() => { setAppearanceId(item.id); setPurchaseState({ kind: "idle" }); }}>
                         <span className="portal-giftmall__theme-thumb"
                           style={{ background: item.gradient }}>
                           <img src={item.art} alt="" aria-hidden="true"
@@ -678,7 +1017,7 @@ export function PortalGiftcardMall(props: Props) {
                 </div>
               ) : null}
 
-              {step === 3 ? (
+              {step === 3 && purchaseState.kind !== "success" ? (
                 <div className="portal-giftmall__confirm">
                   <dl>
                     <div><dt>{zh ? "商品" : "Product"}</dt>
@@ -696,10 +1035,47 @@ export function PortalGiftcardMall(props: Props) {
                       <dd>{selected.priceCoins} Coins</dd></div>
                   </dl>
                   <p className="portal-giftmall__notice" role="status">
-                    <Package aria-hidden="true" />
+                    <ShieldCheck aria-hidden="true" />
                     {zh
-                      ? "赠礼购买尚未接入支付与发卡，接入后可在此确认订单并生成赠送链接/二维码。现在不会扣费，也不会生成礼品卡。"
-                      : "Gift purchase is not connected to payment or issuance yet. Nothing is charged and no card is created here."}
+                      ? `确认后将从你的已购 Coins（paid）中扣除 ${selected.priceCoins} Coins；赠送币和奖励币不能购买礼品卡。仅限赠送其他账户，本人不可兑换；好友须在 90 天内领取，过期未领取将失效。`
+                      : `Confirming deducts ${selected.priceCoins} purchased Coins (paid) only; bonus and reward Coins cannot buy gift cards. Another account only — the buyer cannot redeem it — and your friend must claim within 90 days.`}
+                  </p>
+                  {!appearance.snapshotThemeId ? (
+                    <p className="portal-giftmall__error" role="alert">
+                      {zh
+                        ? `「${appearance.nameZh}」外观待接入，暂不能用此外观购买。请返回第一步换一个已接入外观。`
+                        : `The ${appearance.nameEn} appearance is not connected yet and cannot be purchased. Go back and choose an available appearance.`}
+                    </p>
+                  ) : null}
+                  {purchaseState.kind === "error" ? (
+                    <div className="portal-giftmall__error" role="alert">
+                      <span>{purchaseErrorCopy(purchaseState.code, zh)}</span>
+                      {purchaseState.code === "insufficient_paid_coins" && props.onOpenWallet ? (
+                        <button type="button" className="is-secondary"
+                          onClick={() => { closeDrawer(); props.onOpenWallet?.(); }}>
+                          {zh ? "去充值" : "Top up"}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {purchaseState.kind === "success" ? (
+                <div className="portal-giftmall__success">
+                  <p className="portal-giftmall__success-head" role="status">
+                    <Check aria-hidden="true" />
+                    {zh
+                      ? `购买成功，已扣除 ${purchaseState.purchase.priceCoins} 已购 Coins。把领取链接或二维码发给朋友即可。`
+                      : `Purchased — ${purchaseState.purchase.priceCoins} purchased Coins deducted. Send the claim link or QR code to your friend.`}
+                  </p>
+                  <ClaimLinkBlock code={purchaseState.purchase.code} zh={zh}
+                    copyKey="purchase" copiedKey={copiedKey} onCopied={setCopiedKey} />
+                  <p className="portal-giftmall__notice" role="status">
+                    <ShieldCheck aria-hidden="true" />
+                    {zh
+                      ? `领取截止 ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)}（90 天内）。仅限赠送其他账户，本人不可兑换；谁持有链接谁就能领取，请勿转发给无关的人。链接丢失可在「我的赠礼」重新生成（旧链接失效）。`
+                      : `Claim by ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)} (within 90 days). Another account only; whoever holds the link can claim, so do not forward it. Lost it? Regenerate in My Gifts (the old link stops working).`}
                   </p>
                 </div>
               ) : null}
@@ -721,21 +1097,49 @@ export function PortalGiftcardMall(props: Props) {
                 </div>
               </dl>
               <div className="portal-giftmall__drawer-actions">
-                {step > 1 ? (
-                  <button type="button" className="is-secondary"
-                    onClick={() => setStep((step - 1) as 1 | 2)}>
-                    {zh ? "上一步" : "Back"}
-                  </button>
-                ) : null}
-                {step < 3 ? (
-                  <button type="button" className="is-primary"
-                    onClick={() => setStep((step + 1) as 2 | 3)}>
-                    {zh ? "下一步" : "Next"}
-                  </button>
+                {purchaseState.kind === "success" ? (
+                  <>
+                    <button type="button" className="is-secondary"
+                      onClick={() => { closeDrawer(); setTab("mine"); }}>
+                      {zh ? "查看我的赠礼" : "View my gifts"}
+                    </button>
+                    <button type="button" className="is-primary" onClick={closeDrawer}>
+                      {zh ? "完成" : "Done"}
+                    </button>
+                  </>
                 ) : (
-                  <button type="button" className="is-primary" disabled>
-                    {zh ? "确认订单（未接入）" : "Confirm order (not connected)"}
-                  </button>
+                  <>
+                    {step > 1 ? (
+                      <button type="button" className="is-secondary"
+                        disabled={purchaseState.kind === "submitting"}
+                        onClick={() => {
+                          setPurchaseState({ kind: "idle" });
+                          setStep((step - 1) as 1 | 2);
+                        }}>
+                        {zh ? "上一步" : "Back"}
+                      </button>
+                    ) : null}
+                    {step < 3 ? (
+                      <button type="button" className="is-primary"
+                        onClick={() => setStep((step + 1) as 2 | 3)}>
+                        {zh ? "下一步" : "Next"}
+                      </button>
+                    ) : (
+                      <button type="button" className="is-primary"
+                        disabled={!appearance.snapshotThemeId
+                          || !giftcardClient?.purchase || !sessionRef
+                          || purchaseState.kind === "submitting"}
+                        onClick={() => void confirmPurchase()}>
+                        {purchaseState.kind === "submitting"
+                          ? (zh ? "正在购买…" : "Purchasing…")
+                          : !appearance.snapshotThemeId
+                            ? (zh ? "此外观待接入，不能购买" : "Appearance pending — cannot buy")
+                            : (zh
+                              ? `确认订单 · 扣 ${selected.priceCoins} 已购 Coins`
+                              : `Confirm · ${selected.priceCoins} purchased Coins`)}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

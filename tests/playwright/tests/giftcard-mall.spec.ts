@@ -5,7 +5,7 @@
 // cards (wide face, dual benefit lines, capsule buy button), six
 // appearances with honest 已接入/待接入 status and full-face preview
 // that preserves scroll, 520px drawer three steps ending in an
-// honest not-connected confirm, my-gifts frame, redemption tab
+// paid-coins confirm + success link, my-gifts list, redemption tab
 // preserved, no horizontal overflow 320-1920. Screenshots are
 // labelled mock evidence. Headless Chrome runs with --mute-audio
 // (playwright.config.ts launch args).
@@ -65,12 +65,34 @@ async function mockMall(page: Page) {
   await page.route('**/api/portal/security/current', (r) => r.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ security: {} }),
   }));
+  await page.route('**/api/portal/giftcard/purchase', (r) => r.fulfill({
+    status: 201, contentType: 'application/json',
+    body: JSON.stringify({ purchase: {
+      purchaseRef: 'gfp_' + 'a'.repeat(32), offerRef: 'offer_mall_100gb_m',
+      priceCoins: 30, code: 'MOCKCODE' + 'x'.repeat(24),
+      claimEndAt: new Date(now.getTime() + 90 * 86400_000).toISOString(),
+      themeId: 'black-gold', status: 'pending', replayed: false,
+    } }),
+  }));
+  await page.route('**/api/portal/giftcard/my-gifts', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      items: [{
+        purchaseRef: 'gfp_' + 'a'.repeat(32), offerRef: 'offer_mall_100gb_m',
+        title: '100GB 月度礼品卡', priceCoins: 30, themeId: 'black-gold',
+        status: 'pending',
+        claimEndAt: new Date(now.getTime() + 90 * 86400_000).toISOString(),
+        createdAt: now.toISOString(), claimedAt: null,
+      }],
+      stats: { sent: 1, pending: 1, claimed: 0 },
+    }),
+  }));
   await page.route('**/api/portal/payments/current*', (r) => r.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }),
   }));
 }
 
-test('mall default tab, compact banner/cards, themes, drawer steps, honest confirm', async ({ page }, testInfo) => {
+test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins confirm', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await mockMall(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -210,14 +232,20 @@ test('mall default tab, compact banner/cards, themes, drawer steps, honest confi
   await drawer.getByRole('button', { name: '下一步' }).click();
   await drawer.getByRole('button', { name: /二维码赠送/ }).click();
   await drawer.getByRole('button', { name: '下一步' }).click();
-  await expect(drawer.getByText(/赠礼购买尚未接入支付与发卡/)).toBeVisible();
-  await expect(drawer.getByRole('button', { name: /确认订单（未接入）/ })).toBeDisabled();
+  await expect(drawer.getByText(/确认后将从你的已购 Coins（paid）中扣除 30 Coins/)).toBeVisible();
+  await expect(drawer.getByText(/本人不可兑换；好友须在 90 天内领取/)).toBeVisible();
+  const confirm = drawer.getByRole('button', { name: /确认订单 · 扣 30 已购 Coins/ });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(drawer.getByText(/购买成功，已扣除 30 已购 Coins/)).toBeVisible({ timeout: 15000 });
+  await expect(drawer.getByLabel('领取链接')).toHaveValue(/#portal=redeem&code=/);
   await drawer.getByRole('button', { name: '关闭' }).click();
   await expect(drawer).toBeHidden();
 
-  // My gifts frame, no fabricated numbers.
+  // My gifts: real list + stats from the mocked backend.
   await page.getByRole('tab', { name: '我的赠礼' }).click();
-  await expect(page.getByText(/我的赠礼记录接口尚未接入/)).toBeVisible();
+  await expect(page.getByText('已赠送')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('待领取').first()).toBeVisible();
 
   // Redemption preserved on its tab.
   await page.getByRole('tab', { name: '礼品卡兑换' }).click();

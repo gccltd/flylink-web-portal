@@ -7804,6 +7804,36 @@
 .portal-v2-shell .portal-giftmall__drawer-actions .is-primary { border: 0; background: linear-gradient(90deg, #2878f0 0%, #4da3ff 100%); color: #ffffff; }
 .portal-v2-shell .portal-giftmall__drawer-actions .is-primary:disabled { opacity: 0.55; cursor: not-allowed; }
 .portal-v2-shell .portal-giftmall__drawer-actions .is-secondary { border: 1px solid #dce5f2; background: #ffffff; color: #172b50; }
+.portal-v2-shell .portal-giftmall__error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid #f3c2c2; border-radius: 13px; background: #fdf1f1; padding: 14px 16px; color: #9c2b2b; margin: 0; }
+.portal-v2-shell .portal-giftmall__error .is-secondary,
+.portal-v2-shell .portal-giftmall__notice .is-secondary,
+.portal-v2-shell .portal-giftmall__mine-actions .is-secondary,
+.portal-v2-shell .portal-giftmall__mine-actions .is-primary,
+.portal-v2-shell .portal-giftmall__claim-link .is-secondary { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.portal-v2-shell .portal-giftmall__error .is-secondary,
+.portal-v2-shell .portal-giftmall__notice .is-secondary,
+.portal-v2-shell .portal-giftmall__mine-actions .is-secondary,
+.portal-v2-shell .portal-giftmall__claim-link .is-secondary { border: 1px solid #dce5f2; background: #ffffff; color: #2878f0; }
+.portal-v2-shell .portal-giftmall__mine-actions .is-primary { border: 0; background: linear-gradient(90deg, #2878f0 0%, #4da3ff 100%); color: #ffffff; }
+.portal-v2-shell .portal-giftmall__mine-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.portal-v2-shell .portal-giftmall__mine-actions svg,
+.portal-v2-shell .portal-giftmall__claim-link svg { width: 15px; height: 15px; }
+.portal-v2-shell .portal-giftmall__success { display: grid; gap: 14px; }
+.portal-v2-shell .portal-giftmall__success-head { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; color: #172b50; }
+.portal-v2-shell .portal-giftmall__success-head svg { width: 20px; height: 20px; color: #1d9d66; flex: 0 0 auto; }
+.portal-v2-shell .portal-giftmall__claim { display: grid; gap: 12px; justify-items: center; }
+.portal-v2-shell .portal-giftmall__claim-link { display: flex; gap: 8px; width: 100%; }
+.portal-v2-shell .portal-giftmall__claim-link input { flex: 1 1 auto; min-width: 0; border: 1px solid #dce5f2; border-radius: 999px; background: #f4f8fe; padding: 9px 14px; font-size: 13px; color: #172b50; }
+.portal-v2-shell .portal-giftmall__claim-qr { border: 1px solid #e4ebf5; border-radius: 14px; background: #ffffff; padding: 8px; }
+.portal-v2-shell .portal-giftmall__mine-list { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.portal-v2-shell .portal-giftmall__mine-item { display: grid; gap: 10px; border: 1px solid #e4ebf5; border-radius: 14px; background: #ffffff; padding: 16px; }
+.portal-v2-shell .portal-giftmall__mine-main { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.portal-v2-shell .portal-giftmall__mine-main strong { display: block; color: #172b50; }
+.portal-v2-shell .portal-giftmall__mine-main span { display: block; color: #7586a2; font-size: 13px; margin-top: 2px; }
+.portal-v2-shell .portal-giftmall__mine-status { font-style: normal; font-weight: 700; color: #2878f0; white-space: nowrap; }
+.portal-v2-shell .portal-giftmall__mine-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #7586a2; font-size: 13px; }
+.portal-v2-shell .portal-giftmall__reissued { display: grid; gap: 12px; }
+.portal-v2-shell .portal-giftmall__reissued p { margin: 0; color: #172b50; }
 
 @media (max-width: 1280px) {
   .portal-v2-shell .portal-giftmall__banner { gap: 12px; padding: 12px 16px; }
