@@ -45,9 +45,13 @@ async function mockSession(page: Page, theme: (typeof THEMES)[number]) {
   await page.route('**/api/portal/payments/current*', (r) => r.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }),
   }));
-  await page.route('**/api/portal/giftcard/preview', (r) => r.fulfill({
+  await page.route('**/api/write/v1/giftcard/preview', (r) => r.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify({ preview: { snapshot } }),
+    body: JSON.stringify({ preview: {
+      kind: 'coins', audience: 'all', title: '主题礼包',
+      claimEndAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
+      amountUnits: 500, expiryDays: 7, snapshot,
+    } }),
   }));
   await page.route('**/api/portal/giftcard/redeem', (r) => {
     redeemCalls += 1;
@@ -102,22 +106,13 @@ for (const theme of THEMES) {
     await expect(card).toHaveAttribute('data-theme-version', 'v1');
 
     await page.getByRole('button', { name: '确认兑换' }).click();
-    // Unboxing plays once (~1.5s) then settles opened; on a slow
-    // machine the opening window may already have passed by the time
-    // we poll, so accept either and skip when still opening. The
-    // opening->skip transition itself is pinned by unit tests.
-    await expect.poll(
-      () => card.getAttribute('data-phase'),
-      { timeout: 15000, intervals: [50, 100, 200, 500] },
-    ).toMatch(/opening|opened/);
-    const skip = page.getByRole('button', { name: '跳过动画' });
-    if (await skip.isVisible().catch(() => false)) {
-      // The button unmounts when opening settles; never let the
-      // click retry-wait on a disappearing element.
-      await skip.click({ timeout: 3000 }).catch(() => {});
-    }
-    await expect(card).toHaveAttribute('data-phase', 'opened');
-    await expect(page.getByText(/500 Coins 已到账/)).toBeVisible({ timeout: 15000 });
+    // Fresh credit plays the Nova claim-success celebration.
+    const stage = page.locator('.gift-experience');
+    await expect(stage).toBeVisible({ timeout: 15000 });
+    await expect(stage).toHaveAttribute('data-theme', theme.themeId);
+    await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 5000 }).catch(() => {});
+    await page.getByRole('button', { name: '继续', exact: true }).click({ timeout: 20000 });
+    await expect(page.getByText(/500 Coins 已到账/).first()).toBeVisible({ timeout: 15000 });
     expect(net.redeemCalls()).toBe(1);
     await expect(card).toHaveAttribute('data-theme', theme.themeId);
     await expect(card.getByText('500 Coins')).toBeVisible();
@@ -145,6 +140,8 @@ test('unknown theme snapshot falls back to tech-future without error', async ({ 
   }, { timeout: 30000, intervals: [500, 1000, 2000] }).toBe(true);
   await submit.click();
   await page.getByRole('button', { name: '确认兑换' }).click();
-  await expect(page.getByText(/500 Coins 已到账/)).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 5000 }).catch(() => {});
+  await page.getByRole('button', { name: '继续', exact: true }).click({ timeout: 20000 });
+  await expect(page.getByText(/500 Coins 已到账/).first()).toBeVisible({ timeout: 15000 });
   await expect(card).toHaveAttribute('data-theme', 'tech-future');
 });
