@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
+import type { PortalGiftcardPreview } from "./giftcard/giftcard-client";
 import {
+  giftcardReturnHash,
   readPortalLocation,
   writePortalLocation,
   type PortalLocation
@@ -8,6 +10,13 @@ import type { PortalSession } from "./user-portal-types";
 
 export type PortalView = PortalLocation["view"];
 export type PortalOrderFilter = PortalLocation["orderFilter"];
+
+type RedeemState = {
+  code: string | null;
+  opened: boolean;
+  preview: PortalGiftcardPreview | null;
+};
+const EMPTY_REDEEM: RedeemState = { code: null, opened: false, preview: null };
 
 /**
  * Every view change lands at the top of the new view. Without this, the
@@ -38,9 +47,11 @@ export function usePortalNavigation(session: PortalSession | null) {
   // survives the login/registration round-trip in state while
   // writePortalLocation strips it from the URL; the redeem panel clears
   // it once the code has been consumed.
-  const [redeemCode, setRedeemCode] = useState<string | null>(
-    () => readPortalLocation().redeemCode ?? null
-  );
+  const [redeem, setRedeem] = useState<RedeemState>(() => {
+    const location = readPortalLocation();
+    return { code: location.redeemCode ?? null, opened: Boolean(location.redeemOpened), preview: null };
+  });
+  const { code: redeemCode, opened: redeemOpened, preview: redeemPreview } = redeem;
   const [topbarUserMenuOpen, setTopbarUserMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -51,6 +62,16 @@ export function usePortalNavigation(session: PortalSession | null) {
       });
     }
   }, [activeView, orderCenterFilter, session]);
+
+  useEffect(() => {
+    if (session || activeView !== "redeem" || !redeemCode || !redeemOpened) return;
+    // A guest can refresh an opened claim link. Never add a typed code to
+    // the address bar, or restore one stripped on sign-in.
+    const location = readPortalLocation();
+    if (location.redeemCode === redeemCode && !location.redeemOpened) {
+      window.history.replaceState(window.history.state, "", giftcardReturnHash(redeemCode, true));
+    }
+  }, [activeView, redeemCode, redeemOpened, session]);
 
   // Direct setActiveView calls from panels (e.g. dashboard shortcut
   // buttons) also change views, so the reset lives on the view itself,
@@ -98,11 +119,24 @@ export function usePortalNavigation(session: PortalSession | null) {
     resetPortalScrollPosition();
   }, []);
 
-  const clearRedeemCode = useCallback(() => setRedeemCode(null), []);
+  const clearRedeemCode = useCallback(() => setRedeem(EMPTY_REDEEM), []);
   // A code typed on the public claim landing joins the same captured
   // state as a link code, so the login/registration round-trip and the
   // redeem panel prefill treat both identically.
-  const captureRedeemCode = useCallback((code: string) => setRedeemCode(code), []);
+  const captureRedeemCode = useCallback((code: string) => {
+    setRedeem((current) => current.code === code ? current : { ...EMPTY_REDEEM, code });
+  }, []);
+  const markRedeemOpened = useCallback(() => {
+    setRedeem((current) => !redeemCode || current.code !== redeemCode || current.opened
+      ? current : { ...current, opened: true });
+  }, [redeemCode]);
+  const setRedeemPreview = useCallback((update: SetStateAction<PortalGiftcardPreview | null>) => {
+    setRedeem((current) => {
+      if (!redeemCode || current.code !== redeemCode) return current;
+      const preview = typeof update === "function" ? update(current.preview) : update;
+      return current.preview === preview ? current : { ...current, preview };
+    });
+  }, [redeemCode]);
 
   return {
     activeView,
@@ -110,6 +144,10 @@ export function usePortalNavigation(session: PortalSession | null) {
     orderCenterFilter,
     setOrderCenterFilter,
     redeemCode,
+    redeemOpened,
+    markRedeemOpened,
+    redeemPreview,
+    setRedeemPreview,
     clearRedeemCode,
     captureRedeemCode,
     topbarUserMenuOpen,

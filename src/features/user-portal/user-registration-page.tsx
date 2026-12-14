@@ -307,9 +307,14 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       if (nextResult.session.transport !== "cookie") persistRegistrationSession(nextResult);
       setResult(nextResult);
       setStep("complete");
-      if (nextResult.session.transport === "cookie") {
-        broadcastPortalSessionChange();
-        window.location.assign(portalRoutePath("login") + redeemReturnHash());
+      const claimHash = redeemReturnHash();
+      if (nextResult.session.transport === "cookie") broadcastPortalSessionChange();
+      if (claimHash) {
+        // This standalone registration entry does not listen for popstate.
+        // Reload the portal so its normal session restore can resume the claim.
+        window.location.replace(portalRoutePath("login") + claimHash);
+      } else if (nextResult.session.transport === "cookie") {
+        window.location.assign(portalRoutePath("login"));
       } else redirectToPortal();
     } catch (caughtError) {
       setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : errorMessage(caughtError, copy.submitError));

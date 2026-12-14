@@ -6,7 +6,7 @@ import {
   Check, ChevronRight, Gift, Link2, Package, QrCode, ShieldCheck, Sparkles, X,
 } from "lucide-react";
 import type { PortalCoinCommerceClient } from "../commerce/api-contract";
-import type { PortalGiftcardClient } from "./giftcard-client";
+import type { PortalGiftcardClient, PortalGiftcardPreview } from "./giftcard-client";
 import {
   GIFTCARD_MALL_APPEARANCES,
   giftcardMallAppearanceOf,
@@ -65,6 +65,10 @@ type Props = {
   sessionRef?: string | null;
   sessionGeneration?: number;
   initialCode?: string | null;
+  alreadyOpened?: boolean;
+  preview?: PortalGiftcardPreview | null;
+  onOpened?: () => void;
+  accountLabel?: string;
   onCodeConsumed?: () => void;
   onSessionInvalid?: () => void;
   onOpenWallet?: () => void;
@@ -324,6 +328,10 @@ export function PortalGiftcardMall(props: Props) {
           sessionRef={sessionRef}
           sessionGeneration={props.sessionGeneration}
           initialCode={props.initialCode ?? null}
+          alreadyOpened={props.alreadyOpened}
+          preview={props.preview}
+          onOpened={props.onOpened}
+          accountLabel={props.accountLabel}
           onCodeConsumed={props.onCodeConsumed}
           onSessionInvalid={props.onSessionInvalid}
           onOpenWallet={props.onOpenWallet}

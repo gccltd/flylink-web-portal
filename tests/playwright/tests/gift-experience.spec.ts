@@ -84,13 +84,12 @@ for (const theme of THEMES) {
 
     await page.getByRole('button', { name: '开启礼盒' }).click();
     await expect(stage).toHaveAttribute('data-phase', 'opening');
-    // Let it settle naturally (complete at 3.4s) — auth dialog follows.
+    // Let it settle naturally — sign-in actions live inside the stage
+    // (no occluding dialog, including in native fullscreen).
     await expect(stage).toHaveAttribute('data-phase', 'opened', { timeout: 20000 });
-    const dialog = page.getByRole('dialog', { name: '登录或注册领取礼品卡' });
-    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await expect(stage.getByRole('button', { name: '登录领取' })).toBeVisible({ timeout: 15000 });
     // Bloom pass ran (GL path) — stats are stamped on completion.
     await expect(stage).toHaveAttribute('data-unbox-bloom', 'true');
-    await dialog.getByRole('button', { name: '关闭' }).click();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOT_DIR}/gift-experience-${theme.nova}-opened.png` });
 
