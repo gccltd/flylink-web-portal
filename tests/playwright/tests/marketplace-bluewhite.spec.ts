@@ -193,7 +193,7 @@ for (const width of [1920, 1600, 1440, 1366]) {
     });
 
     expect(m.overflowX).toBeLessThanOrEqual(1);
-    expect(m.shellBg).toBe('rgb(243, 247, 255)'); // #F3F7FF
+    expect(m.shellBg).toBe('rgb(255, 255, 255)'); // global white surface (2026-12-14)
     expect(m.title?.fontSize).toBe('24px');
     expect(m.title?.fontWeight).toBe('700');
     expect(m.title?.color).toBe('rgb(20, 38, 78)'); // #14264E
