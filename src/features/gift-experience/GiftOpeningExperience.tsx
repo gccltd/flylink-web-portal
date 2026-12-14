@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Gift, Maximize, Minimize, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import {
   resolveGiftExperience,
@@ -44,6 +44,8 @@ export type GiftOpeningExperienceProps = {
   onComplete?: () => void;
   /** Continue/exit action. When set, a continue button shows once opened. */
   onExit?: () => void;
+  /** Render claim actions inside the fullscreen stage instead of Continue. */
+  openedActions?: ReactNode;
   continueLabel?: string;
   showExit?: boolean;
 };
@@ -85,6 +87,7 @@ export function GiftOpeningExperience({
   autoPlay,
   onComplete,
   onExit,
+  openedActions,
   continueLabel,
   showExit,
 }: GiftOpeningExperienceProps) {
@@ -128,20 +131,17 @@ export function GiftOpeningExperience({
   faceRef.current = face;
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef<() => Promise<void>>(async () => {});
   const shouldAutoPlay = autoPlay ?? mode !== "preview";
   const exitVisible = showExit ?? mode === "replay";
 
-  function later(fn: () => void, ms: number) {
-    const timer = setTimeout(fn, ms);
-    timersRef.current.push(timer);
-    return timer;
-  }
-
   function fireComplete() {
-    if (completedRef.current) return;
+    if (!stageRef.current || completedRef.current) return;
     completedRef.current = true;
+    // Skipping a fallback cycle must not cut the next replay short.
+    if (finishTimer.current !== null) clearTimeout(finishTimer.current);
+    finishTimer.current = null;
     setPhase("opened");
     const engine = engineRef.current;
     const stage = stageRef.current;
@@ -159,6 +159,7 @@ export function GiftOpeningExperience({
 
   // Idle prewarm: load three + compile + upload while the user reads.
   useEffect(() => {
+    if (dismissed || fallback) return;
     if (prefersReducedMotion()) {
       setFallback("reduced");
       return;
@@ -204,11 +205,13 @@ export function GiftOpeningExperience({
     const canvas = canvasRef.current;
     const onContextLost = (event: Event) => {
       event.preventDefault();
-      engineRef.current?.dispose();
-      engineRef.current = null;
-      enginePromise.current = null;
-      setEngineReady(false);
+      // The GL callback can no longer finish this play. Reveal the
+      // static card now; an idle box still waits for the user to open it.
       setFallback("webp");
+      if (phaseRef.current === "opening") {
+        soundRef.current?.stop();
+        fireComplete();
+      }
     };
     canvas?.addEventListener("webglcontextlost", onContextLost);
     const stage = stageRef.current;
@@ -238,14 +241,21 @@ export function GiftOpeningExperience({
     };
     // snapshot.themeId identifies the packaging; canvasGen forces a
     // fresh canvas after disposal.
-  }, [snapshot.themeId, canvasGen]);
+  }, [snapshot.themeId, canvasGen, dismissed, fallback]);
 
-  // Fullscreen stage: lock page scroll while it covers the viewport.
-  useEffect(() => {
+  // Release the scroll lock before the next screen focuses its form.
+  useLayoutEffect(() => {
     if (dismissed) return;
+    const stage = stageRef.current;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
+    return () => {
+      document.body.style.overflow = prev;
+      if (stage && document.fullscreenElement === stage) {
+        // The browser can also exit automatically when it removes the stage.
+        void document.exitFullscreen().catch(() => {});
+      }
+    };
   }, [dismissed]);
 
   // Face updates (preview arriving) redraw the texture before play.
@@ -254,19 +264,18 @@ export function GiftOpeningExperience({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face.brand, face.headline, face.detail, face.badge]);
 
-  // Release timers / drag decay / sound on unmount.
-  useEffect(() => () => {
-    timersRef.current.forEach(clearTimeout);
-    timersRef.current = [];
-    soundRef.current?.dispose();
-    soundRef.current = null;
-  }, []);
-
   useEffect(() => {
-    const onFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    if (dismissed) return;
+    const onFullscreen = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
     document.addEventListener("fullscreenchange", onFullscreen);
-    return () => document.removeEventListener("fullscreenchange", onFullscreen);
-  }, []);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      if (finishTimer.current !== null) clearTimeout(finishTimer.current);
+      finishTimer.current = null;
+      soundRef.current?.dispose();
+      soundRef.current = null;
+    };
+  }, [dismissed]);
 
   async function open() {
     if (phaseRef.current !== "idle") return;
@@ -280,16 +289,16 @@ export function GiftOpeningExperience({
     if (fallback === "webp") {
       setPhase("opening");
       setCssKey((key) => key + 1);
-      later(fireComplete, 1600);
+      finishTimer.current = setTimeout(fireComplete, 1600);
       return;
     }
     setPhase("opening");
     const engine = engineRef.current ?? await enginePromise.current;
-    if (completedRef.current) return; // skipped while the engine loaded
+    if (!stageRef.current || completedRef.current) return; // skipped or exited while loading
     if (!engine) {
       setFallback("webp");
       setCssKey((key) => key + 1);
-      later(fireComplete, 1600);
+      finishTimer.current = setTimeout(fireComplete, 1600);
       return;
     }
     engine.setFace(faceRef.current);
@@ -332,7 +341,7 @@ export function GiftOpeningExperience({
     if (fallback === "webp" || !engineRef.current) {
       setPhase("opening");
       setCssKey((key) => key + 1);
-      later(fireComplete, 1600);
+      finishTimer.current = setTimeout(fireComplete, 1600);
       return;
     }
     setPhase("opening");
@@ -349,7 +358,7 @@ export function GiftOpeningExperience({
   async function toggleSound() {
     if (!soundRef.current) {
       const mod = await import("./gift-experience-sound").catch(() => null);
-      if (!mod) return;
+      if (!mod || !stageRef.current) return;
       soundRef.current = mod.createGiftExperienceSound();
     }
     const on = soundRef.current.enable(!soundOn);
@@ -453,12 +462,12 @@ export function GiftOpeningExperience({
             <RotateCcw aria-hidden="true" />
             {zh ? "重新播放" : "Replay"}
           </button>
-          {onExit ? (
+          {openedActions ?? (onExit ? (
             <button type="button" className="portal-giftcard-unbox__action" onClick={dismiss}>
               <Gift aria-hidden="true" />
               {continueText}
             </button>
-          ) : null}
+          ) : null)}
         </>
       ) : null}
     </div>
@@ -466,6 +475,8 @@ export function GiftOpeningExperience({
 
   const stageProps = {
     ref: stageRef,
+    role: "group",
+    "aria-label": zh ? "Flink 礼品卡" : "Flink gift card",
     "data-theme": snapshot.themeId,
     "data-packaging": snapshot.packagingId,
     "data-theme-version": snapshot.themeVersion,
@@ -525,8 +536,6 @@ export function GiftOpeningExperience({
       data-sky-ready={skyReady || undefined}
       data-nova-layers="sky,field,gl,lights"
       data-bloom="true"
-      role="img"
-      aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
       <canvas key={`sky-${snapshot.themeId}-${canvasGen}`} ref={skyRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__sky" aria-hidden="true" />
       <canvas key={`field-${snapshot.themeId}-${canvasGen}`} ref={fieldRef} className="portal-giftcard-unbox__layer" aria-hidden="true" />

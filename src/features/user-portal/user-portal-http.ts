@@ -573,7 +573,7 @@ function mapCognitoMoneyWrite(
       body: { message: record.message.replace(/\s+/gu, " ").trim() },
     };
   }
-  if ((path === "/api/portal/giftcard/redeem" || path === "/api/portal/giftcard/preview")
+  if (path === "/api/portal/giftcard/redeem"
       && keys === "channel,code"
       && typeof record.code === "string"
       && /^[A-Za-z0-9_-]{32}$/.test(record.code)
@@ -583,14 +583,8 @@ function mapCognitoMoneyWrite(
     // attempt cannot double-credit. The Worker write gate stays
     // default-off; while off this answers 503 and the UI shows the
     // feature as not enabled.
-    // Preview is presentation-only (batch theme snapshot for the card
-    // face); it rides the same write surface so the code never travels
-    // in a URL, and any failure just keeps the default theme.
-    const preview = path === "/api/portal/giftcard/preview";
     return {
-      path: preview
-        ? "/api/write/v1/me/giftcard/preview"
-        : "/api/write/v1/me/giftcard/redeem",
+      path: "/api/write/v1/me/giftcard/redeem",
       idempotencyKey: `giftcard-${crypto.randomUUID()}`,
       body: { code: record.code, channel: "web" },
     };
@@ -982,7 +976,11 @@ export function createHttpUserPortalClient(
     walletFirstCommerce: createPortalWalletFirstCommerceClient({ fetchFn: subClientFetch }),
     wallet: createPortalWalletClient({ fetchFn: subClientFetch }),
     referral: createPortalReferralClient({ fetchFn: subClientFetch }),
-    giftcard: createPortalGiftcardClient({ fetchFn: subClientFetch }),
+    giftcard: createPortalGiftcardClient({
+      fetchFn: subClientFetch,
+      // Public face previews have neither a session nor an authenticated write route.
+      previewFetch: options.fetchFn ?? fetch,
+    }),
     support: createPortalSupportClient({ fetchFn: subClientFetch }),
     recharge: createPortalRechargeClient({
       baseUrl,

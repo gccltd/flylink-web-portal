@@ -1716,6 +1716,10 @@ export function UserPortalPage({
     orderCenterFilter,
     setOrderCenterFilter,
     redeemCode,
+    redeemOpened,
+    markRedeemOpened,
+    redeemPreview,
+    setRedeemPreview,
     clearRedeemCode,
     captureRedeemCode,
     navigatePortalView: updatePortalView
@@ -2893,9 +2897,13 @@ export function UserPortalPage({
             {activeView === "redeem" ? (
               <Suspense fallback={null}>
                 <PortalGiftcardClaimLanding
+                  key={redeemCode ?? "none"}
                   locale={locale}
                   capturedCode={redeemCode}
-                  registerHref={portalRoutePath("register") + `#portal=redeem${redeemCode ? `&code=${redeemCode}` : ""}`}
+                  alreadyOpened={redeemOpened}
+                  onOpened={markRedeemOpened}
+                  onPreview={setRedeemPreview}
+                  registerHref={portalRoutePath("register") + `#portal=redeem${redeemCode ? `&code=${redeemCode}${redeemOpened ? "&opened=1" : ""}` : ""}`}
                   onCodeCaptured={captureRedeemCode}
                   onSignIn={() => {
                     document.getElementById("portal-account-id")?.focus();
@@ -3262,6 +3270,10 @@ export function UserPortalPage({
               sessionRef={portalSession.sessionRef ?? null}
               sessionGeneration={sessionGeneration}
               initialCode={redeemCode}
+              alreadyOpened={redeemOpened}
+              preview={redeemPreview}
+              onOpened={markRedeemOpened}
+              accountLabel={portalSession.displayName}
               onCodeConsumed={clearRedeemCode}
               onSessionInvalid={invalidateSession}
               onOpenWallet={() => setActiveView("wallet")}

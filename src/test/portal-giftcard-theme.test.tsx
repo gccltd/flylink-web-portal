@@ -75,33 +75,40 @@ test("redeem response theme snapshot is parsed; absent snapshot defaults", async
   expect(pending.theme.isFallback).toBe(true);
 });
 
-test("preview returns the snapshot on 200 and null (never throws) on any failure", async () => {
+test("previewFace returns face + snapshot; failures never fabricate a face", async () => {
   const ok = createPortalGiftcardClient({
     fetchFn: vi.fn(async () => jsonResponse(200, {
-      preview: { snapshot: { themeId: "black-gold", themeVersion: "v1", packagingId: "blackgold-box" } },
+      preview: {
+        kind: "coins", audience: "all", title: "黑金礼包",
+        claimEndAt: "2027-01-01T00:00:00.000Z", amountUnits: 500, expiryDays: 30,
+        snapshot: { themeId: "black-gold", themeVersion: "v1", packagingId: "blackgold-box" },
+      },
     })) as never,
   });
-  await expect(ok.preview!({ sessionRef: SESSION, code: CODE })).resolves.toMatchObject({
-    themeId: "black-gold", packagingId: "blackgold-box", isFallback: false,
+  await expect(ok.previewFace!(CODE)).resolves.toMatchObject({
+    kind: "coins", amountUnits: 500,
+    theme: { themeId: "black-gold", packagingId: "blackgold-box", isFallback: false },
   });
-
-  for (const status of [400, 404, 503]) {
+  for (const status of [400, 503]) {
     const gated = createPortalGiftcardClient({
-      fetchFn: vi.fn(async () => jsonResponse(status, { error: { code: "x" } })) as never,
+      fetchFn: vi.fn(async () => jsonResponse(status, { error: { code: "giftcard_code_invalid" } })) as never,
     });
-    await expect(gated.preview!({ sessionRef: SESSION, code: CODE })).resolves.toBeNull();
+    await expect(gated.previewFace!(CODE)).rejects.toBeTruthy();
   }
   const broken = createPortalGiftcardClient({
     fetchFn: vi.fn(async () => { throw new Error("network"); }) as never,
   });
-  await expect(broken.preview!({ sessionRef: SESSION, code: CODE })).resolves.toBeNull();
-  await expect(broken.preview!({ sessionRef: SESSION, code: "short" })).resolves.toBeNull();
+  await expect(broken.previewFace!(CODE)).rejects.toBeTruthy();
+  await expect(broken.previewFace!("short")).rejects.toMatchObject({ code: "invalid_code" });
 });
 
-test("panel: preview themes the confirm step, redeem result unboxes and can skip", async () => {
-  const preview = vi.fn(async () => ({
-    themeId: "black-gold" as const, themeVersion: "v1",
-    packagingId: "blackgold-box" as const, isFallback: false,
+test("panel: preview themes confirm, credited result celebrates with Nova then dismisses", async () => {
+  const previewFace = vi.fn(async () => ({
+    kind: "coins" as const, audience: "all", title: "黑金礼包",
+    claimEndAt: "2027-01-01T00:00:00.000Z", amountUnits: 500, expiryDays: 30,
+    plan: null, monthlyTrafficGb: null, durationDays: null,
+    theme: { themeId: "black-gold" as const, themeVersion: "v1",
+      packagingId: "blackgold-box" as const, isFallback: false },
   }));
   const redeem = vi.fn(async () => ({
     redemptionRef: "gcr_theme3", status: "credited", kind: "coins" as const,
@@ -109,89 +116,88 @@ test("panel: preview themes the confirm step, redeem result unboxes and can skip
     amountUnits: 500,
     coinsUsage: { issuedUnits: 500, availableUnits: 500, expiresAt: "2026-12-20T00:00:00.000Z" },
     subscriptionUsage: null,
-    theme: {
-      themeId: "black-gold" as const, themeVersion: "v1",
-      packagingId: "blackgold-box" as const, isFallback: false,
-    },
+    theme: { themeId: "black-gold" as const, themeVersion: "v1",
+      packagingId: "blackgold-box" as const, isFallback: false },
   }));
   const { container } = render(
-    <PortalGiftcardPanel
-      locale="zh"
-      giftcardClient={{ redeem, preview }}
-      sessionRef={SESSION}
-      initialCode={CODE}
-    />,
+    <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem, previewFace }}
+      sessionRef={SESSION} initialCode={CODE} />,
   );
-  const card = () => container.querySelector(".portal-giftcard-theme-card");
-  expect(card()).toHaveAttribute("data-theme", "tech-future");
-
   openGiftBox();
   expect(redeem).not.toHaveBeenCalled();
-  expect(preview).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect(card()).toHaveAttribute("data-theme", "black-gold"));
-  expect(card()).toHaveAttribute("data-packaging", "blackgold-box");
-
+  expect(previewFace).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(
+    container.querySelector(".portal-giftcard-theme-card"))
+    .toHaveAttribute("data-theme", "black-gold"));
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
-  expect(await screen.findByText(/500 Coins 已到账/)).toBeInTheDocument();
-  await vi.waitFor(() => expect(card()).toHaveAttribute("data-phase", "opening"));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
-  expect(card()).toHaveAttribute("data-phase", "opened");
-  expect(screen.queryByRole("button", { name: "跳过动画" })).not.toBeInTheDocument();
+  expect((await screen.findAllByText(/500 Coins 已到账/)).length).toBeGreaterThan(0);
+  // Fresh credit: Nova claim-success stage, not the plain CSS card.
+  const stage = container.querySelector(".gift-experience");
+  expect(stage).toHaveAttribute("data-nova-theme", "gold");
+  const skip = screen.queryByRole("button", { name: "跳过动画" });
+  if (skip) fireEvent.click(skip);
+  fireEvent.click(await screen.findByRole("button", { name: "继续" }, { timeout: 5000 }));
+  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(screen.getAllByText(/500 Coins 已到账/).length).toBeGreaterThan(0);
+  expect(redeem).toHaveBeenCalledTimes(1);
+});
+
+test("panel: alreadyOpened skips unbox straight to confirm (no repeat opening)", () => {
+  const redeem = vi.fn(async () => { throw new Error("unused"); });
+  render(
+    <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem }}
+      sessionRef={SESSION} initialCode={CODE} alreadyOpened />,
+  );
+  expect(screen.queryByRole("button", { name: "开启礼盒" })).toBeNull();
+  expect(screen.getByRole("button", { name: "确认兑换" })).toBeInTheDocument();
+  expect(redeem).not.toHaveBeenCalled();
 });
 
 test("panel: preview failure keeps default theme and redemption still works", async () => {
-  const preview = vi.fn(async () => null);
+  const previewFace = vi.fn(async () => { throw new Error("no preview"); });
   const redeem = vi.fn(async () => ({
     redemptionRef: "gcr_theme4", status: "pending", kind: null,
     title: null, creditedAt: null, replayed: false, amountUnits: null,
     coinsUsage: null, subscriptionUsage: null,
-    theme: {
-      themeId: "tech-future" as const, themeVersion: "v1",
-      packagingId: "tech-hologram" as const, isFallback: true,
-    },
+    theme: { themeId: "tech-future" as const, themeVersion: "v1",
+      packagingId: "tech-hologram" as const, isFallback: true },
   }));
   const { container } = render(
-    <PortalGiftcardPanel
-      locale="zh"
-      giftcardClient={{ redeem, preview }}
-      sessionRef={SESSION}
-      initialCode={CODE}
-    />,
+    <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem, previewFace }}
+      sessionRef={SESSION} initialCode={CODE} />,
   );
   openGiftBox();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
-  expect(await screen.findByText("已受理，正在发放")).toBeInTheDocument();
+  expect((await screen.findAllByText("已受理，正在发放")).length).toBeGreaterThan(0);
   expect(container.querySelector(".portal-giftcard-theme-card"))
     .toHaveAttribute("data-theme", "tech-future");
+  // Pending is not a credit: no celebration stage.
+  expect(container.querySelector(".gift-experience")).toBeNull();
 });
 
-test("claim landing: default tech-future face, snapshot prop switches theme", () => {
+test("claim landing: unbox stage themes from snapshot prop; alreadyOpened keeps summary card", () => {
   const { container, rerender } = render(
-    <PortalGiftcardClaimLanding
-      locale="zh"
-      capturedCode={CODE}
-      registerHref="/register#portal=redeem"
-      onCodeCaptured={vi.fn()}
-      onSignIn={vi.fn()}
-    />,
+    <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
+      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()} />,
   );
-  expect(container.querySelector(".portal-giftcard-theme-card"))
+  expect(container.querySelector(".gift-experience"))
     .toHaveAttribute("data-theme", "tech-future");
   rerender(
-    <PortalGiftcardClaimLanding
-      locale="zh"
-      capturedCode={CODE}
-      registerHref="/register#portal=redeem"
-      onCodeCaptured={vi.fn()}
-      onSignIn={vi.fn()}
-      theme={{
-        themeId: "cute-flink", themeVersion: "v1",
-        packagingId: "cute-robot", isFallback: false,
-      }}
-    />,
+    <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
+      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()}
+      theme={{ themeId: "cute-flink", themeVersion: "v1",
+        packagingId: "cute-robot", isFallback: false }} />,
   );
-  expect(container.querySelector(".portal-giftcard-theme-card"))
+  expect(container.querySelector(".gift-experience"))
     .toHaveAttribute("data-theme", "cute-flink");
+  // Returning after opening: no second unbox, card summary retained.
+  rerender(
+    <PortalGiftcardClaimLanding key="opened" locale="zh" capturedCode={CODE}
+      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()}
+      alreadyOpened />,
+  );
+  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
 test("card face: no theme name in visible text or aria-label, any theme/locale", () => {
@@ -227,30 +233,26 @@ test("card face: no theme name in visible text or aria-label, any theme/locale",
   }
 });
 
-test("unbox stage is fullscreen with per-theme packaging; continue dismisses", () => {
-  const onDismiss = vi.fn();
+test("unbox stage: opened actions live inside stage; sign-in removes stage first", () => {
+  const onSignIn = vi.fn();
   const { container } = render(
-    <PortalGiftcardClaimLanding
-      locale="zh"
-      capturedCode={CODE}
+    <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
       registerHref={`/register#portal=redeem&code=${CODE}`}
-      onCodeCaptured={vi.fn()}
-      onSignIn={vi.fn()}
-      theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }}
-    />,
+      onCodeCaptured={vi.fn()} onSignIn={onSignIn}
+      theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }} />,
   );
-  const stage = container.querySelector(".portal-giftcard-unbox");
-  expect(stage).toHaveAttribute("data-fullscreen", "true");
+  const stage = container.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-theme", "cute-flink");
   expect(stage).toHaveAttribute("data-packaging", "cute-robot");
   openGiftBox();
-  // Settled fullscreen card offers continue; dialog is already up, so
-  // close it first, then continue reopens it and hides the stage.
-  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
-  fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
-  expect(container.querySelector(".portal-giftcard-unbox")).toBeNull();
-  expect(screen.getByRole("dialog", { name: "登录或注册领取礼品卡" })).toBeInTheDocument();
-  expect(onDismiss).not.toHaveBeenCalled(); // landing wires its own handler
+  const signIn = screen.getByRole("button", { name: "登录领取" });
+  expect(stage?.contains(signIn)).toBe(true);
+  fireEvent.click(signIn);
+  // Stage (and its scroll lock / fullscreen layer) is gone before the
+  // login form is focused, so nothing occludes it.
+  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(onSignIn).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
 test("nova celebration: source pieces draw, then fade out before card settle", async () => {

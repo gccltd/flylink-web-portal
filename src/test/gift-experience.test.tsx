@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GiftOpeningExperience } from "../features/gift-experience/GiftOpeningExperience";
 import {
   GIFT_EXPERIENCE_THEMES,
@@ -12,7 +12,13 @@ import {
 // jsdom has no WebGL2, so the component exercises the WebP fallback
 // path here; the GL path is covered by the Playwright gift specs.
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); document.body.style.overflow = ""; });
+beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  document.body.style.overflow = "";
+});
 
 test("P2 mapping: backend snapshot ids map to Nova themes, ids unchanged", () => {
   expect(resolveGiftExperience({
@@ -95,6 +101,99 @@ test("preview mode: dynamic reward, skip completes once, replay + continue", () 
   fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
   expect(onExit).toHaveBeenCalledTimes(1);
   expect(container.querySelector(".gift-experience")).toBeNull();
+});
+
+test("opened actions stay in the stage; skipping then replaying never triggers claim or exit", () => {
+  vi.useFakeTimers();
+  const claim = vi.fn();
+  const onExit = vi.fn();
+  const onComplete = vi.fn();
+  render(
+    <GiftOpeningExperience
+      locale="zh"
+      reward={{ headline: "500 Coins" }}
+      openedActions={<button onClick={claim}>登录领取</button>}
+      onComplete={onComplete}
+      onExit={onExit}
+    />,
+  );
+  const stage = screen.getByRole("group", { name: "Flink 礼品卡" });
+  expect(screen.queryByText("登录领取")).toBeNull();
+  fireEvent.click(screen.getByText("开启礼盒"));
+  act(() => vi.advanceTimersByTime(1000));
+  fireEvent.click(screen.getByText("跳过动画"));
+  expect(stage).toContainElement(screen.getByText("登录领取"));
+  expect(screen.queryByText("继续领取")).toBeNull();
+  fireEvent.click(screen.getByText("重新播放"));
+  act(() => vi.advanceTimersByTime(700));
+  expect(stage).toHaveAttribute("data-phase", "opening");
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  act(() => vi.advanceTimersByTime(900));
+  expect(claim).not.toHaveBeenCalled();
+  expect(onExit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("登录领取"));
+  expect(claim).toHaveBeenCalledTimes(1);
+});
+
+test("unmount restores scrolling and exits only the stage's own native fullscreen", () => {
+  document.body.style.overflow = "auto";
+  const exit = vi.fn(async () => {});
+  const view = () => render(<GiftOpeningExperience locale="zh" reward={{ headline: "50 GB" }} />);
+  const first = view();
+  const stage = screen.getByRole("group", { name: "Flink 礼品卡" });
+  Object.defineProperties(document, {
+    fullscreenElement: { value: stage, configurable: true },
+    exitFullscreen: { value: exit, configurable: true },
+  });
+  try {
+    expect(document.body.style.overflow).toBe("hidden");
+    first.unmount();
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(document.body.style.overflow).toBe("auto");
+    Object.defineProperty(document, "fullscreenElement", { value: document.body });
+    view().unmount();
+    expect(exit).toHaveBeenCalledTimes(1);
+  } finally {
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+  }
+});
+
+test("WebGL loss during opening reveals a static card and finishes exactly once", async () => {
+  const onComplete = vi.fn();
+  const dispose = vi.fn();
+  const play = vi.fn();
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({} as WebGL2RenderingContext);
+  vi.doMock("../features/gift-experience/engine/gift-experience-engine", () => ({
+    createGiftExperienceEngine: () => ({
+      play, dispose, stats: vi.fn(() => ({})), resize: vi.fn(), prewarm: vi.fn(), setFace: vi.fn(),
+    }),
+  }));
+  try {
+    render(
+      <GiftOpeningExperience
+        locale="zh"
+        reward={{ headline: "500 Coins" }}
+        onComplete={onComplete}
+        onExit={vi.fn()}
+      />,
+    );
+    const stage = screen.getByRole("group", { name: "Flink 礼品卡" });
+    await waitFor(() => expect(stage).toHaveAttribute("data-engine-ready", "true"));
+    fireEvent.click(screen.getByText("开启礼盒"));
+    expect(play).toHaveBeenCalledTimes(1);
+    const canvas = stage.querySelector(".portal-giftcard-unbox__canvas")!;
+    fireEvent(canvas, new Event("webglcontextlost", { cancelable: true }));
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(stage).toHaveAttribute("data-phase", "opened");
+    expect(stage).toHaveAttribute("data-fallback", "webp");
+    expect(screen.getByText("500 Coins")).toBeInTheDocument();
+    expect(screen.getByText("继续领取")).toBeEnabled();
+    act(() => play.mock.calls[0][0]()); // late callback from the old engine
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.doUnmock("../features/gift-experience/engine/gift-experience-engine");
+  }
 });
 
 test("claim-success mode auto-plays and offers continue; replay mode shows exit", () => {

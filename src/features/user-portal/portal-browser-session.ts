@@ -138,11 +138,14 @@ export type PortalLocation = {
   view: typeof VIEWS[number];
   orderFilter: typeof ORDER_FILTERS[number];
   redeemCode?: string;
+  redeemOpened?: boolean;
 };
 const DEFAULT_LOCATION: PortalLocation = { view: "start", orderFilter: "all" };
 export function readPortalLocation(): PortalLocation {
-  if (typeof window === "undefined") return { ...DEFAULT_LOCATION };
-  const query = new URLSearchParams(window.location.hash.slice(1));
+  return parsePortalHash(typeof window === "undefined" ? "" : window.location.hash);
+}
+export function parsePortalHash(hash: string): PortalLocation {
+  const query = new URLSearchParams(hash.slice(1));
   // The merged account & security page has no subviews. A legacy
   // `profile=profile|security` hash is still accepted so old links land
   // on the profile view; its value is ignored. `code` is the gift card
@@ -150,20 +153,28 @@ export function readPortalLocation(): PortalLocation {
   // navigation state and stripped from the URL by writePortalLocation
   // once a session exists, so the code does not linger in the address
   // bar or history.
-  if ([...query.keys()].some((key) => !["portal", "orders", "profile", "code"].includes(key))) return { ...DEFAULT_LOCATION };
+  if ([...query.keys()].some((key) => !["portal", "orders", "profile", "code", "opened"].includes(key))) return { ...DEFAULT_LOCATION };
   const view = query.get("portal");
   const filter = query.get("orders") ?? "all";
   const profile = query.get("profile") ?? "profile";
   const code = query.get("code");
   if (!VIEWS.includes(view as PortalLocation["view"]) || !ORDER_FILTERS.includes(filter as PortalLocation["orderFilter"])
     || !["profile", "security"].includes(profile)
-    || (code !== null && view !== "redeem")) return { ...DEFAULT_LOCATION };
+    || ((code !== null || query.has("opened")) && view !== "redeem")) return { ...DEFAULT_LOCATION };
   const location: PortalLocation = {
     view: view as PortalLocation["view"],
     orderFilter: filter as PortalLocation["orderFilter"],
   };
-  if (code !== null && GIFTCARD_CODE.test(code)) location.redeemCode = code;
+  if (code !== null && GIFTCARD_CODE.test(code)) {
+    location.redeemCode = code;
+    // Presentation hint only. Authentication and confirmation still apply.
+    if (query.get("opened") === "1" && query.getAll("opened").length === 1) location.redeemOpened = true;
+  }
   return location;
+}
+export function giftcardReturnHash(code: string | null, opened: boolean): string {
+  if (!code || !GIFTCARD_CODE.test(code)) return "#portal=redeem";
+  return `#portal=redeem&code=${code}${opened ? "&opened=1" : ""}`;
 }
 // Return-to hash for the register/login round-trip: a visitor who
 // arrived on a gift card link keeps the redeem view and prefilled code
@@ -174,9 +185,7 @@ export function redeemReturnHash(): string {
   if (location.view !== "redeem") return "";
   // The redeem intent itself survives registration even before a code
   // is typed; the code rides along when one was captured.
-  return location.redeemCode
-    ? `#portal=redeem&code=${location.redeemCode}`
-    : "#portal=redeem";
+  return giftcardReturnHash(location.redeemCode ?? null, Boolean(location.redeemOpened));
 }
 export function hasExplicitPortalView(): boolean {
   if (typeof window === "undefined") return false;
