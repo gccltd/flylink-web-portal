@@ -1528,6 +1528,23 @@
   color: var(--portal-brand, #1677ff);
 }
 
+.portal-assistant-md a.portal-assistant-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  margin: 2px 4px 2px 0;
+  border: 1px solid var(--portal-brand, #1677ff);
+  border-radius: 999px;
+  color: var(--portal-brand, #1677ff);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.portal-assistant-md a.portal-assistant-jump:hover {
+  background: var(--portal-bg-selected, #e5f0ff);
+}
+
 .portal-assistant-tool {
   display: flex;
   align-items: center;

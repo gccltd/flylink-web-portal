@@ -11,6 +11,9 @@ const TOOL_LABELS: Record<string, { zh: string; en: string }> = {
   get_my_wallet_ledger: { zh: "查询账变记录", en: "Checking wallet ledger" },
   get_my_tickets: { zh: "查询我的工单", en: "Checking your tickets" },
   get_my_ticket_detail: { zh: "查询工单详情", en: "Checking ticket detail" },
+  get_my_entitlements: { zh: "查询套餐权益", en: "Checking plan entitlements" },
+  get_my_usage: { zh: "查询流量用量", en: "Checking traffic usage" },
+  get_plan_catalog: { zh: "查询套餐价格", en: "Checking plan prices" },
   prepare_ticket_preview: { zh: "整理工单预览", en: "Preparing ticket preview" },
 };
 
