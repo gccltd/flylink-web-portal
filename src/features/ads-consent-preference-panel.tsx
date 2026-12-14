@@ -47,6 +47,8 @@ export function AdsConsentPreferencePanel({
   const requestVersionRef = useRef(0);
   // A resume event must not race with an in-flight account-consent write.
   const pendingConsentWriteRef = useRef(false);
+  // Once the user closes the panel, resume refreshes must not reopen it.
+  const dismissedRef = useRef(false);
   const [resolvedLocale, setResolvedLocale] = useState<"zh" | "en">(
     () => locale === "auto" ? detectLocale() : locale
   );
@@ -76,7 +78,7 @@ export function AdsConsentPreferencePanel({
         clearPortalAdsServerConsent();
         clearAdsClickData();
         setConsent("unknown");
-        setExpanded(true);
+        setExpanded(!dismissedRef.current);
         setLoading(false);
         setMessage("账户授权接口不可用；广告点击标识已暂停。");
         return undefined;
@@ -96,13 +98,13 @@ export function AdsConsentPreferencePanel({
           setPortalAdsServerConsent(sessionRef, state.decision);
           if (state.decision !== "granted") clearAdsClickData();
           setConsent(state.decision);
-          setExpanded(state.decision === "unknown");
+          setExpanded(state.decision === "unknown" && !dismissedRef.current);
         }).catch(() => {
           if (cancelled || requestVersionRef.current !== requestVersion) return;
           setPortalAdsServerConsent(sessionRef, "unknown");
           clearAdsClickData();
           setConsent("unknown");
-          setExpanded(true);
+          setExpanded(!dismissedRef.current);
           setMessage("无法读取账户授权；当前会话已暂停广告点击标识使用，请检查网络后重试。");
         }).finally(() => {
           if (!cancelled && requestVersionRef.current === requestVersion) setLoading(false);
@@ -202,6 +204,11 @@ export function AdsConsentPreferencePanel({
     setExpanded(!saved || actual === "unknown");
   };
 
+  const closePanel = () => {
+    dismissedRef.current = true;
+    setExpanded(false);
+  };
+
   const statusText = loading
     ? (zh ? "正在读取账户授权…" : "Loading account consent…")
     : pending
@@ -223,6 +230,14 @@ export function AdsConsentPreferencePanel({
           <div className="ads-consent-panel__heading">
             <strong>{zh ? "广告衡量隐私设置" : "Ad measurement privacy"}</strong>
             <span>{zh ? "可选设置" : "Optional setting"}</span>
+            <button
+              className="ads-consent-panel__close"
+              type="button"
+              aria-label={zh ? "关闭弹窗" : "Close panel"}
+              onClick={closePanel}
+            >
+              ×
+            </button>
           </div>
           <p>
             {surface === "portal"
@@ -240,7 +255,17 @@ export function AdsConsentPreferencePanel({
             </p>
           ) : null}
           {message ? <p className="ads-consent-panel__message" role="alert">{message}</p> : null}
-          {readOnly ? null : (
+          {readOnly ? (
+          <div className="ads-consent-panel__actions">
+            <button
+              className="ads-consent-panel__reject"
+              type="button"
+              onClick={closePanel}
+            >
+              {zh ? "关闭" : "Close"}
+            </button>
+          </div>
+          ) : (
           <div className="ads-consent-panel__actions">
             <button
               className="ads-consent-panel__allow"
@@ -262,7 +287,7 @@ export function AdsConsentPreferencePanel({
               className="ads-consent-panel__quiet"
               type="button"
               disabled={pending}
-              onClick={() => setExpanded(false)}
+              onClick={closePanel}
             >
               {zh ? "暂不选择" : "Not now"}
             </button>
@@ -277,6 +302,7 @@ export function AdsConsentPreferencePanel({
               : consent === "granted" ? "Ad measurement: allowed" : consent === "denied" ? "Ad measurement: not allowed" : "Ad measurement: not selected"}
           </span>
           <button type="button" onClick={() => {
+            dismissedRef.current = false;
             setMessage("");
             setExpanded(true);
           }}>

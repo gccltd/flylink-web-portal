@@ -251,6 +251,33 @@ describe("Ads consent preference panel", () => {
     expect(readPortalAdsClickForPurchase(sessionRef)).toBeNull();
   });
 
+  test("read-only panel can be closed and does not reopen on resume", async () => {
+    const client: PortalAdsConsentClient = {
+      getConsent: vi.fn(async () => { throw new Error("offline"); }),
+      setConsent: vi.fn(async () => ({
+        decision: "denied" as const,
+        adUserData: false,
+        adPersonalization: false as const,
+        updatedAt: 1_798_000_000_000
+      }))
+    };
+    render(
+      <AdsConsentPreferencePanel
+        locale="zh"
+        surface="portal"
+        sessionRef={sessionRef}
+        adsConsentClient={client}
+        readOnly
+      />
+    );
+    expect(await screen.findByText(/暂不可更改此授权/u)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(screen.getByRole("button", { name: "隐私设置" })).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(await screen.findByRole("button", { name: "隐私设置" })).toBeInTheDocument();
+    expect(screen.queryByText(/暂不可更改此授权/u)).toBeNull();
+  });
+
   test("does not render while the public feature gate is disabled", () => {
     vi.stubEnv("VITE_PUBLIC_ADS_CLICK_BINDING_ENABLED", "false");
     const { container } = render(<AdsConsentPreferencePanel locale="en" />);
