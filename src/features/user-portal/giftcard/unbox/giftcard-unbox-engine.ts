@@ -1,38 +1,51 @@
-// Gift card unboxing engine (Nova, performance-fixed port).
+// Gift card unboxing engine — faithful Nova source integration.
 //
-// Fullscreen stage (the component pins it to the viewport, like the
-// Nova source): each theme has its own packaging geometry, not just
-// a palette — tech-future = hologram rings + floating shards around
-// the box, cute-flink = Flink robot packaging (ears + antenna on the
-// lid, glowing robot face on the box front; the robot identity is
-// kept, no cat/dog substitution), black-gold = gold-foil trim bands,
-// corner protectors and a pedestal. Card faces are drawn per theme
-// too (circuit traces / robot portrait / gold double frame).
+// Yi's ruling (2026-12-14): the full Flink-StarGift-Nova source
+// effect replaces the simplified port. Everything the source has
+// is here: fullscreen multi-level bloom (mipmap highlight pyramid
+// over an MSAA render target), the per-pixel painted sky layer,
+// animated field/front-light 2D layers (stars, meteors, platform,
+// trails, streaks, god rays, halo, flares), the original
+// celebration particle system (crystal/petal/foil pieces, back +
+// front depth layers), box/lid/ribbon geometry, satin shader,
+// metal-edged double-sided card and the 0–3.8s timeline, plus
+// drag-to-turn before opening and hover tilt after settle.
 //
-// Adapted from the standalone Nova unboxing source (Three.js WebGL):
-// same box/lid/ribbon geometry, satin shader and 0–3.8s timeline, but
-// the diagnosed jank sources are removed:
-//  - No fullscreen bloom render target / mipmap chain / double MSAA.
-//    Glow is a few additive sprites (辉光) instead.
-//  - No per-frame 2D canvas layers (sky/field/lights) and no per-pixel
-//    JS sky painting. The backdrop is a CSS gradient; stars and the
-//    celebration burst are preallocated THREE.Points pools whose
-//    trajectories are computed in the vertex shader — zero per-frame
-//    JS allocation, no gradients, no string building in the loop.
-//  - The card face is a dynamically drawn CanvasTexture (real face
-//    value from preview, brand line only, no baked amount, no theme
-//    name), uploaded once during idle prewarm together with shader
-//    compilation (renderer.compile + initTexture + one hidden frame),
-//    so the 1.20s card reveal never compiles or uploads mid-flight.
-//  - DPR is tiered by pixel budget and adapts down/up on sustained
-//    slow/fast frames. No audio is ever created or played.
+// Sanctioned jank fixes only (no visual simplification):
+//  - Idle prewarm before the click: shaders compiled (scene +
+//    bloom overlay), card texture uploaded + mipmapped, bloom
+//    target allocated, ray textures built, and the sky painted
+//    into an offscreen cache in time-sliced row chunks — so the
+//    1.20s card reveal never compiles/uploads/paints mid-flight.
+//  - DPR tiered by pixel budget with slow-frame adaptation.
+//  - 2D layer allocation caches (color strings, haze gradients,
+//    trail buffer) that do not change the visuals.
+// Fireworks fade out 2.05–2.35s, before the card settles
+// (2.34–2.88s), so they never cover the card face; the burst
+// itself keeps the source particle count and shapes.
 //
-// This module is loaded via dynamic import only, so three.js never
-// enters the first-screen bundle.
+// Portal adaptations kept: per-theme packaging geometry
+// (tech hologram rings / Flink robot ears+antenna+face /
+// black-gold trim+pedestal), dynamic card face texture (real
+// face value, brand line only, no baked amount, no theme name),
+// no audio ever. Loaded via dynamic import only, so three.js
+// never enters the first-screen bundle.
 
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { PortalGiftcardThemeId } from "../giftcard-theme";
+import {
+  NOVA_SCHEMES, SkyPainter, at, cachedSky, cubic, fieldAnimation,
+  frontLight, pulse, ramp, rayTexture, star, storeSky,
+  type NovaEnv,
+} from "./nova-sky";
+import { celebration } from "./nova-celebration";
+
+export type GiftcardUnboxLayers = {
+  sky: HTMLCanvasElement;
+  field: HTMLCanvasElement;
+  lights: HTMLCanvasElement;
+};
 
 export type GiftcardUnboxFace = {
   /** Brand line, e.g. "Flink · 礼品卡". Never a theme name. */
@@ -85,12 +98,6 @@ const FACE_PALETTES = [
   { from: "#050505", mid: "#171410", to: "#262017", glowA: "rgba(212,175,55,0.38)", glowB: "rgba(146,110,32,0.4)", text: "#f5e7c8", accent: "#d4af37" },
 ];
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const ramp = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
-const smooth = (x: number) => x * x * (3 - 2 * x);
-const at = (t: number, a: number, b: number) => smooth(ramp(t, a, b));
-const cubic = (x: number) => 1 - (1 - x) ** 3;
-const pulse = (t: number, c: number, d: number) => Math.exp(-(((t - c) / d) ** 2));
 
 const OPENED_AT = 3.4; // card settled ~2.68s; dialog follows at 3.4s
 const DPR_TIERS = [1, 0.85, 0.7, 0.55];
@@ -242,23 +249,6 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftcardUn
     c.fillText(face.detail, pad, h * 0.76);
     c.globalAlpha = 1;
   }
-}
-
-function glowTexture(): T.Texture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const c = canvas.getContext("2d")!;
-  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(0.35, "rgba(255,255,255,0.42)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  c.fillStyle = g;
-  c.fillRect(0, 0, 128, 128);
-  const tex = new T.CanvasTexture(canvas);
-  tex.minFilter = T.LinearFilter;
-  tex.generateMipmaps = false;
-  return tex;
 }
 
 const VERT = `
@@ -435,74 +425,12 @@ void main(){
  gl_FragColor=vec4(c,1.);
 }`;
 
-// Burst particles: trajectory fully in the vertex shader from a
-// preallocated seed attribute. uPhase is seconds since play() started.
-const BURST_VERT = `
-attribute vec4 seed; // angle, speed, delay, size
-attribute float tint;
-uniform float uPhase;
-uniform float uPixelRatio;
-varying float vAlpha;
-varying float vTint;
-void main(){
-  float age = uPhase - 0.86 - seed.z;
-  float life = 2.6;
-  float k = clamp(age / life, 0.0, 1.0);
-  float travel = 1.0 - exp(-max(age, 0.0) * 2.19);
-  vec3 pos = position;
-  pos.x += cos(seed.x) * seed.y * travel * 3.4;
-  pos.y += sin(seed.x) * seed.y * travel * 2.2 + age * 0.55 - travel * 1.35;
-  pos.z += sin(seed.x * 3.7) * travel * 0.9;
-  pos.x += sin(age * 3.1 + seed.x * 9.0) * 0.14 * k;
-  vAlpha = (age <= 0.0 || age >= life) ? 0.0
-    : smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(life - 0.64, life, age));
-  vTint = tint;
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  gl_PointSize = seed.w * uPixelRatio * (140.0 / -mv.z) * (0.6 + 0.4 * travel);
-  gl_Position = projectionMatrix * mv;
-}`;
-const BURST_FRAG = `
-uniform vec3 uColorA;
-uniform vec3 uColorB;
-varying float vAlpha;
-varying float vTint;
-void main(){
-  vec2 d = gl_PointCoord - 0.5;
-  float r = length(d) * 2.0;
-  float core = smoothstep(1.0, 0.0, r);
-  float spark = pow(max(0.0, 1.0 - abs(d.x) * 6.0), 2.0)
-              + pow(max(0.0, 1.0 - abs(d.y) * 6.0), 2.0);
-  float a = vAlpha * clamp(core * core + spark * 0.55 * core, 0.0, 1.0);
-  if (a < 0.004) discard;
-  vec3 c = mix(uColorA, uColorB, vTint);
-  gl_FragColor = vec4(mix(c, vec3(1.0), core * 0.55), a);
-}`;
-
-const STAR_VERT = `
-attribute float aSize;
-attribute float aPhase;
-uniform float uTime;
-uniform float uPixelRatio;
-varying float vAlpha;
-void main(){
-  vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.7 + aPhase), 3.0);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = aSize * uPixelRatio * (60.0 / -mv.z);
-  gl_Position = projectionMatrix * mv;
-}`;
-const STAR_FRAG = `
-uniform vec3 uColor;
-varying float vAlpha;
-void main(){
-  vec2 d = gl_PointCoord - 0.5;
-  float core = smoothstep(1.0, 0.0, length(d) * 2.0);
-  gl_FragColor = vec4(uColor, vAlpha * core * core);
-}`;
-
 export function createGiftcardUnboxEngine(
   canvas: HTMLCanvasElement,
   themeId: PortalGiftcardThemeId,
   face: GiftcardUnboxFace,
+  layers: GiftcardUnboxLayers,
+  hooks: { onSkyReady?: () => void; onRequestOpen?: () => void } = {},
 ): GiftcardUnboxEngine | null {
   const theme = THEME_INDEX[themeId];
   const gl = canvas.getContext("webgl2", {
@@ -764,94 +692,47 @@ export function createGiftcardUnboxEngine(
     }
   });
 
-  // Glow sprites replace fullscreen bloom: seam glow, blast halo, card halo.
-  const glowTex = glowTexture();
-  const edgeColor = new T.Color(PALETTES[theme][4]);
-  const popColor = new T.Color(PALETTES[theme][5]);
-  function glowSprite(color: T.Color, scale: number) {
-    const mat = new T.SpriteMaterial({
-      map: glowTex, color, transparent: true, opacity: 0,
-      blending: T.AdditiveBlending, depthWrite: false,
-    });
-    const sprite = new T.Sprite(mat);
-    sprite.scale.setScalar(scale);
-    scene.add(sprite);
-    return sprite;
-  }
-  const seamGlow = glowSprite(edgeColor, 4.6);
-  seamGlow.position.set(0, 0.1, 0.6);
-  const blastGlow = glowSprite(popColor, 7.5);
-  blastGlow.position.set(0, 0.3, 0.2);
-  const cardGlow = glowSprite(edgeColor, 8.5);
-  cardGlow.position.set(0, 0.2, -0.8);
+  // --- Fullscreen bloom (Nova gift.js, verbatim): the scene renders
+  // into an MSAA target with a mipmap chain; the overlay shader adds
+  // a three-level highlight pyramid back over it.
+  const overlay = new T.Scene();
+  const flatCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const bloomTarget = new T.WebGLRenderTarget(8, 8, {
+    minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, samples: 4,
+  });
+  const bloom = {
+    image: { value: bloomTarget.texture },
+    factor: { value: 1 },
+    radius: { value: 1 },
+  };
+  overlay.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    uniforms: bloom, depthTest: false, depthWrite: false,
+    vertexShader: "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}",
+    fragmentShader: `
+   varying vec2 u;uniform sampler2D image;uniform float radius,factor;
+   vec3 highlight(float lod){
+    vec4 s=textureLod(image,u,lod);
+    vec3 rgb=s.rgb/max(.06,s.a);
+    float k=smoothstep(.38,.94,dot(rgb,vec3(.29,.6,.11)));
+    return k*s.rgb;
+   }
+   void main(){
+    vec4 f=textureLod(image,u,0.);
+    vec3 glow=highlight(1.86+radius)*.17+highlight(3.26+radius)*.25+highlight(4.6+radius)*.3;
+    glow*=factor;
+    gl_FragColor=vec4(f.rgb+glow*(1.-f.rgb),max(f.a,max(glow.r,max(glow.b,glow.g))));
+   }`,
+  })));
+  const sparkLocations: [number, number, number][] = [
+    [-1.398, -.16, 1.15], [1.428, .177, 1.15], [-1.035, .232, 1.2],
+    [.95, .958, -.1], [-.17, .44, .26], [1.465, -.16, -.9],
+  ];
 
-  // Preallocated particle pools (burst + ambient stars).
-  let seedState = 853552;
-  const rng = () => {
-    seedState = (Math.imul(seedState, 1664525) + 1013904223) >>> 0;
-    return seedState / 4294967296;
-  };
-  const BURST_COUNT = 900;
-  const burstGeo = new T.BufferGeometry();
-  {
-    const pos = new Float32Array(BURST_COUNT * 3);
-    const seed = new Float32Array(BURST_COUNT * 4);
-    const tint = new Float32Array(BURST_COUNT);
-    for (let i = 0; i < BURST_COUNT; i++) {
-      pos[i * 3] = (rng() - 0.5) * 1.6;
-      pos[i * 3 + 1] = 0.15 + (rng() - 0.5) * 0.5;
-      pos[i * 3 + 2] = (rng() - 0.5) * 1.2;
-      seed[i * 4] = rng() * Math.PI * 2;
-      seed[i * 4 + 1] = 0.35 + rng() ** 1.6;
-      seed[i * 4 + 2] = rng() ** 2 * 0.42;
-      seed[i * 4 + 3] = 5 + rng() ** 2 * 13;
-      tint[i] = rng();
-    }
-    burstGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    burstGeo.setAttribute("seed", new T.BufferAttribute(seed, 4));
-    burstGeo.setAttribute("tint", new T.BufferAttribute(tint, 1));
-  }
-  const burstUniforms = {
-    uPhase: { value: -10 },
-    uPixelRatio: { value: 1 },
-    uColorA: { value: edgeColor },
-    uColorB: { value: popColor },
-  };
-  const burst = new T.Points(burstGeo, new T.ShaderMaterial({
-    vertexShader: BURST_VERT, fragmentShader: BURST_FRAG, uniforms: burstUniforms,
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-  }));
-  burst.frustumCulled = false;
-  scene.add(burst);
-
-  const STAR_COUNT = 420;
-  const starGeo = new T.BufferGeometry();
-  {
-    const pos = new Float32Array(STAR_COUNT * 3);
-    const size = new Float32Array(STAR_COUNT);
-    const phase = new Float32Array(STAR_COUNT);
-    for (let i = 0; i < STAR_COUNT; i++) {
-      pos[i * 3] = (rng() - 0.5) * 24;
-      pos[i * 3 + 1] = (rng() - 0.5) * 14;
-      pos[i * 3 + 2] = -2.5 - rng() * 4;
-      size[i] = 1.4 + rng() ** 3 * 4.2;
-      phase[i] = rng() * Math.PI * 2;
-    }
-    starGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    starGeo.setAttribute("aSize", new T.BufferAttribute(size, 1));
-    starGeo.setAttribute("aPhase", new T.BufferAttribute(phase, 1));
-  }
-  const starUniforms = {
-    uTime: { value: 0 },
-    uPixelRatio: { value: 1 },
-    uColor: { value: edgeColor },
-  };
-  const stars = new T.Points(starGeo, new T.ShaderMaterial({
-    vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: starUniforms,
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-  }));
-  stars.frustumCulled = false;
-  scene.add(stars);
+  // 2D layers (sky behind, field behind the box, lights in front).
+  const skyCtx = layers.sky.getContext("2d");
+  const fieldCtx = layers.field.getContext("2d");
+  const fxCtx = layers.lights.getContext("2d");
+  const scheme = NOVA_SCHEMES[theme];
 
   // --- runtime state ---
   let width = 640;
@@ -868,35 +749,119 @@ export function createGiftcardUnboxEngine(
   let slowFrames = 0;
   let fastFrames = 0;
   const frameTimes: number[] = [];
+  // Drag-to-turn (idle) and hover tilt (opened), Nova main.js.
+  let wantX = 0, wantY = 0, turn = 0, pitch = 0;
+  let yaw = 0, tilt = 0, hoverX = 0, hoverY = 0;
+  let drag: { x: number; y: number; id: number; moved: boolean } | null = null;
+  // Sky precompute state.
+  let env: NovaEnv | null = null;
+  let skyPainter: SkyPainter | null = null;
+  let skyReady = false;
+  let skyTimer = 0;
+
+  function computeEnv(): NovaEnv {
+    const w = width, h = height;
+    const wide = h <= 570 && w / h >= 1.3;
+    const dpr = baseDpr * DPR_TIERS[tier];
+    const unit = wide
+      ? Math.min(w * 0.114, h * 0.176)
+      : Math.min(w * 0.198, h * 0.127, 186);
+    const cardW = Math.min(w * (wide ? 0.441 : 0.865), unit * 5.22);
+    return {
+      w, h, dpr, wide, unit,
+      cx: w / 2, cy: wide ? h * 0.514 : h * 0.47,
+      cardW, cardH: cardW * 432 / 728,
+    };
+  }
+
+  function fitLayer(c: CanvasRenderingContext2D | null, el: HTMLCanvasElement, dpr: number) {
+    el.width = Math.round(width * dpr);
+    el.height = Math.round(height * dpr);
+    c?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function blitSky(source: HTMLCanvasElement) {
+    if (!skyCtx || !env) return;
+    skyCtx.save();
+    skyCtx.setTransform(1, 0, 0, 1, 0, 0);
+    skyCtx.clearRect(0, 0, layers.sky.width, layers.sky.height);
+    skyCtx.drawImage(source, 0, 0, layers.sky.width, layers.sky.height);
+    skyCtx.restore();
+  }
+
+  // Start (or reuse) the offscreen sky for the current env. Painting
+  // advances in time slices from the render loop during idle time;
+  // a cached sky for the same size/theme blits immediately.
+  function prepareSky() {
+    if (!env) return;
+    const hit = cachedSky(env, theme);
+    if (hit) {
+      skyPainter = null;
+      blitSky(hit);
+      if (!skyReady) { skyReady = true; hooks.onSkyReady?.(); }
+      return;
+    }
+    skyReady = false;
+    skyPainter = new SkyPainter(env, theme);
+    scheduleSky();
+  }
+
+  // Drive sky slices from timers as well as the render loop, so
+  // precompute finishes during idle time even when frames are slow.
+  function scheduleSky() {
+    if (skyTimer || disposed) return;
+    skyTimer = window.setTimeout(() => {
+      skyTimer = 0;
+      if (disposed || state !== "idle" || !skyPainter) return;
+      stepSky(16);
+      if (skyPainter) scheduleSky();
+    }, 0);
+  }
+
+  function stepSky(budgetMs: number) {
+    if (!skyPainter || !env) return;
+    if (skyPainter.step(budgetMs)) {
+      const done = skyPainter.canvas;
+      skyPainter = null;
+      storeSky(env, theme, done);
+      blitSky(done);
+      skyReady = true;
+      hooks.onSkyReady?.();
+    }
+  }
 
   function applyDpr() {
     const dpr = baseDpr * DPR_TIERS[tier];
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
-    burstUniforms.uPixelRatio.value = dpr;
-    starUniforms.uPixelRatio.value = dpr;
+    bloomTarget.setSize(canvas.width, canvas.height);
+    fitLayer(fieldCtx, layers.field, dpr);
+    fitLayer(fxCtx, layers.lights, dpr);
+    // Sky backing store keeps the layout DPR; the browser scales the
+    // static image, so slow-frame adaptation never repaints it.
+    fitLayer(skyCtx, layers.sky, baseDpr);
+    env = computeEnv();
+    if (skyReady) {
+      const hit = cachedSky(env, theme);
+      if (hit) blitSky(hit);
+    }
   }
   function resize(w: number, h: number) {
     if (disposed || w <= 0 || h <= 0) return;
+    const changed = Math.abs(w - width) > 1 || Math.abs(h - height) > 1;
     width = w;
     height = h;
-    // Pixel-budget DPR tiering: never render more than ~2.2M pixels.
+    // Source pixel budget: DPR capped so the stage renders ~3M
+    // pixels at most; slow frames step the tier down from there.
     baseDpr = Math.min(2, window.devicePixelRatio || 1,
-      Math.max(0.6, Math.sqrt(2_200_000 / (w * h))));
+      Math.max(0.58, Math.sqrt(3_000_000 / (w * h))));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyDpr();
+    if (changed) prepareSky();
   }
 
-  // Fullscreen framing unit (Nova main.js): wide stages scale by
-  // height, narrow by width, so the box fills the viewport either way.
-  function stageUnit() {
-    return width > height
-      ? Math.min(width * 0.114, height * 0.176)
-      : Math.min(width * 0.198, height * 0.30, 190);
-  }
-
-  // Timeline poses (Nova motion.js, verbatim math).
+  // Timeline poses (Nova motion.js, verbatim math incl. drag/hover).
   function poseAt(time: number, t: number) {
     const push = at(t, 0.01, 0.75);
     const release = at(t, 0.85, 1.23);
@@ -910,8 +875,8 @@ export function createGiftcardUnboxEngine(
     const recoil = Math.sin(19 * (t - 0.86)) * pulse(t, 0.995, 0.18);
     const damp = pulse(t, 0.91, 0.26);
     return {
-      rx: 0.214 + idle * 0.052 * Math.sin(time * 0.98) - 0.106 * push + 0.27 * land + 0.049 * recoil + 0.06 * drop ** 3,
-      ry: -0.427 + idle * 0.157 * Math.sin(time * 0.77) + 0.534 * push - 0.46 * release + 0.389 * land + shiver * Math.cos(t * 42),
+      rx: 0.214 + idle * (0.052 * Math.sin(time * 0.98) + tilt) - 0.106 * push + 0.27 * land + 0.049 * recoil + 0.06 * drop ** 3,
+      ry: -0.427 + idle * (0.157 * Math.sin(time * 0.77) + yaw) + 0.534 * push - 0.46 * release + 0.389 * land + shiver * Math.cos(t * 42),
       rz: -0.038 + idle * 0.043 * Math.sin(time * 1.2) + shiver * Math.sin(t * 49) + 0.105 * charge - 0.06 * recoil,
       offY: 0.075 * idle * Math.sin(time * 1.45) + 0.115 * pulse(t, 0.33, 0.17) - 0.136 * charge - 0.086 * recoil - 0.19 * release - 0.12 * land,
       scale: 1.015 + 0.184 * push + 0.061 * damp - 0.586 * land - 0.28 * drop,
@@ -928,24 +893,38 @@ export function createGiftcardUnboxEngine(
     const settle = at(t, 2.34, 2.88);
     const bounce = pulse(t, 2.488, 0.161);
     const surge = 0.075 * pulse(t, 2.43, 0.172) - 0.023 * pulse(t, 2.688, 0.12);
-    // Card width target: ~86% of stage width at settle.
-    const unit = stageUnit();
-    const cardW = Math.min(width * (width > height ? 0.54 : 0.88), unit * 5.6);
+    const e = env ?? computeEnv();
     return {
-      rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI) + settle * 0.016 * Math.sin(time * 1.65),
-      ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce + settle * 0.027 * Math.sin(time * 1.245),
-      rz: 0.065 * (1 - rise) + 0.103 * arc - 0.112 * Math.sin(flip * Math.PI) + 0.024 * bounce + settle * 0.011 * Math.sin(time * 1.34),
+      rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI)
+        + settle * (0.016 * Math.sin(time * 1.65) + hoverY * 0.09),
+      ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce
+        + settle * (0.027 * Math.sin(time * 1.245) + hoverX * 0.18),
+      rz: 0.065 * (1 - rise) + 0.103 * arc - 0.112 * Math.sin(flip * Math.PI)
+        + 0.024 * bounce + settle * 0.011 * Math.sin(time * 1.34),
       x: -0.154 * Math.sin(rise * Math.PI) + 0.11 * Math.sin(flip * Math.PI),
       y: -0.31 + 1.17 * rise - 0.86 * coast + 0.076 * arc + settle * 0.058 * Math.sin(time * 1.67),
       z: 0.001 + 0.69 * Math.sin(flip * Math.PI) + 0.295 * bounce,
-      scale: (cardW / (5 * unit)) * (0.085 + 0.264 * rise + 0.298 * at(t, 1.46, 1.86) + 0.353 * coast + surge),
+      scale: (e.cardW / (5 * e.unit))
+        * (0.085 + 0.264 * rise + 0.298 * at(t, 1.46, 1.86) + 0.353 * coast + surge),
       scan: at(t, 2.454, 3.365),
     };
   }
 
   function renderFrame(time: number, phase: number) {
+    if (!env) env = computeEnv();
+    const e = env;
     const pose = poseAt(time, phase);
     const card = cardAt(time, phase);
+    // Sky drift/charge zoom (Nova motion.js draw()).
+    const bgScale = 1.016 + 0.064 * pose.charge + 0.025 * pose.blast + 0.01 * Math.sin(0.5 * time);
+    layers.sky.style.transform =
+      `scale(${bgScale}) translate(${yaw * -0.72}%, ${tilt * 1.6}%)`;
+    if (fieldCtx) {
+      fieldCtx.clearRect(0, 0, e.w, e.h);
+      fieldAnimation(fieldCtx, e, scheme, time, phase, pose);
+      celebration(fieldCtx, e, theme, phase, false);
+    }
+    // --- GL scene through the bloom target (Nova gift.js paint) ---
     uniforms.t.value = time;
     uniforms.charge.value = pose.charge;
     uniforms.blast.value = pose.blast;
@@ -983,23 +962,52 @@ export function createGiftcardUnboxEngine(
     base.rotation.z = pose.tumble * 0.42;
     base.position.y = -pose.fall;
     lid.visible = pose.lift < 0.96;
-    // Camera framing per the Nova source (wide vs narrow stage).
-    const unit = stageUnit();
-    camera.fov = 2 * Math.atan(height / (26 * unit)) * 180 / Math.PI;
-    camera.aspect = width / height;
+    camera.fov = 2 * Math.atan(e.h / (26 * e.unit)) * 180 / Math.PI;
+    camera.aspect = e.w / e.h;
     camera.updateProjectionMatrix();
-    seamGlow.material.opacity = 0.16 + 0.55 * pose.charge + 0.2 * pose.blast;
-    blastGlow.material.opacity = 0.62 * pose.blast;
-    blastGlow.scale.setScalar(6 + 4.5 * pose.blast);
-    cardGlow.material.opacity = token.visible ? 0.30 * at(phase, 1.6, 2.6) : 0;
-    burstUniforms.uPhase.value = phase;
-    starUniforms.uTime.value = time;
+    camera.projectionMatrix.elements[8] = 1 - 2 * e.cx / e.w;
+    camera.projectionMatrix.elements[9] = 2 * e.cy / e.h - 1;
+    bloom.factor.value = token.visible ? 0.136 : 0.735 + 0.41 * pose.charge + 0.53 * pose.blast;
+    bloom.radius.value = Math.max(0, Math.log2(e.unit * renderer.getPixelRatio() / 119));
+    renderer.setRenderTarget(bloomTarget);
     renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(overlay, flatCam);
+    // --- front lights + sparkle stars + front celebration ---
+    if (fxCtx) {
+      fxCtx.clearRect(0, 0, e.w, e.h);
+      const flashStar = (x: number, y: number, r: number, i: number) => {
+        const k = i < 10
+          ? 0.06 + 0.98 * (0.5 + 0.5 * Math.cos(time * 2.41 + i * 1.756)) ** 6
+          : at(phase, 1.65, 2.52)
+            * (0.39 + 0.38 * Math.sin(time * 2 + i * 3.19) + 0.57 * pulse(phase, 2.75, 0.12));
+        star(fxCtx, x, y, r * k + 0.2, i % 2 ? scheme.a : scheme.b, Math.min(1, k * 1.43), 0.143);
+      };
+      if (token.visible) {
+        const corners: [number, [number, number, number]][] =
+          [[0, [-2.45, 1.33, 0.04]], [1, [2.45, -1.33, 0.04]]];
+        for (const [i, p] of corners) {
+          const a = token.localToWorld(new T.Vector3(p[0], p[1], p[2])).project(camera);
+          flashStar(e.w * (a.x + 1) * 0.5, e.h * (1 - a.y) * 0.5, 0.26 * e.unit, 10 + i);
+        }
+      }
+      if (root.visible && uniforms.dissolve.value <= 0.29) {
+        const dot = (g: T.Object3D, p: [number, number, number], r: number, i: number) => {
+          const a = g.localToWorld(new T.Vector3(p[0], p[1], p[2])).project(camera);
+          flashStar(e.w * (a.x + 1) * 0.5, e.h * (1 - a.y) * 0.5, r * e.unit * pose.scale, i);
+        };
+        if (pose.lift < 0.51) sparkLocations.forEach((p, i) => dot(lid, p, 0.18, i));
+        dot(base, [-1.301, -1.297, 1.09], 0.24, 6);
+        dot(base, [1.306, -1.30, 1.085], 0.174, 7);
+        dot(base, [0.32, -0.185, 1.16], 0.105, 8);
+      }
+      frontLight(fxCtx, e, scheme, time, phase, pose, card);
+      celebration(fxCtx, e, theme, phase, true);
+    }
   }
 
   function adaptDpr(frameMs: number) {
     if (frameMs > 21) {
-      // Very slow frames count extra so weak GPUs step down fast.
       slowFrames += frameMs > 50 ? 6 : frameMs > 34 ? 3 : 1;
       fastFrames = 0;
     } else if (frameMs < 11.5) {
@@ -1024,8 +1032,23 @@ export function createGiftcardUnboxEngine(
     raf = 0;
     if (disposed || document.hidden) return;
     const frameMs = lastTick ? now - lastTick : 16.7;
+    const dt = Math.min(0.058, Math.max(0.001, frameMs / 1000));
     lastTick = now;
     const time = now * 0.001;
+    // Idle sky precompute slices (never during the opening flight).
+    // On slow frames, spend more of the idle budget finishing the
+    // sky than on idle smoothness.
+    if (state === "idle") stepSky(frameMs > 34 ? 24 : 8);
+    if (state !== "opening") adaptDpr(frameMs);
+    const k = 1 - Math.exp(-11 * dt);
+    hoverX += (wantX - hoverX) * k;
+    hoverY += (wantY - hoverY) * k;
+    yaw += (turn - yaw) * k;
+    tilt += (pitch - tilt) * k;
+    if (!drag) {
+      turn *= Math.exp(-dt * 2.95);
+      pitch *= Math.exp(-dt * 2.95);
+    }
     let phase = -1;
     if (state === "opening") {
       phase = (now - beganAt) * 0.001;
@@ -1040,12 +1063,6 @@ export function createGiftcardUnboxEngine(
       }
     } else if (state === "opened") {
       phase = Math.max(OPENED_AT, (now - beganAt) * 0.001);
-      // Settle: stop the loop shortly after opening completes; the
-      // final frame stays on the canvas.
-      if (phase > OPENED_AT + 2.2) {
-        renderFrame(time, phase);
-        return;
-      }
     }
     renderFrame(time, phase);
     raf = requestAnimationFrame(loop);
@@ -1061,23 +1078,70 @@ export function createGiftcardUnboxEngine(
   };
   document.addEventListener("visibilitychange", onVisibility);
 
+  // Pointer: drag turns the box before opening, a tap on the box
+  // opens it, mouse hover tilts the settled card (Nova main.js).
+  const onPointerDown = (event: PointerEvent) => {
+    if (!env || state !== "idle" || event.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    if (Math.abs(x - env.cx) > env.unit * 1.96 || Math.abs(y - env.cy) > env.unit * 1.98) return;
+    canvas.setPointerCapture(event.pointerId);
+    drag = { x, y, id: event.pointerId, moved: false };
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    if (!env) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    if (drag && drag.id === event.pointerId) {
+      const dx = x - drag.x, dy = y - drag.y;
+      turn = Math.max(-0.59, Math.min(1.12, dx / env.unit * 0.78));
+      pitch = Math.max(-0.167, Math.min(0.32, dy / env.unit * 0.35));
+      if (Math.abs(dx) + Math.abs(dy) > 9) drag.moved = true;
+    }
+    const central = Math.abs(x - env.cx) < 2.14 * env.unit
+      && Math.abs(y - env.cy) < 1.93 * env.unit;
+    canvas.style.cursor = state === "idle" && central
+      ? (drag?.moved ? "grabbing" : "pointer") : "default";
+    if (state === "opened" && event.pointerType === "mouse") {
+      wantX = Math.max(-1, Math.min(1, (x - env.cx) / env.cardW));
+      wantY = Math.max(-1, Math.min(1, (env.cy - y) / env.cardH));
+    }
+  };
+  const onPointerUp = (event: PointerEvent) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const wasTap = !drag.moved && state === "idle";
+    drag = null;
+    if (wasTap) hooks.onRequestOpen?.();
+  };
+  const onPointerCancel = () => { drag = null; };
+  const onPointerLeave = () => { wantX = 0; wantY = 0; };
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("pointerleave", onPointerLeave);
+
   return {
     prewarm() {
       if (disposed) return;
       // Compile every program and upload every texture now, during
-      // idle time, with box + card + particles all visible in one
-      // hidden frame — the reveal at 1.20s then costs nothing.
+      // idle time — scene, bloom overlay, card texture with
+      // mipmaps, bloom target, ray textures — and start painting
+      // the sky into its offscreen cache in time slices. Hidden
+      // frames at several phases cover box, burst and card, so
+      // the 1.20s reveal costs nothing.
+      if (!env) env = computeEnv();
+      prepareSky();
+      rayTexture(scheme.a);
+      rayTexture(scheme.b);
       renderer.initTexture(faceTexture);
-      renderer.initTexture(glowTex);
-      const wasToken = token.visible;
-      const wasRoot = root.visible;
-      token.visible = true;
-      root.visible = true;
       renderer.compile(scene, camera);
-      renderFrame(0, 1.5);
-      token.visible = wasToken;
-      root.visible = wasRoot;
-      renderFrame(performance.now() * 0.001, state === "idle" ? -1 : OPENED_AT);
+      renderer.compile(overlay, flatCam);
+      const now = performance.now() * 0.001;
+      renderFrame(now, 0.9);
+      renderFrame(now, 1.5);
+      renderFrame(now, 2.7);
+      renderFrame(now, state === "idle" ? -1 : OPENED_AT);
       requestLoop();
     },
     setFace(next) {
@@ -1090,6 +1154,10 @@ export function createGiftcardUnboxEngine(
     },
     play(onOpened) {
       if (disposed || state !== "idle") return;
+      // Sky must be complete before the flight; if idle slices are
+      // still running (very fast click), finish before the clock
+      // starts rather than mid-animation.
+      if (skyPainter) stepSky(Number.POSITIVE_INFINITY);
       state = "opening";
       openedCallback = onOpened;
       beganAt = performance.now();
@@ -1098,6 +1166,7 @@ export function createGiftcardUnboxEngine(
     },
     skip() {
       if (disposed || state === "opened") return;
+      if (skyPainter) stepSky(Number.POSITIVE_INFINITY);
       state = "opened";
       beganAt = performance.now() - OPENED_AT * 1000;
       renderFrame(performance.now() * 0.001, OPENED_AT + 0.4);
@@ -1123,18 +1192,30 @@ export function createGiftcardUnboxEngine(
     },
     dispose() {
       disposed = true;
+      if (skyTimer) window.clearTimeout(skyTimer);
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", onVisibility);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       scene.traverse((obj) => {
-        if (obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Sprite) {
-          (obj as T.Mesh).geometry?.dispose();
-          const mat = (obj as T.Mesh).material as T.Material | T.Material[];
+        if (obj instanceof T.Mesh) {
+          obj.geometry?.dispose();
+          const mat = obj.material as T.Material | T.Material[];
           if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
           else mat?.dispose();
         }
       });
+      overlay.traverse((obj) => {
+        if (obj instanceof T.Mesh) {
+          obj.geometry?.dispose();
+          (obj.material as T.Material)?.dispose();
+        }
+      });
       faceTexture.dispose();
-      glowTex.dispose();
+      bloomTarget.dispose();
       renderer.dispose();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
