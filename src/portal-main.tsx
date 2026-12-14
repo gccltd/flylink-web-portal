@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { UserPortalPage } from "./features/user-portal/user-portal-page";
 import { AdsConsentPreferencePanel } from "./features/ads-consent-preference-panel";
 import { consumePortalAdsClickHandoff } from "./features/ads-attribution";
+import { initAdsGtag } from "./features/ads-gtag";
 import {
   applyForceMobileLayout,
   isPortalRegistrationPath,
@@ -14,6 +15,7 @@ import "./portal-static-preserve.css";
 
 // Consume the transient fragment before runtime config parsing or Portal reads hash-based navigation.
 consumePortalAdsClickHandoff();
+initAdsGtag();
 
 type PortalImportMeta = ImportMeta & {
   readonly env: {

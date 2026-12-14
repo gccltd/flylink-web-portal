@@ -6,6 +6,7 @@ import {
   type PortalRechargeOffer,
   type PortalRechargeOrder,
 } from "./portal-recharge-client";
+import { trackAdsPurchase } from "../../ads-gtag";
 import {
   clearPortalRechargeReturn,
   readPortalRechargeReturn,
@@ -221,6 +222,11 @@ export function usePortalRecharge({
   const notifyWalletIfCredited = useCallback((order: PortalRechargeOrder) => {
     if (order.status === "credited" && !creditedRefsRef.current.has(order.orderRef)) {
       creditedRefsRef.current.add(order.orderRef);
+      trackAdsPurchase({
+        transactionId: order.orderRef,
+        value: order.amountMinor / 10 ** order.currencyExponent,
+        currency: order.currency,
+      });
       callbacksRef.current.onWalletMutation();
     }
   }, []);
