@@ -13,14 +13,23 @@ type GtagWindow = Window & {
   gtag?: (...args: unknown[]) => void;
 };
 
-function envValue(name: string): string | undefined {
+// Static member access (not dynamic env[name]) so Vite's define
+// replacement in vite.portal.config.ts inlines the labels; envPrefix
+// is [] so nothing else reaches the bundle.
+function purchaseConversionLabel(): string | undefined {
   const env = (import.meta as ImportMeta & {
     readonly env?: Record<string, string | undefined>;
-  }).env ?? {};
-  const processEnv = (globalThis as typeof globalThis & {
-    process?: { env?: Record<string, string | undefined> };
-  }).process?.env;
-  return env[name] ?? processEnv?.[name];
+  }).env;
+  return import.meta.env.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL
+    ?? env?.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL;
+}
+
+function signupConversionLabel(): string | undefined {
+  const env = (import.meta as ImportMeta & {
+    readonly env?: Record<string, string | undefined>;
+  }).env;
+  return import.meta.env.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL
+    ?? env?.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL;
 }
 
 let loaded = false;
@@ -47,10 +56,10 @@ export function initAdsGtag(): boolean {
   return true;
 }
 
-function sendConversion(labelEnv: string, params: Record<string, unknown>) {
+function sendConversion(labelValue: string | undefined, params: Record<string, unknown>) {
   if (!initAdsGtag()) return false;
   const w = window as GtagWindow;
-  const label = envValue(labelEnv)?.trim();
+  const label = labelValue?.trim();
   if (label) {
     w.gtag!("event", "conversion", {
       send_to: `${ADS_CONVERSION_ID}/${label}`,
@@ -88,7 +97,7 @@ export function trackAdsPurchase(input: {
     value: input.value,
     currency: input.currency,
   };
-  if (!sendConversion("VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL", params)) return false;
+  if (!sendConversion(purchaseConversionLabel(), params)) return false;
   (window as GtagWindow).gtag!("event", "purchase", params);
   return true;
 }
@@ -96,7 +105,7 @@ export function trackAdsPurchase(input: {
 export function trackAdsSignUp(): boolean {
   if (typeof window === "undefined") return false;
   if (readAdsUserDataConsent() !== "granted") return false;
-  if (!sendConversion("VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL", {})) return false;
+  if (!sendConversion(signupConversionLabel(), {})) return false;
   (window as GtagWindow).gtag!("event", "sign_up", { method: "email" });
   return true;
 }

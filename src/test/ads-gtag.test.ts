@@ -29,6 +29,23 @@ describe("ads gtag conversion tracking", () => {
     expect(layer.filter((e) => e[0] === "event" && e[1] === "purchase")).toHaveLength(1);
   });
 
+  it("carries conversion labels in send_to when configured", async () => {
+    document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
+    vi.stubEnv("VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL", "purchase-label");
+    vi.stubEnv("VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL", "signup-label");
+    const mod = await import("../features/ads-gtag");
+    expect(mod.trackAdsPurchase({ transactionId: "o3", value: 20, currency: "CNY" })).toBe(true);
+    expect(mod.trackAdsSignUp()).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const conversions = layer.filter((e) => e[0] === "event" && e[1] === "conversion");
+    expect(conversions).toHaveLength(2);
+    expect((conversions[0][2] as { send_to: string }).send_to)
+      .toBe("AW-18479876998/purchase-label");
+    expect((conversions[1][2] as { send_to: string }).send_to)
+      .toBe("AW-18479876998/signup-label");
+    vi.unstubAllEnvs();
+  });
+
   it("fires sign_up with consent", async () => {
     document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
     const mod = await import("../features/ads-gtag");

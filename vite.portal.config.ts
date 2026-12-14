@@ -69,6 +69,17 @@ function portalRechargeBuildConfig(): Plugin {
                 ? "true"
                 : "false",
             ),
+          // Conversion labels (non-secret, from Ads UI) must be defined
+          // explicitly too, or ads-gtag reads undefined and conversion
+          // events never carry send_to.
+          "import.meta.env.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL":
+            JSON.stringify(
+              process.env.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL ?? "",
+            ),
+          "import.meta.env.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL":
+            JSON.stringify(
+              process.env.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL ?? "",
+            ),
           // envPrefix is [] (no ambient env leaks into the bundle), so the
           // Cognito login flag must be defined explicitly or
           // isPortalCognitoLoginEnabled() is always false in the artifact.
