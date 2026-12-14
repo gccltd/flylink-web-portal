@@ -41,6 +41,8 @@ function webgl2Available(): boolean {
 
 // Fullscreen unboxing stage for the claim flow (fixed to the
 // viewport like the Nova source, per-theme packaging in the engine).
+// Faithful Nova layers: painted sky, animated field, WebGL box
+// through fullscreen bloom, front lights/celebration on top.
 // three.js is dynamic-imported in
 // idle time (never in the first-screen bundle) and prewarmed —
 // shaders compiled, card texture uploaded — before the user can
@@ -58,11 +60,15 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDi
   const active = lockedTheme ?? snapshot;
   const [phase, setPhase] = useState<Phase>("idle");
   const [engineReady, setEngineReady] = useState(false);
+  const [skyReady, setSkyReady] = useState(false);
   const [fallback, setFallback] = useState<"css" | "reduced" | null>(null);
   const [cssKey, setCssKey] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const skyRef = useRef<HTMLCanvasElement | null>(null);
+  const fieldRef = useRef<HTMLCanvasElement | null>(null);
+  const lightsRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GiftcardUnboxEngine | null>(null);
   const enginePromise = useRef<Promise<GiftcardUnboxEngine | null> | null>(null);
   const openedRef = useRef(false);
@@ -70,6 +76,8 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDi
   faceRef.current = face;
   const onOpenedRef = useRef(onOpened);
   onOpenedRef.current = onOpened;
+  const openRef = useRef<() => Promise<void>>(async () => {});
+  openRef.current = () => open();
 
   function fireOpened() {
     if (openedRef.current) return;
@@ -89,6 +97,7 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDi
 
   // Idle prewarm: load three + compile + upload while the user reads.
   useEffect(() => {
+    setSkyReady(false);
     if (prefersReducedMotion()) {
       setFallback("reduced");
       return;
@@ -101,9 +110,15 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDi
     const load = (): Promise<GiftcardUnboxEngine | null> => {
       enginePromise.current ??= import("./unbox/giftcard-unbox-engine")
         .then((mod) => {
-          if (cancelled || !canvasRef.current) return null;
+          if (cancelled || !canvasRef.current || !skyRef.current
+            || !fieldRef.current || !lightsRef.current) return null;
           const engine = mod.createGiftcardUnboxEngine(
-            canvasRef.current, active.themeId, faceRef.current);
+            canvasRef.current, active.themeId, faceRef.current,
+            { sky: skyRef.current, field: fieldRef.current, lights: lightsRef.current },
+            {
+              onSkyReady: () => { if (!cancelled) setSkyReady(true); },
+              onRequestOpen: () => { void openRef.current(); },
+            });
           if (!engine) return null;
           engineRef.current = engine;
           const stage = stageRef.current;
@@ -260,10 +275,16 @@ export function PortalGiftcardUnbox({ locale, theme = null, face, onOpened, onDi
       data-fullscreen="true"
       data-phase={phase}
       data-engine-ready={engineReady || undefined}
+      data-sky-ready={skyReady || undefined}
+      data-nova-layers="sky,field,gl,lights"
+      data-bloom="true"
       role="img"
       aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
+      <canvas key={`sky-${active.themeId}`} ref={skyRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__sky" aria-hidden="true" />
+      <canvas key={`field-${active.themeId}`} ref={fieldRef} className="portal-giftcard-unbox__layer" aria-hidden="true" />
       <canvas key={active.themeId} ref={canvasRef} className="portal-giftcard-unbox__canvas" aria-hidden="true" />
+      <canvas key={`lights-${active.themeId}`} ref={lightsRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__lights" aria-hidden="true" />
       <span className="portal-giftcard-unbox__sr-face">
         {face.brand} · {face.headline}
         {face.detail ? ` · ${face.detail}` : ""}
