@@ -43,16 +43,18 @@ import {
   supportUrgencyLabel,
 } from "./support-labels";
 import type { PortalSupportPrefill } from "./portal-support-panel";
+import { SupportAssistantChat } from "./assistant/runtime";
+import type { AssistantTicketPreview } from "./assistant/types";
 
-// AI support drawer (2026-12-12, Yi upgrade): right-side push drawer
-// (desktop main column shrinks, no backdrop; narrow screens overlay
-// full-width). A progressive chat collects the ticket fields step by
-// step with in-conversation chip selectors instead of one big form;
-// filled fields can be edited from the summary card. Related orders,
-// my tickets and FAQ are secondary panels inside the drawer. All data
-// comes from the existing support/order interfaces — the drawer adds
-// no backend and no fabricated answers: the "AI" here is the guided
-// collection flow, and submission creates a real ticket.
+// AI support drawer (2026-12-12 guided collection; 2026-12-14 true
+// AI assistant): right-side 440px drawer (push >=1280px, overlay
+// below, full-width mobile). Default chat is the assistant-ui AI
+// assistant streaming from the FlyLink BFF (model calls server-side
+// in the Worker, default-off switch, no fake answers when disabled).
+// The progressive guided ticket collection remains as the fallback
+// entry; related orders, my tickets and FAQ are secondary panels.
+// Assistant ticket previews are only created after user confirmation
+// through the existing support create endpoint.
 
 type Props = {
   locale: "zh" | "en";
@@ -144,6 +146,13 @@ function PortalSupportDrawerContent({
   const unavailable = !supportClient || !sessionRef;
 
   const [view, setView] = useState<DrawerView>("chat");
+  const [chatMode, setChatMode] = useState<"assistant" | "ticket">("assistant");
+  const [assistantPreview, setAssistantPreview] =
+    useState<AssistantTicketPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewKey = useRef<{ fingerprint: string; key: string } | null>(null);
+  const assistantAvailable = Boolean(supportClient?.respondAssistant) && !unavailable;
   const [step, setStep] = useState<Step>("category");
   const [editing, setEditing] = useState(false);
   const [category, setCategory] = useState<PortalSupportCategory | null>(null);
@@ -333,6 +342,7 @@ function PortalSupportDrawerContent({
     if (!prefill || prefillApplied.current === prefill.seq) return;
     prefillApplied.current = prefill.seq;
     if (prefill.category) {
+      setChatMode("ticket");
       setCategory(prefill.category);
       // Source-context prefill only steers a fresh (or finished)
       // conversation; a mid-flow draft is never reset by an entry click.
@@ -356,6 +366,7 @@ function PortalSupportDrawerContent({
     } else if (prefill.tab === "faq") {
       setView("faq");
     } else if (prefill.tab === "submit") {
+      setChatMode("ticket");
       setView("chat");
     }
     // say/promptFor/openTicket/openTickets are stable enough; seq guards.
@@ -597,6 +608,55 @@ function PortalSupportDrawerContent({
     }
   }
 
+  async function confirmAssistantPreview() {
+    if (!supportClient || !sessionRef || !assistantPreview || previewBusy) return;
+    const preview = assistantPreview;
+    const fingerprint = JSON.stringify(preview);
+    if (previewKey.current?.fingerprint !== fingerprint) {
+      previewKey.current = {
+        fingerprint,
+        key: `support-${createSecurePortalSetupIdempotencyKey()}`,
+      };
+    }
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const result = await supportClient.create({
+        sessionRef,
+        category: preview.category,
+        message: preview.message,
+        clientTarget: "clash",
+        title: preview.title,
+        ...(preview.platform ? { platform: preview.platform } : {}),
+        urgency: preview.urgency,
+        ...(prefillEmail ? { contactEmail: prefillEmail } : {}),
+        ...(preview.relatedOrderId
+          ? {
+            relatedOrderId: preview.relatedOrderId,
+            ...(preview.relatedOrderKind
+              ? { relatedOrderKind: preview.relatedOrderKind }
+              : {}),
+          }
+          : {}),
+        idempotencyKey: previewKey.current.key,
+      });
+      if (!mounted.current) return;
+      previewKey.current = null;
+      setAssistantPreview(null);
+      setTicketsLoaded(false);
+      openTicket(result.request.id);
+    } catch (error) {
+      if (!mounted.current) return;
+      const failure = failureOf(error);
+      if (failure.code !== "request_aborted") {
+        setPreviewError(failureCopy(failure, zh));
+        noteFailure(failure);
+      }
+    } finally {
+      if (mounted.current) setPreviewBusy(false);
+    }
+  }
+
   const summaryRows: Array<{ field: Step; label: string; value: string }> = [
     { field: "category", label: zh ? "问题类型" : "Type", value: category ? supportCategoryLabel(category, zh) : "—" },
     { field: "platform", label: zh ? "客户端平台" : "Platform", value: platform ? supportPlatformLabel(platform, zh) : (zh ? "未填写" : "Not set") },
@@ -694,8 +754,48 @@ function PortalSupportDrawerContent({
           </div>
         </header>
 
-        {view === "chat" ? (
+        {assistantAvailable ? (
+          // Kept mounted (hidden) across view/mode switches so the
+          // in-memory assistant conversation survives page changes
+          // inside the drawer.
+          <div
+            className="portal-assistant-mount"
+            hidden={!(view === "chat" && chatMode === "assistant")}
+            aria-hidden={!(view === "chat" && chatMode === "assistant") || undefined}
+          >
+          <SupportAssistantChat
+            locale={locale}
+            respond={async ({ messages, signal }) => {
+              const respondAssistant = supportClient!.respondAssistant!;
+              return respondAssistant({ sessionRef: sessionRef!, messages, signal });
+            }}
+            preview={assistantPreview}
+            onTicketPreview={(preview) => {
+              setAssistantPreview(preview);
+              setPreviewError(null);
+            }}
+            previewBusy={previewBusy}
+            previewError={previewError}
+            onConfirmPreview={() => void confirmAssistantPreview()}
+            onDismissPreview={() => setAssistantPreview(null)}
+            onOpenTicketFlow={() => setChatMode("ticket")}
+          />
+          </div>
+        ) : null}
+
+        {view === "chat" && (chatMode === "ticket" || !assistantAvailable) ? (
           <>
+            {assistantAvailable ? (
+              <p className="portal-assistant-thread__fallback">
+                <button
+                  type="button"
+                  className="portal-support-link-btn"
+                  onClick={() => setChatMode("assistant")}
+                >
+                  {zh ? "返回 AI 智能客服对话" : "Back to AI assistant chat"}
+                </button>
+              </p>
+            ) : null}
             <div className="portal-support-drawer__scroll" ref={scrollRef}>
               <ol className="portal-support-chat" aria-live="polite">
                 {messages.map((message) => (

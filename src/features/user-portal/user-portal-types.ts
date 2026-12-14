@@ -640,6 +640,7 @@ export type HttpUserPortalClientOptions = {
   cognitoRefresh?: (email: string) => Promise<{ accessToken: string; expiresAtMs: number }>;
   cognitoReadFetch?: (path: string, accessToken: string) => Promise<Response>;
   cognitoWriteFetch?: (path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) => Promise<Response>;
+  cognitoAssistantFetch?: (path: string, accessToken: string, body: { messages: Array<{ role: "user" | "assistant"; text: string }> }, signal?: AbortSignal) => Promise<Response>;
   cognitoStoredEmail?: () => string | null;
   cognitoClearSession?: () => void;
   cognitoSignUp?: (email: string, password: string) => Promise<void>;

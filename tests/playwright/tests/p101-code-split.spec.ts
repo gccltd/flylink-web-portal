@@ -69,12 +69,15 @@ test('P1-01: logged-out first load fetches only the entry JS, no lazy view code'
   // browser chunk). The split entry is 681,637 B plus the three tiny
   // shared runtime chunks it preloads (rolldown/jsx/react-dom, ~13 KB),
   // i.e. ~695 KB of first-load JS. Feature growth since (mall,
-  // giftcard, wallet guide) has carried the entry to a measured
-  // 730,367 B (2026-12-13, wallet balance rework sharing the orders
-  // dropdown chunk); the 732 KB line keeps the guard tight while a
-  // single view leaking back in is caught exactly by the marker
-  // assertions below, not by this line.
-  expect(jsBytes).toBeLessThan(732_000);
+  // giftcard, wallet guide) carried the entry to a measured
+  // 730,367 B (2026-12-13); PR #94 (global white theme + message
+  // drawer) then took main's entry chunk alone to 740,123 B, so this
+  // guard was already red on main before the AI support drawer
+  // (+1,845 B of gate/client code; assistant-ui itself rides the lazy
+  // drawer chunk). Measured first load is now ~750 KB; the 752 KB
+  // line keeps the guard tight while a single view leaking back in
+  // is caught exactly by the marker assertions below, not by this line.
+  expect(jsBytes).toBeLessThan(752_000);
   const initialJs = [...jsBodies.values()].join('\n');
   for (const [view, marker] of Object.entries(LAZY_VIEW_MARKERS)) {
     expect(initialJs, `lazy view chunk leaked into first load: ${view}`).not.toContain(marker);

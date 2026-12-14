@@ -643,3 +643,73 @@ test("BFF gift card preview proxies unauthenticated and forwards no Bearer/idemp
   assert.equal(captured[1].options.headers.get("authorization"), null);
   assert.equal(captured[1].options.headers.get("idempotency-key"), null);
 });
+
+test("assistant chat forwards to relay without idempotency key and streams SSE through", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('event: delta\ndata: {"text":"你好"}\n\n'));
+          controller.enqueue(encoder.encode("event: done\ndata: {}\n\n"));
+          controller.close();
+        },
+      });
+      return {
+        status: 200,
+        headers: {
+          get(name) {
+            return String(name).toLowerCase() === "content-type"
+              ? "text/event-stream; charset=utf-8" : null;
+          },
+          getSetCookie() { return []; },
+        },
+        body: stream,
+        async arrayBuffer() { throw new Error("must not buffer SSE"); },
+      };
+    },
+  });
+  const chunks = [];
+  const res = {
+    statusCode: 0,
+    headers: {},
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    write(chunk) { chunks.push(Buffer.from(chunk).toString("utf8")); },
+    end() { this.ended = true; },
+  };
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-assistant/respond",
+    method: "POST",
+    body: { messages: [{ role: "user", text: "你好" }] },
+    headers: { "content-type": "application/json" },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(captured.length, 1);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/me/support-assistant/respond",
+  );
+  assert.equal(captured[0].options.headers.get("authorization"), "Bearer test-token");
+  assert.equal(captured[0].options.headers.get("idempotency-key"), null);
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+  assert.equal(captured[0].options.headers.get("accept"), "text/event-stream");
+  assert.match(res.headers["content-type"], /text\/event-stream/);
+  assert.equal(chunks.join(""), 'event: delta\ndata: {"text":"你好"}\n\nevent: done\ndata: {}\n\n');
+  assert.equal(res.ended, true);
+
+  // Unlisted assistant-shaped paths fail closed locally.
+  const blocked = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-assistant/other",
+    method: "POST",
+    body: {},
+    headers: { "content-type": "application/json" },
+  }), blocked);
+  assert.equal(blocked.statusCode, 403);
+  assert.equal(captured.length, 1);
+});

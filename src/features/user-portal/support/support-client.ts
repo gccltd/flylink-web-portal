@@ -123,7 +123,18 @@ export type PortalSupportCreateInput = {
   signal?: AbortSignal;
 };
 
+export type PortalAssistantMessageInput = {
+  role: "user" | "assistant";
+  text: string;
+};
+
 export type PortalSupportClient = {
+  /** AI assistant chat: returns the raw SSE Response for streaming. */
+  respondAssistant?(input: {
+    sessionRef: string;
+    messages: PortalAssistantMessageInput[];
+    signal?: AbortSignal;
+  }): Promise<Response>;
   create(input: PortalSupportCreateInput): Promise<PortalSupportCreateResult>;
   list(input: {
     sessionRef: string;
@@ -484,6 +495,39 @@ export function createPortalSupportClient(options: { fetchFn?: typeof fetch } = 
   }
 
   return {
+    async respondAssistant(input) {
+      if (!input || !validSession(input.sessionRef)
+          || !Array.isArray(input.messages)
+          || input.messages.length < 1 || input.messages.length > 20
+          || input.messages.some((message) => !message
+            || (message.role !== "user" && message.role !== "assistant")
+            || typeof message.text !== "string"
+            || [...message.text.trim()].length < 1
+            || [...message.text.trim()].length > 2000)
+          || input.messages[input.messages.length - 1].role !== "user") {
+        throw new PortalSupportClientError("invalid_input", false);
+      }
+      // Raw streaming response: the assistant adapter parses SSE.
+      // In Cognito mode the gate fetch maps this same-origin path to
+      // the BFF write surface with the Bearer <redacted> no account
+      // identifier and no Idempotency-Key are sent.
+      return fetchFn("/api/portal/support-assistant/respond", {
+        method: "POST",
+        headers: new Headers({
+          "X-Portal-Session": input.sessionRef,
+          Accept: "text/event-stream",
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify({
+          messages: input.messages.map((message) => ({
+            role: message.role,
+            text: message.text.trim(),
+          })),
+        }),
+        signal: input.signal,
+      });
+    },
+
     async create(input) {
       if (!input || !validSession(input.sessionRef)
           || !(SUPPORT_CATEGORIES as readonly string[]).includes(input.category)

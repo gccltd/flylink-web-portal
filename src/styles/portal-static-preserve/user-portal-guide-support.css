@@ -847,10 +847,11 @@
   gap: 14px;
 }
 
-/* Desktop push layout: the shell gains a third grid column and the
-   main column (plus the fixed topbar) shrinks beside the drawer.
-   No backdrop, nothing is covered. */
-@media (min-width: 1024px) {
+/* Desktop push layout (>=1280px): the shell gains a third grid
+   column and the main column (plus the fixed topbar) shrinks beside
+   the 440px drawer. Below 1280px the drawer overlays; on mobile it
+   is full-width. No backdrop, nothing is covered on desktop. */
+@media (min-width: 1280px) {
   .portal-v2-shell.portal-v2-shell--web {
     grid-template-columns: var(--desktop-shell-rail) minmax(0, 1fr) 0;
     transition: grid-template-columns 240ms ease;
@@ -1369,4 +1370,232 @@
   .portal-v2-shell .portal-setup-footer__hint { display: none; }
   .portal-v2-shell .portal-setup-footer .portal-setup-primary { flex: 1; min-height: 46px; }
   .portal-v2-shell .portal-setup-footer .portal-setup-secondary { min-height: 46px; }
+}
+
+
+/* --- AI assistant chat (assistant-ui, 2026-12-14) --- */
+
+.portal-assistant-thread {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.portal-assistant-thread__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.portal-assistant-thread__messages {
+  display: grid;
+  gap: 10px;
+}
+
+.portal-assistant-welcome {
+  display: grid;
+  gap: 12px;
+}
+
+.portal-assistant-welcome__text {
+  margin: 0;
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border-bottom-left-radius: 6px;
+  background: var(--portal-bg-secondary, #f3f7fc);
+  color: var(--portal-text-primary, #172b4d);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.portal-assistant-msg {
+  display: grid;
+  gap: 4px;
+}
+
+.portal-assistant-msg__bubble {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.portal-assistant-msg--assistant .portal-assistant-msg__bubble {
+  justify-self: start;
+  background: var(--portal-bg-secondary, #f3f7fc);
+  color: var(--portal-text-primary, #172b4d);
+  border-bottom-left-radius: 6px;
+}
+
+.portal-assistant-msg--user .portal-assistant-msg__bubble {
+  justify-self: end;
+  background: var(--portal-brand, #1677ff);
+  color: #ffffff;
+  border-bottom-right-radius: 6px;
+}
+
+.portal-assistant-msg__bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.portal-assistant-msg__error {
+  color: var(--portal-danger, #c0392b);
+}
+
+.portal-assistant-msg__actions {
+  display: flex;
+  gap: 4px;
+  justify-self: start;
+}
+
+.portal-assistant-msg__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--portal-text-secondary, #5b6b82);
+  cursor: pointer;
+}
+
+.portal-assistant-msg__action:hover {
+  background: var(--portal-bg-hover, #edf4fc);
+  color: var(--portal-brand, #1677ff);
+}
+
+.portal-assistant-msg__action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.portal-assistant-md {
+  display: grid;
+  gap: 8px;
+}
+
+.portal-assistant-md p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.portal-assistant-md__heading {
+  font-weight: 700;
+}
+
+.portal-assistant-md ul,
+.portal-assistant-md ol {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+
+.portal-assistant-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--portal-bg-selected, #e5f0ff);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+.portal-assistant-md pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--portal-bg-primary, #ffffff);
+  border: 1px solid var(--portal-divider, #e3eaf3);
+  overflow-x: auto;
+}
+
+.portal-assistant-md pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.portal-assistant-md a {
+  color: var(--portal-brand, #1677ff);
+}
+
+.portal-assistant-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--portal-text-secondary, #5b6b82);
+}
+
+.portal-assistant-tool svg {
+  width: 15px;
+  height: 15px;
+}
+
+.portal-assistant-preview__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--portal-text-primary, #172b4d);
+}
+
+.portal-assistant-preview__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.portal-assistant-thread__fallback {
+  margin: 0;
+  text-align: center;
+}
+
+.portal-assistant-composer__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  max-height: 96px;
+  padding: 6px 0;
+  background: transparent;
+  color: var(--portal-text-primary, #172b4d);
+}
+
+.portal-assistant-composer__stop {
+  background: var(--portal-text-primary, #172b4d);
+}
+
+.portal-assistant-mount {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.portal-assistant-mount[hidden] {
+  display: none;
+}
+
+/* Single focus border: the capsule row owns the border; the
+   assistant-ui textarea inside must not draw a second box. */
+.portal-assistant-composer textarea.portal-assistant-composer__input {
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent !important;
 }
