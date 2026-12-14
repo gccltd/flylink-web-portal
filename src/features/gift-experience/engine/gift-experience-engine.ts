@@ -1,4 +1,4 @@
-// Gift card unboxing engine (Nova, performance-fixed port).
+// Gift Experience engine (Nova port, P1).
 //
 // Fullscreen stage (the component pins it to the viewport, like the
 // Nova source): each theme has its own packaging geometry, not just
@@ -9,32 +9,34 @@
 // corner protectors and a pedestal. Card faces are drawn per theme
 // too (circuit traces / robot portrait / gold double frame).
 //
-// Adapted from the standalone Nova unboxing source (Three.js WebGL):
-// same box/lid/ribbon geometry, satin shader and 0–3.8s timeline, but
-// the diagnosed jank sources are removed:
-//  - No fullscreen bloom render target / mipmap chain / double MSAA.
-//    Glow is a few additive sprites (辉光) instead.
-//  - No per-frame 2D canvas layers (sky/field/lights) and no per-pixel
-//    JS sky painting. The backdrop is a CSS gradient; stars and the
-//    celebration burst are preallocated THREE.Points pools whose
-//    trajectories are computed in the vertex shader — zero per-frame
-//    JS allocation, no gradients, no string building in the loop.
+// Adapted from the standalone Nova source (Three.js WebGL): same
+// box/lid/ribbon geometry, satin shader, bloom pass (render target +
+// mipmap highlight composite, factor/radius per Nova gift.js), star
+// field, celebration burst and 0–3.8s timeline. Nothing visual is
+// weakened; only the diagnosed jank is fixed:
 //  - The card face is a dynamically drawn CanvasTexture (real face
 //    value from preview, brand line only, no baked amount, no theme
 //    name), uploaded once during idle prewarm together with shader
-//    compilation (renderer.compile + initTexture + one hidden frame),
-//    so the 1.20s card reveal never compiles or uploads mid-flight.
+//    compilation (renderer.compile for scene + bloom overlay,
+//    initTexture for face/glow/bloom target, one hidden frame), so
+//    the 1.20s card reveal never compiles or uploads mid-flight.
 //  - DPR is tiered by pixel budget and adapts down/up on sustained
-//    slow/fast frames. No audio is ever created or played.
+//    slow/fast frames; the bloom target follows the same tier.
+//  - Celebration particles fade out before the card settles (by
+//    2.55s < 2.68s settle) so fireworks never cover the card face.
+//  - Drag/hover view input (Nova main.js/motion.js): idle drag turns
+//    the box, settled hover tilts the card. Sound lives in
+//    gift-experience-sound.ts (default muted), not in the engine.
 //
 // This module is loaded via dynamic import only, so three.js never
 // enters the first-screen bundle.
 
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { PortalGiftcardThemeId } from "../giftcard-theme";
+import type { PortalGiftcardThemeId } from "../../user-portal/giftcard/giftcard-theme";
+import { GIFT_EXPERIENCE_TIMELINE } from "../gift-experience-config";
 
-export type GiftcardUnboxFace = {
+export type GiftExperienceFace = {
   /** Brand line, e.g. "Flink · 礼品卡". Never a theme name. */
   brand: string;
   /** Real face value headline, e.g. "500 Coins" / "50GB/月 · 30 天". */
@@ -43,28 +45,53 @@ export type GiftcardUnboxFace = {
   badge: string | null;
 };
 
-export type GiftcardUnboxStats = {
+export type GiftExperienceStats = {
   frames: number;
   avgMs: number;
   p95Ms: number;
   maxMs: number;
   dpr: number;
   tier: number;
+  /** Bloom pass active (Nova render-target composite). */
+  bloom: boolean;
+  /** Celebration fully faded by this phase second (< card settle). */
+  celebrationFadeEnd: number;
 };
 
-export type GiftcardUnboxEngine = {
+export type GiftExperienceView = {
+  /** Idle drag yaw/pitch (radians, Nova clamps applied by caller). */
+  yaw: number;
+  pitch: number;
+  /** Settled-card hover tilt, -1..1. */
+  hoverX: number;
+  hoverY: number;
+};
+
+export type GiftExperienceEngine = {
   /** Compile shaders + upload textures; call during idle time. */
   prewarm(): void;
   /** Redraw the dynamic card face (cheap; uploads on next frame). */
-  setFace(face: GiftcardUnboxFace): void;
+  setFace(face: GiftExperienceFace): void;
+  /** Drag/hover view input; smoothed by the caller. */
+  setView(view: GiftExperienceView): void;
   /** Start the opening timeline. onOpened fires once at settle. */
   play(onOpened: () => void): void;
+  /** Reset to idle and play again (重播). */
+  replay(onOpened: () => void): void;
+  /** Back to the idle box without playing. */
+  reset(): void;
   /** Jump straight to the settled card. */
   skip(): void;
   resize(width: number, height: number): void;
+  /** Release RAF/listeners/WebGL resources. Idempotent. */
   dispose(): void;
-  stats(): GiftcardUnboxStats;
+  stats(): GiftExperienceStats;
 };
+
+// Back-compat aliases for the pre-P1 names.
+export type GiftcardUnboxFace = GiftExperienceFace;
+export type GiftcardUnboxStats = GiftExperienceStats;
+export type GiftcardUnboxEngine = GiftExperienceEngine;
 
 const THEME_INDEX: Record<PortalGiftcardThemeId, number> = {
   "tech-future": 0,
@@ -92,10 +119,10 @@ const at = (t: number, a: number, b: number) => smooth(ramp(t, a, b));
 const cubic = (x: number) => 1 - (1 - x) ** 3;
 const pulse = (t: number, c: number, d: number) => Math.exp(-(((t - c) / d) ** 2));
 
-const OPENED_AT = 3.4; // card settled ~2.68s; dialog follows at 3.4s
+const OPENED_AT = GIFT_EXPERIENCE_TIMELINE.completeAt; // settle 2.68s, complete 3.4s
 const DPR_TIERS = [1, 0.85, 0.7, 0.55];
 
-function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftcardUnboxFace) {
+function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const w = canvas.width;
@@ -454,8 +481,11 @@ void main(){
   pos.y += sin(seed.x) * seed.y * travel * 2.2 + age * 0.55 - travel * 1.35;
   pos.z += sin(seed.x * 3.7) * travel * 0.9;
   pos.x += sin(age * 3.1 + seed.x * 9.0) * 0.14 * k;
+  // Fade fully before the card settles (2.68s): fireworks must never
+  // cover the card face. Fade window comes from the shared timeline.
+  float settleFade = 1.0 - smoothstep(${GIFT_EXPERIENCE_TIMELINE.celebrationFadeStart.toFixed(2)}, ${GIFT_EXPERIENCE_TIMELINE.celebrationFadeEnd.toFixed(2)}, uPhase);
   vAlpha = (age <= 0.0 || age >= life) ? 0.0
-    : smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(life - 0.64, life, age));
+    : smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(life - 0.64, life, age)) * settleFade;
   vTint = tint;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_PointSize = seed.w * uPixelRatio * (140.0 / -mv.z) * (0.6 + 0.4 * travel);
@@ -499,11 +529,11 @@ void main(){
   gl_FragColor = vec4(uColor, vAlpha * core * core);
 }`;
 
-export function createGiftcardUnboxEngine(
+export function createGiftExperienceEngine(
   canvas: HTMLCanvasElement,
   themeId: PortalGiftcardThemeId,
-  face: GiftcardUnboxFace,
-): GiftcardUnboxEngine | null {
+  face: GiftExperienceFace,
+): GiftExperienceEngine | null {
   const theme = THEME_INDEX[themeId];
   const gl = canvas.getContext("webgl2", {
     alpha: true,
@@ -853,11 +883,59 @@ export function createGiftcardUnboxEngine(
   stars.frustumCulled = false;
   scene.add(stars);
 
+  // --- Bloom pass (Nova gift.js verbatim): scene renders into a
+  // mipmapped target, a fullscreen quad composites highlight glow.
+  const bloomTarget = new T.WebGLRenderTarget(8, 8, {
+    minFilter: T.LinearMipmapLinearFilter,
+    generateMipmaps: true,
+    samples: 4,
+  });
+  const bloomUniforms = {
+    image: { value: bloomTarget.texture },
+    factor: { value: 1 },
+    radius: { value: 1 },
+  };
+  const bloomScene = new T.Scene();
+  const bloomCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const bloomMesh = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      uniforms: bloomUniforms,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: `
+        varying vec2 u;uniform sampler2D image;uniform float radius,factor;
+        vec3 highlight(float lod){
+          vec4 s=textureLod(image,u,lod);
+          vec3 rgb=s.rgb/max(.06,s.a);
+          float k=smoothstep(.38,.94,dot(rgb,vec3(.29,.6,.11)));
+          return k*s.rgb;
+        }
+        void main(){
+          vec4 f=textureLod(image,u,0.);
+          vec3 glow=highlight(1.86+radius)*.17+highlight(3.26+radius)*.25+highlight(4.6+radius)*.3;
+          glow*=factor;
+          gl_FragColor=vec4(f.rgb+glow*(1.-f.rgb),max(f.a,max(glow.r,max(glow.b,glow.g))));
+        }`,
+    }),
+  );
+  bloomScene.add(bloomMesh);
+
   // --- runtime state ---
   let width = 640;
   let height = 400;
   let baseDpr = 1;
   let tier = 0;
+  try {
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererName = debug
+      ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) ?? "")
+      : "";
+    if (/swiftshader|llvmpipe|software/i.test(rendererName)) {
+      tier = DPR_TIERS.length - 1;
+    }
+  } catch { /* keep tier 0 */ }
   let disposed = false;
   let raf = 0;
   let lastTick = 0;
@@ -868,6 +946,7 @@ export function createGiftcardUnboxEngine(
   let slowFrames = 0;
   let fastFrames = 0;
   const frameTimes: number[] = [];
+  const view: GiftExperienceView = { yaw: 0, pitch: 0, hoverX: 0, hoverY: 0 };
 
   function applyDpr() {
     const dpr = baseDpr * DPR_TIERS[tier];
@@ -875,6 +954,7 @@ export function createGiftcardUnboxEngine(
     renderer.setSize(width, height, false);
     burstUniforms.uPixelRatio.value = dpr;
     starUniforms.uPixelRatio.value = dpr;
+    bloomTarget.setSize(canvas.width, canvas.height);
   }
   function resize(w: number, h: number) {
     if (disposed || w <= 0 || h <= 0) return;
@@ -910,8 +990,8 @@ export function createGiftcardUnboxEngine(
     const recoil = Math.sin(19 * (t - 0.86)) * pulse(t, 0.995, 0.18);
     const damp = pulse(t, 0.91, 0.26);
     return {
-      rx: 0.214 + idle * 0.052 * Math.sin(time * 0.98) - 0.106 * push + 0.27 * land + 0.049 * recoil + 0.06 * drop ** 3,
-      ry: -0.427 + idle * 0.157 * Math.sin(time * 0.77) + 0.534 * push - 0.46 * release + 0.389 * land + shiver * Math.cos(t * 42),
+      rx: 0.214 + idle * (0.052 * Math.sin(time * 0.98) + view.pitch) - 0.106 * push + 0.27 * land + 0.049 * recoil + 0.06 * drop ** 3,
+      ry: -0.427 + idle * (0.157 * Math.sin(time * 0.77) + view.yaw) + 0.534 * push - 0.46 * release + 0.389 * land + shiver * Math.cos(t * 42),
       rz: -0.038 + idle * 0.043 * Math.sin(time * 1.2) + shiver * Math.sin(t * 49) + 0.105 * charge - 0.06 * recoil,
       offY: 0.075 * idle * Math.sin(time * 1.45) + 0.115 * pulse(t, 0.33, 0.17) - 0.136 * charge - 0.086 * recoil - 0.19 * release - 0.12 * land,
       scale: 1.015 + 0.184 * push + 0.061 * damp - 0.586 * land - 0.28 * drop,
@@ -932,8 +1012,8 @@ export function createGiftcardUnboxEngine(
     const unit = stageUnit();
     const cardW = Math.min(width * (width > height ? 0.54 : 0.88), unit * 5.6);
     return {
-      rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI) + settle * 0.016 * Math.sin(time * 1.65),
-      ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce + settle * 0.027 * Math.sin(time * 1.245),
+      rx: 0.59 * (1 - rise) + 0.14 * arc - 0.215 * Math.sin(flip * Math.PI) + settle * (0.016 * Math.sin(time * 1.65) + view.hoverY * 0.09),
+      ry: Math.PI * (1 - flip) + 0.43 * (1 - rise) - 0.19 * arc - 0.17 * bounce + settle * (0.027 * Math.sin(time * 1.245) + view.hoverX * 0.18),
       rz: 0.065 * (1 - rise) + 0.103 * arc - 0.112 * Math.sin(flip * Math.PI) + 0.024 * bounce + settle * 0.011 * Math.sin(time * 1.34),
       x: -0.154 * Math.sin(rise * Math.PI) + 0.11 * Math.sin(flip * Math.PI),
       y: -0.31 + 1.17 * rise - 0.86 * coast + 0.076 * arc + settle * 0.058 * Math.sin(time * 1.67),
@@ -994,7 +1074,15 @@ export function createGiftcardUnboxEngine(
     cardGlow.material.opacity = token.visible ? 0.30 * at(phase, 1.6, 2.6) : 0;
     burstUniforms.uPhase.value = phase;
     starUniforms.uTime.value = time;
+    bloomUniforms.factor.value = token.visible
+      ? 0.136
+      : 0.735 + 0.41 * pose.charge + 0.53 * pose.blast;
+    bloomUniforms.radius.value = Math.max(
+      0, Math.log2((stageUnit() * renderer.getPixelRatio()) / 119));
+    renderer.setRenderTarget(bloomTarget);
     renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(bloomScene, bloomCamera);
   }
 
   function adaptDpr(frameMs: number) {
@@ -1027,10 +1115,10 @@ export function createGiftcardUnboxEngine(
     lastTick = now;
     const time = now * 0.001;
     let phase = -1;
+    adaptDpr(frameMs);
     if (state === "opening") {
       phase = (now - beganAt) * 0.001;
       if (frameTimes.length < 1200) frameTimes.push(frameMs);
-      adaptDpr(frameMs);
       if (phase >= OPENED_AT) {
         state = "opened";
         if (!openedFired) {
@@ -1069,11 +1157,13 @@ export function createGiftcardUnboxEngine(
       // hidden frame — the reveal at 1.20s then costs nothing.
       renderer.initTexture(faceTexture);
       renderer.initTexture(glowTex);
+      renderer.initTexture(bloomTarget.texture);
       const wasToken = token.visible;
       const wasRoot = root.visible;
       token.visible = true;
       root.visible = true;
       renderer.compile(scene, camera);
+      renderer.compile(bloomScene, bloomCamera);
       renderFrame(0, 1.5);
       token.visible = wasToken;
       root.visible = wasRoot;
@@ -1088,12 +1178,34 @@ export function createGiftcardUnboxEngine(
         renderer.initTexture(faceTexture);
       }
     },
+    setView(next) {
+      view.yaw = next.yaw;
+      view.pitch = next.pitch;
+      view.hoverX = next.hoverX;
+      view.hoverY = next.hoverY;
+      requestLoop();
+    },
     play(onOpened) {
       if (disposed || state !== "idle") return;
       state = "opening";
       openedCallback = onOpened;
       beganAt = performance.now();
       frameTimes.length = 0;
+      requestLoop();
+    },
+    replay(onOpened) {
+      if (disposed) return;
+      state = "idle";
+      openedFired = false;
+      this.play(onOpened);
+    },
+    reset() {
+      if (disposed) return;
+      state = "idle";
+      openedFired = false;
+      openedCallback = null;
+      burstUniforms.uPhase.value = -10;
+      renderFrame(performance.now() * 0.001, -1);
       requestLoop();
     },
     skip() {
@@ -1108,7 +1220,7 @@ export function createGiftcardUnboxEngine(
       requestLoop();
     },
     resize,
-    stats(): GiftcardUnboxStats {
+    stats(): GiftExperienceStats {
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const avg = sorted.length
         ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0;
@@ -1119,9 +1231,12 @@ export function createGiftcardUnboxEngine(
         maxMs: sorted.length ? Math.round(sorted[sorted.length - 1] * 100) / 100 : 0,
         dpr: Math.round(baseDpr * DPR_TIERS[tier] * 100) / 100,
         tier,
+        bloom: true,
+        celebrationFadeEnd: GIFT_EXPERIENCE_TIMELINE.celebrationFadeEnd,
       };
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -1135,8 +1250,13 @@ export function createGiftcardUnboxEngine(
       });
       faceTexture.dispose();
       glowTex.dispose();
+      bloomMesh.geometry.dispose();
+      (bloomMesh.material as T.Material).dispose();
+      bloomTarget.dispose();
       renderer.dispose();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
 }
+
+export const createGiftcardUnboxEngine = createGiftExperienceEngine;

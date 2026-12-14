@@ -7365,3 +7365,221 @@
   padding: 4% 3% 4% 0;
   box-sizing: border-box;
 }
+
+/* Gift Experience (Nova P1): stage chrome — brand header, headline,
+   sound/fullscreen controls, replay, WebP fallback packaging.
+   Per-theme colors arrive as --gift-* custom properties from
+   gift-experience-config.ts (data-driven, snapshot-mapped). */
+.gift-experience {
+  color: #f5faff;
+  font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+.gift-experience__header {
+  position: absolute;
+  z-index: 4;
+  top: max(env(safe-area-inset-top), clamp(16px, 3.65vh, 46px));
+  left: clamp(22px, 3.8vw, 82px);
+  pointer-events: none;
+}
+.gift-experience__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gift-experience__brand svg {
+  width: 34px;
+  height: 34px;
+  color: var(--gift-a, #66e6ff);
+  filter: drop-shadow(0 1px 10px rgba(65, 140, 255, 0.3));
+}
+.gift-experience__brand strong {
+  font: italic 800 32px/1 Arial, sans-serif;
+  letter-spacing: -1.5px;
+}
+.gift-experience__brand i {
+  height: 21px;
+  width: 1px;
+  background: rgba(211, 219, 255, 0.35);
+  margin: 0 6px 0 9px;
+}
+.gift-experience__brand span {
+  font-size: 17px;
+  letter-spacing: 0.1em;
+  color: #e2eaff;
+  font-weight: 500;
+}
+.gift-experience__copy {
+  position: absolute;
+  z-index: 4;
+  top: clamp(64px, 10vh, 104px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 94vw;
+  text-align: center;
+  pointer-events: none;
+}
+.gift-experience__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 600 clamp(10px, 1.35vh, 15px)/1.1 Arial, sans-serif;
+  letter-spacing: 0.38em;
+  text-indent: 0.38em;
+  color: var(--gift-a, #66e6ff);
+  text-shadow: 0 0 12px var(--gift-a, #66e6ff);
+}
+.gift-experience__eyebrow i {
+  width: clamp(39px, 5.6vw, 87px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gift-a, #66e6ff));
+}
+.gift-experience__eyebrow i:last-child { transform: scaleX(-1); }
+.gift-experience .gift-experience__title {
+  margin: clamp(9px, 1.65vh, 22px) 0 0;
+  font-size: clamp(30px, min(6.3vh, 8.9vw), 72px);
+  font-weight: 700;
+  letter-spacing: 0.072em;
+  text-indent: 0.072em;
+  line-height: 1.25;
+  background: linear-gradient(172deg, #fff 30%, #f0f6ff 54%, var(--gift-a, #66e6ff) 83%, var(--gift-b, #a684ff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 22px var(--gift-shine, #4369ff));
+}
+.gift-experience__controls {
+  position: absolute;
+  z-index: 5;
+  top: max(env(safe-area-inset-top), clamp(16px, 3.65vh, 46px));
+  right: clamp(22px, 3.8vw, 82px);
+  display: flex;
+  gap: 12px;
+}
+.gift-experience__controls button {
+  width: 43px;
+  height: 43px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(179, 202, 255, 0.28);
+  background: rgba(177, 190, 255, 0.06);
+  border-radius: 50%;
+  color: #e7edff;
+  cursor: pointer;
+  padding: 0;
+}
+.gift-experience__controls button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.gift-experience__controls button[aria-pressed="true"] {
+  color: var(--gift-a, #66e6ff);
+  border-color: var(--gift-a, #66e6ff);
+}
+.gift-experience__controls svg { width: 21px; height: 21px; }
+.gift-experience__dock {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* Dock owns positioning; the shared action/skip buttons sit inline. */
+.gift-experience__dock .portal-giftcard-unbox__action,
+.gift-experience__dock .portal-giftcard-unbox__skip {
+  position: static;
+  transform: none;
+}
+.gift-experience__dock .portal-giftcard-unbox__action {
+  background: linear-gradient(160deg, rgba(255,255,255,0.27), transparent 36%),
+    linear-gradient(108deg, var(--gift-button-a, #157eef), var(--gift-button-b, #6846e9));
+  box-shadow: 0 0 26px var(--gift-shine, #4369ff), 0 9px 42px rgba(0, 0, 0, 0.35);
+  min-width: clamp(200px, 28vh, 320px);
+  min-height: clamp(52px, 7vh, 72px);
+  justify-content: center;
+  font-size: clamp(16px, 2.2vh, 22px);
+  letter-spacing: 0.13em;
+}
+.gift-experience__replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(7, 9, 40, 0.55);
+  color: #ffffff;
+  padding: 10px 22px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gift-experience__replay svg { width: 18px; height: 18px; }
+.gift-experience__replay:hover { filter: brightness(1.2); }
+.gift-experience[data-phase="idle"] .portal-giftcard-unbox__canvas { cursor: grab; }
+.gift-experience[data-phase="idle"]:active .portal-giftcard-unbox__canvas { cursor: grabbing; }
+/* WebP fallback packaging (no WebGL): Nova snap frames, lid flies
+   off while opening, both fade once the dynamic card settles. */
+.gift-experience--fallback {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 18px;
+  padding: 176px 16px 110px;
+  box-sizing: border-box;
+}
+.gift-experience__fallback-box {
+  position: relative;
+  width: min(240px, 46vw);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.gift-experience__fallback-box img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.gift-experience[data-phase="opening"] .gift-experience__fallback-lid {
+  animation: gift-experience-lid-fly 1.6s ease both;
+}
+.gift-experience[data-phase="opening"] .gift-experience__fallback-base {
+  animation: gift-experience-base-fade 1.6s ease both;
+}
+.gift-experience[data-phase="opened"] .gift-experience__fallback-box {
+  opacity: 0;
+  height: 0;
+  margin-bottom: -18px;
+  transition: opacity 0.4s ease;
+}
+@keyframes gift-experience-lid-fly {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  35% { transform: translate(38%, -46%) rotate(24deg); opacity: 1; }
+  100% { transform: translate(72%, -18%) rotate(52deg); opacity: 0; }
+}
+@keyframes gift-experience-base-fade {
+  0%, 45% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(26px) scale(0.92); }
+}
+@media (max-width: 660px), (max-height: 690px) {
+  .gift-experience__header { left: 5%; top: max(17px, env(safe-area-inset-top)); }
+  .gift-experience__controls { right: 5%; top: max(17px, env(safe-area-inset-top)); gap: 9px; }
+  .gift-experience__controls button { width: 37px; height: 37px; }
+  .gift-experience__brand strong { font-size: 27px; }
+  .gift-experience__brand svg { width: 28px; height: 28px; }
+  .gift-experience__brand span { font-size: 14px; }
+  .gift-experience__copy { top: 69px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gift-experience__fallback-box img { animation: none !important; }
+}
