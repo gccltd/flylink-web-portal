@@ -60,6 +60,8 @@ test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page },
   const net = await mockSession(page, 503);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
+    // Mall is the default tab now; redemption lives on its own tab.
+    await page.getByRole('tab', { name: '礼品卡兑换' }).click();
 
   await expect(page.getByRole('heading', { name: '礼品卡兑换' })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('使用礼品卡兑换 Coins 或订阅')).toBeVisible();
@@ -133,6 +135,8 @@ test('mobile stacks title, input, guide, FAQ, support', async ({ page }, testInf
   await mockSession(page, 503);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#portal=redeem', { waitUntil: 'load' });
+    // Mall is the default tab now; redemption lives on its own tab.
+    await page.getByRole('tab', { name: '礼品卡兑换' }).click();
   await expect(page.getByRole('heading', { name: '礼品卡兑换' })).toBeVisible({ timeout: 15000 });
 
   const main = await page.locator('.portal-giftcard-main').boundingBox();
