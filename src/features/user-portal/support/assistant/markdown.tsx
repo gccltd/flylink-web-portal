@@ -2,12 +2,21 @@ import type { ReactNode } from "react";
 
 // Minimal safe Markdown for assistant replies (2026-12-14): headings,
 // lists, links (http/https only), inline code, code blocks, bold.
+// Portal jump buttons: [label](#portal=<view>) renders as a button
+// only when <view> is in the 12-view whitelist below (mirrors
+// portal-browser-session VIEWS); any other hash target stays text,
+// so model output can never fabricate an arbitrary URL.
 // Built purely from React nodes — no dangerouslySetInnerHTML, no new
 // dependency, raw HTML in model output renders as plain text.
 
+const PORTAL_JUMP_VIEWS = new Set([
+  "start", "setup", "dashboard", "usage", "marketplace", "orders",
+  "wallet", "redeem", "referrals", "profile", "settings", "support",
+]);
+
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/gu;
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/[^)\s]+|#portal=[a-z]+)\))/gu;
   let last = 0;
   let seq = 0;
   for (const match of text.matchAll(pattern)) {
@@ -21,8 +30,19 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     } else if (token.startsWith("`")) {
       nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
     } else {
+      const jump = /^\[([^\]]+)\]\(#portal=([a-z]+)\)$/u.exec(token);
       const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/u.exec(token);
-      if (link) {
+      if (jump && PORTAL_JUMP_VIEWS.has(jump[2])) {
+        nodes.push(
+          <a
+            key={key}
+            className="portal-assistant-jump"
+            href={`#portal=${jump[2]}`}
+          >
+            {jump[1]}
+          </a>,
+        );
+      } else if (link) {
         nodes.push(
           <a key={key} href={link[2]} target="_blank" rel="noreferrer noopener">
             {link[1]}

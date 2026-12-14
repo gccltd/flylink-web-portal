@@ -127,6 +127,22 @@ test("markdown renders list/link/code and escapes raw html", () => {
   expect(document.body.textContent).toContain("<script>alert(1)</script>");
 });
 
+test("markdown jump buttons only for whitelisted portal views", () => {
+  render(
+    <AssistantMarkdown
+      text={"[查看用量](#portal=usage) [去商城](#portal=marketplace) [坏链接](#portal=admin) [外链](#portal=evil)"}
+    />,
+  );
+  const usage = screen.getByRole("link", { name: "查看用量" });
+  expect(usage).toHaveAttribute("href", "#portal=usage");
+  expect(usage.className).toContain("portal-assistant-jump");
+  expect(screen.getByRole("link", { name: "去商城" })).toHaveAttribute(
+    "href", "#portal=marketplace",
+  );
+  expect(screen.queryByRole("link", { name: "坏链接" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "外链" })).toBeNull();
+});
+
 const TICKET: PortalSupportTicket = {
   id: "supt_abc123_def456",
   category: "subscription",
