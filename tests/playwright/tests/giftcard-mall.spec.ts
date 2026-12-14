@@ -238,7 +238,7 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   await expect(confirm).toBeEnabled();
   await confirm.click();
   await expect(drawer.getByText(/购买成功，已扣除 30 已购 Coins/)).toBeVisible({ timeout: 15000 });
-  await expect(drawer.getByText(/#portal=redeem&code=/)).toBeVisible();
+  await expect(drawer.getByLabel('领取链接')).toHaveValue(/#portal=redeem&code=/);
   await drawer.getByRole('button', { name: '关闭' }).click();
   await expect(drawer).toBeHidden();
 
