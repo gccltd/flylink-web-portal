@@ -66,8 +66,24 @@ export type PortalGiftcardPreview = {
   theme: PortalGiftcardThemeSnapshot;
 };
 
+export type PortalGiftcardGiftEmailRequest = {
+  sessionRef: string;
+  code: string;
+  email: string;
+  message?: string;
+  signal?: AbortSignal;
+};
+
 export type PortalGiftcardClient = {
   redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption>;
+  /**
+   * Email a held card's claim link to a friend (optional delivery
+   * channel; whoever holds the link can claim, the address never
+   * restricts claiming). Resolves only when the Worker confirms the
+   * provider accepted the mail; an unconfigured provider answers
+   * 503 email_not_configured and this throws that code honestly.
+   */
+  giftEmail?(input: PortalGiftcardGiftEmailRequest): Promise<{ sent: true }>;
   previewFace?(code: string, signal?: AbortSignal): Promise<PortalGiftcardPreview>;
   /**
    * Best-effort theme preview for the card face. Presentation only:
@@ -80,6 +96,9 @@ export type PortalGiftcardClient = {
 
 export type PortalGiftcardErrorCode =
   | "invalid_code"
+  | "invalid_email"
+  | "email_not_configured"
+  | "email_send_failed"
   | "rate_limited"
   | "not_enabled"
   | "invalid_session"
@@ -413,5 +432,98 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
     }
   }
 
-  return { redeem, preview, previewFace };
+  async function giftEmail(
+    input: PortalGiftcardGiftEmailRequest,
+  ): Promise<{ sent: true }> {
+    const email = typeof input?.email === "string" ? input.email.trim() : "";
+    const message = typeof input?.message === "string" ? input.message.trim() : "";
+    if (!input || typeof input.sessionRef !== "string"
+        || input.sessionRef.trim() !== input.sessionRef
+        || !SESSION_REFERENCE.test(input.sessionRef)
+        || typeof input.code !== "string"
+        || !GIFTCARD_CODE_PATTERN.test(input.code.trim())
+        || (input.signal !== undefined && !(input.signal instanceof AbortSignal))) {
+      throw new PortalGiftcardClientError("invalid_code", false);
+    }
+    if (email.length < 3 || email.length > 254
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
+      throw new PortalGiftcardClientError("invalid_email", false);
+    }
+    if (message.length > 200) {
+      throw new PortalGiftcardClientError("request_failed", false);
+    }
+    const caller = input.signal;
+    if (caller?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    caller?.addEventListener("abort", abort, { once: true });
+    const timeout = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetchFn("/api/portal/giftcard/gift-email", {
+        method: "POST",
+        headers: new Headers({
+          "X-Portal-Session": input.sessionRef,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify({ code: input.code.trim(), email, message }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) {
+        throw new PortalGiftcardClientError(
+          caller?.aborted ? "request_aborted" : "request_failed", !caller?.aborted);
+      }
+      if (response.redirected || !Number.isSafeInteger(response.status)
+          || response.status < 100 || response.status > 599) return failed();
+      const text = await response.text();
+      if (typeof text !== "string" || text.length > MAX_RESPONSE_BYTES
+          || new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) return failed();
+      let body: unknown = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+      if (response.status === 200) {
+        if (isRecord(body) && body.sent === true) return { sent: true };
+        return failed();
+      }
+      const code = errorCodeOf(body);
+      if (response.status === 400 && code === "invalid_email") {
+        throw new PortalGiftcardClientError("invalid_email", false);
+      }
+      if (response.status === 400 && code === "giftcard_code_invalid") {
+        throw new PortalGiftcardClientError("invalid_code", false);
+      }
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after"));
+        throw new PortalGiftcardClientError(
+          "rate_limited", true,
+          Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 3600
+            ? retryAfter : null);
+      }
+      // 503 email_not_configured: no mail provider configured yet.
+      // Present honestly as "email sending not open", never as sent.
+      if (response.status === 503 && code === "email_not_configured") {
+        throw new PortalGiftcardClientError("email_not_configured", false);
+      }
+      if (response.status === 502 && code === "email_send_failed") {
+        throw new PortalGiftcardClientError("email_send_failed", true);
+      }
+      if (response.status === 503
+          || (response.status === 403 && code === "portal_write_not_enabled")
+          || (response.status === 404 && code === "not_found")) {
+        throw new PortalGiftcardClientError("not_enabled", false);
+      }
+      if (response.status === 401) {
+        throw new PortalGiftcardClientError("invalid_session", false);
+      }
+      return failed();
+    } catch (error) {
+      if (caller?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+      if (error instanceof PortalGiftcardClientError) throw error;
+      return failed();
+    } finally {
+      clearTimeout(timeout);
+      caller?.removeEventListener("abort", abort);
+    }
+  }
+
+  return { redeem, preview, previewFace, giftEmail };
 }

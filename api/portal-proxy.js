@@ -28,6 +28,16 @@ const SUPPORT_WRITE_PATH = /^\/api\/write\/v1\/me\/support-requests(?:\/[A-Za-z0
 // not a business write); the SSE response streams through unbuffered
 // with a longer upstream timeout than ordinary JSON calls.
 const ASSISTANT_BFF_PATH = "/api/write/v1/me/support-assistant/respond";
+// Giftcard gift-email (2026-12-14): exact BFF write path forwarded
+// straight to the relay user surface (assistant_chat precedent),
+// because the BWH portal write proxy does not carry this route yet.
+// Bearer + Idempotency-Key forward; the write ingress key is
+// injected server-side. The body carries the held code + recipient
+// address; neither is logged here. Email is an optional delivery
+// channel for the claim link, never a claim restriction; the
+// Worker fails closed 503 email_not_configured until a mail
+// provider is configured.
+const GIFT_EMAIL_BFF_PATH = "/api/write/v1/me/giftcard/gift-email";
 const ASSISTANT_UPSTREAM_TIMEOUT_MS = 60_000;
 const PORTAL_COOKIE_NAME = "__Host-PortalSession";
 const PORTAL_CONTEXT_PATTERN = /^portalctx_[0-9a-f]{64}$/u;
@@ -104,6 +114,7 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/subscription/reset",
   "/api/write/v1/me/registration/provision",
   "/api/write/v1/me/giftcard/redeem",
+  GIFT_EMAIL_BFF_PATH,
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
@@ -423,10 +434,11 @@ export function createPortalApiProxyHandler({
     }
 
     const isAssistantBff = Boolean(bff) && resolved.pathname === ASSISTANT_BFF_PATH;
+    const isGiftEmailBff = Boolean(bff) && resolved.pathname === GIFT_EMAIL_BFF_PATH;
     const isSupportBff = Boolean(bff)
       && (SUPPORT_READ_PATH.test(resolved.pathname)
         || SUPPORT_WRITE_PATH.test(resolved.pathname));
-    const effectiveUpstreamOrigin = isSupportBff || isAssistantBff
+    const effectiveUpstreamOrigin = isSupportBff || isAssistantBff || isGiftEmailBff
       ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
     const upstreamPathname = isAssistantBff
       ? "/api/me/support-assistant/respond"
@@ -443,7 +455,7 @@ export function createPortalApiProxyHandler({
     // value is missing or blank; never fall back to any
     // browser-supplied header.
     let relayIngressKey;
-    if (isSupportBff || isAssistantBff) {
+    if (isSupportBff || isAssistantBff || isGiftEmailBff) {
       relayIngressKey = SUPPORT_READ_PATH.test(resolved.pathname)
         ? env.PORTAL_READ_RELAY_INGRESS_KEY
         : env.PORTAL_WRITE_RELAY_INGRESS_KEY;

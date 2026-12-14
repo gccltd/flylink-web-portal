@@ -1294,6 +1294,50 @@
   flex-wrap: wrap;
 }
 
+/* Gift-by-email (optional delivery channel, 2026-12-14). */
+.portal-v2-shell .portal-giftcard-center .portal-giftcard-gift-email {
+  display: grid;
+  gap: 12px;
+  border: 1px solid #dce5f2;
+  border-radius: 13px;
+  background: #fbfcfe;
+  padding: 16px;
+}
+.portal-v2-shell .portal-giftcard-gift-email h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #172b50;
+  font-size: 15px;
+}
+.portal-v2-shell .portal-giftcard-gift-email h3 svg {
+  width: 18px;
+  height: 18px;
+}
+.portal-v2-shell .portal-giftcard-gift-email > p {
+  margin: 0;
+  color: #42526e;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.portal-v2-shell .portal-giftcard-gift-email__actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.portal-v2-shell .portal-giftcard-gift-email__actions .portal-giftcard-btn {
+  height: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.portal-v2-shell .portal-giftcard-gift-email__actions .portal-giftcard-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
 .portal-v2-shell .portal-giftcard-confirm__actions .portal-giftcard-btn {
   height: 44px;
   min-height: 44px;

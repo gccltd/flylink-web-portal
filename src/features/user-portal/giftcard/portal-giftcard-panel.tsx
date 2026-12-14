@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CalendarClock, CheckCircle2, ChevronDown, Clock, Coins, Gift, Layers, LifeBuoy, Wallet } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, Clock, Coins, Copy, Gift, Layers, LifeBuoy, Mail, Wallet } from "lucide-react";
 import {
   GIFTCARD_CODE_PATTERN,
   PortalGiftcardClientError,
@@ -104,6 +104,21 @@ function PortalGiftcardContent({
   }, []);
   const [unboxingKey, setUnboxingKey] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // Gift-by-email (optional delivery): the holder may email this
+  // card's claim link to a friend instead of redeeming it here.
+  // Whoever holds the link can claim; the address never restricts
+  // claiming. Until a mail provider is configured the Worker
+  // answers 503 email_not_configured and the UI says so honestly,
+  // offering the copyable claim link instead.
+  const [giftEmailAddr, setGiftEmailAddr] = useState("");
+  const [giftMessage, setGiftMessage] = useState("");
+  const [giftState, setGiftState] = useState<
+    | { kind: "idle" }
+    | { kind: "sending" }
+    | { kind: "sent" }
+    | { kind: "error"; code: PortalGiftcardErrorCode }
+  >({ kind: "idle" });
+  const [linkCopied, setLinkCopied] = useState(false);
   const mutation = useRef(false);
   const codeRef = useRef(code);
   useEffect(() => { codeRef.current = code; }, [code]);
@@ -191,6 +206,71 @@ function PortalGiftcardContent({
     }
   }
 
+  const claimLink = GIFTCARD_CODE_PATTERN.test(trimmed)
+    ? `${window.location.origin}/#portal=redeem&code=${trimmed}`
+    : "";
+  const canGiftEmail = !unavailable && Boolean(giftcardClient?.giftEmail)
+    && GIFTCARD_CODE_PATTERN.test(trimmed)
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmailAddr.trim())
+    && giftState.kind !== "sending";
+
+  async function sendGiftEmail() {
+    if (!giftcardClient?.giftEmail || !sessionRef || !canGiftEmail) return;
+    setGiftState({ kind: "sending" });
+    try {
+      await giftcardClient.giftEmail({
+        sessionRef,
+        code: trimmed,
+        email: giftEmailAddr.trim(),
+        message: giftMessage.trim(),
+      });
+      setGiftState({ kind: "sent" });
+    } catch (error) {
+      const code = error instanceof PortalGiftcardClientError
+        ? error.code : "request_failed";
+      if (code === "invalid_session") invalidSession.current?.();
+      setGiftState({ kind: "error", code });
+    }
+  }
+
+  async function copyClaimLink() {
+    if (!claimLink) return;
+    try {
+      await navigator.clipboard.writeText(claimLink);
+      setLinkCopied(true);
+    } catch {
+      setLinkCopied(false);
+    }
+  }
+
+  const giftErrorCopy = giftState.kind === "error" ? {
+    invalid_code: zh
+      ? "这张礼品卡已不可领取（可能已被领取或已过期），邮件没有发出。"
+      : "This card can no longer be claimed (already claimed or expired); nothing was sent.",
+    invalid_email: zh
+      ? "邮箱格式不正确，请检查后重试。"
+      : "That email address looks invalid. Check it and try again.",
+    email_not_configured: zh
+      ? "邮件赠送暂未开通（发信服务未配置），邮件没有发出。可以复制领取链接自行发送给朋友。"
+      : "Email gifting is not open yet (no mail provider configured); nothing was sent. Copy the claim link and send it yourself.",
+    email_send_failed: zh
+      ? "邮件发送失败，请稍后重试，或复制领取链接自行发送。"
+      : "The email could not be sent. Try again later, or copy the claim link and send it yourself.",
+    rate_limited: zh
+      ? "发送次数过多，请稍后再试。"
+      : "Too many sends. Try again later.",
+    not_enabled: zh
+      ? "邮件赠送暂未开放，敬请期待。"
+      : "Email gifting is not open yet.",
+    invalid_session: zh
+      ? "登录状态已失效，请重新登录后再发送。"
+      : "Your session has expired. Sign in again to send.",
+    request_failed: zh
+      ? "发送请求失败，请稍后重试。"
+      : "The send request failed. Try again later.",
+    request_aborted: "",
+  }[giftState.code] : "";
+
   const failureCopy = failure ? {
     // Generic on purpose: never reveal whether the code exists, was
     // used, expired, or is limited to another audience.
@@ -203,6 +283,15 @@ function PortalGiftcardContent({
     not_enabled: zh
       ? "兑换暂未开放，敬请期待。"
       : "Gift card redemption is not open yet.",
+    invalid_email: zh
+      ? "邮箱格式不正确，请检查后重试。"
+      : "That email address looks invalid. Check it and try again.",
+    email_not_configured: zh
+      ? "邮件赠送暂未开通（发信服务未配置），邮件没有发出。可以复制领取链接自行发送给朋友。"
+      : "Email gifting is not open yet (no mail provider configured); nothing was sent. Copy the claim link and send it yourself.",
+    email_send_failed: zh
+      ? "邮件发送失败，请稍后重试，或复制领取链接自行发送。"
+      : "The email could not be sent. Try again later, or copy the claim link and send it yourself.",
     invalid_session: zh
       ? "登录状态已失效，请重新登录后再兑换。"
       : "Your session has expired. Sign in again to redeem.",
@@ -504,6 +593,87 @@ function PortalGiftcardContent({
                   : "Your card has been redeemed and will be credited automatically. No need to submit again."}
               </p>
             </div>
+          </div>
+        ) : null}
+
+        {!unavailable && giftcardClient?.giftEmail && !result ? (
+          <div className="portal-giftcard-gift-email">
+            <h3>
+              <Mail aria-hidden="true" />
+              {zh ? "赠送给朋友（可选邮箱）" : "Gift it to a friend (optional email)"}
+            </h3>
+            <p>
+              {zh
+                ? "不想自己兑换？可以把这张卡的领取链接发到朋友邮箱。邮箱只是投递方式：对方打开链接登录或注册即可领取，不必用该邮箱注册；谁拿到链接谁领取，请勿转发。"
+                : "Rather gift this card? Email its claim link to a friend. Email is only a delivery channel: they open the link, sign in or register, and claim — no need to register with that address. Whoever holds the link can claim it, so do not forward it."}
+            </p>
+            <label className="portal-giftcard-field">
+              <span>{zh ? "朋友邮箱" : "Friend's email"}</span>
+              <span className="portal-giftcard-input-box">
+                <Mail aria-hidden="true" />
+                <input
+                  type="email"
+                  value={giftEmailAddr}
+                  onChange={(event) => {
+                    setGiftEmailAddr(event.target.value);
+                    setGiftState({ kind: "idle" });
+                  }}
+                  placeholder={zh ? "friend@example.com" : "friend@example.com"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={254}
+                  disabled={giftState.kind === "sending"}
+                />
+              </span>
+            </label>
+            <label className="portal-giftcard-field">
+              <span>{zh ? "留言（可选，最多 200 字）" : "Message (optional, up to 200 characters)"}</span>
+              <span className="portal-giftcard-input-box">
+                <input
+                  type="text"
+                  value={giftMessage}
+                  onChange={(event) => setGiftMessage(event.target.value)}
+                  placeholder={zh ? "例如：生日快乐！" : "e.g. Happy birthday!"}
+                  maxLength={200}
+                  disabled={giftState.kind === "sending"}
+                />
+              </span>
+            </label>
+            <span className="portal-giftcard-gift-email__actions">
+              <button
+                type="button"
+                className="portal-giftcard-btn portal-giftcard-btn--primary"
+                disabled={!canGiftEmail}
+                onClick={() => void sendGiftEmail()}
+              >
+                {giftState.kind === "sending"
+                  ? (zh ? "发送中…" : "Sending…")
+                  : (zh ? "发送领取邮件" : "Send claim email")}
+              </button>
+              <button
+                type="button"
+                className="portal-giftcard-btn portal-giftcard-btn--secondary"
+                disabled={!claimLink}
+                onClick={() => void copyClaimLink()}
+              >
+                <Copy aria-hidden="true" />
+                {linkCopied
+                  ? (zh ? "链接已复制" : "Link copied")
+                  : (zh ? "复制领取链接" : "Copy claim link")}
+              </button>
+            </span>
+            {giftState.kind === "sent" ? (
+              <p className="portal-giftcard-notice" role="status">
+                {zh
+                  ? "领取邮件已发送。提醒朋友尽快领取，礼品卡只能领取一次。"
+                  : "Claim email sent. Ask your friend to claim soon — each card can be claimed once."}
+              </p>
+            ) : null}
+            {giftState.kind === "error" && giftErrorCopy ? (
+              <p className="portal-giftcard-notice portal-giftcard-notice--error" role="alert">
+                {giftErrorCopy}
+              </p>
+            ) : null}
           </div>
         ) : null}
 

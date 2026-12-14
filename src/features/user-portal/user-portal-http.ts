@@ -595,6 +595,27 @@ function mapCognitoMoneyWrite(
       body: { code: record.code, channel: "web" },
     };
   }
+  if (path === "/api/portal/giftcard/gift-email"
+      && keys === "code,email,message"
+      && typeof record.code === "string"
+      && /^[A-Za-z0-9_-]{32}$/.test(record.code)
+      && typeof record.email === "string"
+      && record.email.length >= 3 && record.email.length <= 254
+      && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email)
+      && typeof record.message === "string"
+      && record.message.length <= 200
+      // eslint-disable-next-line no-control-regex
+      && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(record.message)) {
+    // Gift email (2026-12-14): email is an optional delivery channel
+    // for a held card's claim link, never a claim restriction. The
+    // Worker fails closed 503 email_not_configured until a mail
+    // provider is configured; nothing is charged either way.
+    return {
+      path: "/api/write/v1/me/giftcard/gift-email",
+      idempotencyKey: `giftcard-${crypto.randomUUID()}`,
+      body: { code: record.code, email: record.email, message: record.message },
+    };
+  }
   return null;
 }
 
