@@ -51,6 +51,41 @@ describe("portal entry boundaries", () => {
     expect(shouldForceMobileLayout(desktop, { pathname: "/web/" }, { maxTouchPoints: 0, viewportWidth: 1280 })).toBe(false);
   });
 
+  test.each(["iPhone Mobile", "Android Mobile", "Macintosh"])("keeps Web claim and registration on the same origin for %s", (agent) => {
+    const host = { hostname: "web.flinkvpn.com" };
+    const signals = { maxTouchPoints: 5, coarsePointer: true };
+    const hash = `#portal=redeem&code=${"G".repeat(32)}`;
+    expect(portalRoutePath("register", { ...host, pathname: "/" })).toBe("/web/register/");
+    for (const pathname of ["/", "/web/", "/web/register/", "/portal/register", "/register"]) {
+      const entry = { ...host, pathname, search: "?display=auto" };
+      expect(portalDeviceRedirectTarget(agent, { ...entry, hash }, signals)).toBeNull();
+      expect(portalDeviceRedirectTarget(agent, { ...entry, hash: hash + "&opened=1" }, signals)).toBeNull();
+    }
+    expect(portalDeviceRedirectTarget(agent, { pathname: "/web/", hash: "#portal=redeem" }, signals)).toBeNull();
+    expect(portalDeviceRedirectTarget(agent, { ...host, pathname: "/", hash: "#portal=wallet" }, signals))
+      .toBe("https://mobile.flinkvpn.com/#portal=wallet");
+    expect(portalDeviceRedirectTarget(agent, { ...host, pathname: "/web/register/" }, signals))
+      .toBe("https://mobile.flinkvpn.com/portal/register");
+  });
+
+  test.each([false, true])("registration preserves only the original claim progress (opened=%s)", (opened) => {
+    const hash = `#portal=redeem&code=${"G".repeat(32)}${opened ? "&opened=1" : ""}`;
+    window.history.replaceState(null, "", "/web/register/" + hash);
+    render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
+    expect(screen.getByRole("link", { name: /登录|Sign in/ }).getAttribute("href")).toBe("/web/" + hash);
+  });
+
+  test("scanned claim link on mobile host or root entry routes to Web claim", () => {
+    const hash = `#portal=redeem&code=${"G".repeat(32)}`;
+    expect(portalDeviceRedirectTarget("iPhone Mobile",
+      { hostname: "mobile.flinkvpn.com", pathname: "/", hash })).toBe(`https://web.flinkvpn.com/${hash}`);
+    expect(portalDeviceRedirectTarget("Android Mobile",
+      { hostname: "flinkvpn.com", pathname: "/", hash })).toBe(`/web/${hash}`);
+    expect(portalDeviceRedirectTarget("iPhone Mobile",
+      { hostname: "mobile.flinkvpn.com", pathname: "/portal/register", hash: hash + "&opened=1" }))
+      .toBe(`https://web.flinkvpn.com/web/register/${hash}&opened=1`);
+  });
+
   test("maps desktop display choices to the mobile entry without dropping state", () => {
     const location = {
       pathname: "/web/",

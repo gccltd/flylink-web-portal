@@ -1,3 +1,5 @@
+import { parsePortalHash } from "./portal-browser-session";
+
 export type PortalDisplayPreference = "mobile" | "auto";
 
 export type PortalEntryLocation = {
@@ -44,7 +46,7 @@ export function portalRoutePath(
   route: "login" | "register",
   location: PortalEntryLocation | null = currentLocation(),
 ) {
-  const prefix = isPortalWebPath(location?.pathname) ? "/web" : "/portal";
+  const prefix = isPortalWebPath(location?.pathname, location?.hostname) ? "/web" : "/portal";
   return route === "register" ? `${prefix}/register/` : `${prefix}/`;
 }
 
@@ -115,6 +117,19 @@ export function portalDeviceRedirectTarget(
     "/", "/m", "/portal", "/portal/register", "/web", "/web/register", "/register",
   ]);
   if (!entryPaths.has(pathname)) return null;
+
+  // The mobile site has no claim UI. Keep the Web gift flow together,
+  // including the registration and login return, on all screen sizes.
+  // A scanned claim link may land on the mobile host or the root entry:
+  // send it to the Web entry instead of the mobile login page.
+  if (location?.hash && parsePortalHash(location.hash).view === "redeem") {
+    if (isPortalWebPath(pathname, location?.hostname)) return null;
+    const registration = isPortalRegistrationPath(pathname);
+    if (isPortalMobileHost(location?.hostname)) {
+      return `${PORTAL_WEB_ORIGIN}${registration ? "/web/register/" : "/"}${location.hash}`;
+    }
+    return `${registration ? "/web/register/" : "/web/"}${location.hash}`;
+  }
 
   const params = new URLSearchParams(location?.search || "");
   const display = params.get("display");
