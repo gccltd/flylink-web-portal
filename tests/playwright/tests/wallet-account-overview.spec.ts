@@ -35,10 +35,10 @@ const WALLET_SUMMARY = {
   wallet: {
     status: 'active',
     version: 3,
-    balances: { paidCoins: 330, bonusCoins: 0, rewardCoins: 0 },
-    spendableUnits: 330,
-    heldUnits: 0,
-    pendingUnits: 0,
+    balances: { paidCoins: 330, bonusCoins: 70, rewardCoins: 30 },
+    spendableUnits: 430,
+    heldUnits: 20,
+    pendingUnits: 12,
   },
 };
 
@@ -105,9 +105,9 @@ async function openWallet(page: import('@playwright/test').Page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
   const counts = await installWalletMocks(page);
   await page.goto('/#portal=wallet', { waitUntil: 'load' });
-  await expect(page.getByRole('heading', { name: '账户总览' })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole('heading', { name: '钱包余额' })).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole('button', { name: '立即充值' })).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText('330', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('430', { exact: true }).first()).toBeVisible();
   return { counts, errors };
 }
 
@@ -170,8 +170,14 @@ test.describe('wallet account overview: desktop', () => {
     expect(buckets).toHaveLength(4);
     expect(new Set(buckets.map((b) => b.y)).size).toBe(1);
     expect(buckets.map((b) => b.text)).toEqual([
-      '330已购可用', '0赠送可用', '0奖励可用', '0订单预留',
+      '330已购可用', '70赠送可用', '30奖励可用', '20订单预留',
     ]);
+
+    // Composition bar shares: 330/70/30 of the 430 spendable balance.
+    const segments = await page.evaluate(() =>
+      [...document.querySelectorAll('.portal-wallet-composition__segment')].map((el) =>
+        Math.round(parseFloat((el as HTMLElement).style.width) * 10) / 10));
+    expect(segments).toEqual([76.7, 16.3, 7]);
 
     // Server tiers: three columns, two rows, selected blue frame + check.
     const tiers = page.getByRole('radio');
@@ -186,6 +192,7 @@ test.describe('wallet account overview: desktop', () => {
     expect(new Set(tierBoxes.map((b) => b.y)).size).toBe(2);
     await tiers.nth(2).click();
     await expect(tiers.nth(2)).toHaveAttribute('aria-checked', 'true');
+    await page.waitForTimeout(250); // border-colour transition settles
     const selectedStyle = await tiers.nth(2).evaluate((el) => {
       const cs = getComputedStyle(el);
       return {
@@ -194,7 +201,14 @@ test.describe('wallet account overview: desktop', () => {
       };
     });
     expect(selectedStyle.check).toBe(true);
-    expect(selectedStyle.borderColor).toBe('rgb(47, 123, 255)');
+    expect(selectedStyle.borderColor).toBe('rgb(21, 92, 255)');
+
+    // Settlement row follows the selected tier (50 Coins / ¥50.00).
+    const checkout = page.locator('.portal-wallet-recharge__checkout');
+    await expect(checkout).toContainText('应付金额');
+    await expect(checkout).toContainText('¥50.00');
+    await expect(checkout).toContainText('预计到账');
+    await expect(checkout).toContainText('50 Coins');
 
     // One capsule button, no provider icon or text inside.
     const submit = page.getByRole('button', { name: '立即充值' });
@@ -214,15 +228,21 @@ test.describe('wallet account overview: desktop', () => {
       const neg = el.querySelector('.portal-wallet-ledger-delta--negative') as HTMLElement;
       return { pos: getComputedStyle(pos).color, neg: getComputedStyle(neg).color };
     });
-    expect(deltaColors.pos).toBe('rgb(26, 158, 75)');
-    expect(deltaColors.neg).toBe('rgb(229, 72, 77)');
-    await page.getByLabel('账单类型').selectOption('credit');
+    expect(deltaColors.pos).toBe('rgb(22, 163, 74)');
+    expect(deltaColors.neg).toBe('rgb(239, 68, 68)');
+    // Custom dropdown (no native select): open, pick by option role.
+    await expect(page.locator('.portal-wallet-overview select')).toHaveCount(0);
+    const pickFilter = async (label: string) => {
+      await page.getByRole('button', { name: /账单类型/ }).click();
+      await page.getByRole('option', { name: label }).click();
+    };
+    await pickFilter('Coins 入账');
     await expect(table.locator('tbody tr')).toHaveCount(3);
     await expect(table.getByText('消费完成')).toHaveCount(0);
-    await page.getByLabel('账单类型').selectOption('held');
+    await pickFilter('订单预留');
     await expect(table.locator('tbody tr')).toHaveCount(1);
     await expect(table.getByText('订单预留')).toBeVisible();
-    await page.getByLabel('账单类型').selectOption('all');
+    await pickFilter('全部类型');
     await expect(table.locator('tbody tr')).toHaveCount(5);
 
     // FAQ folds locally; support summon is present.
@@ -233,7 +253,7 @@ test.describe('wallet account overview: desktop', () => {
     // Support summon delegates to navigatePortalView('support'): the
     // Cognito build opens the AI support drawer beside the wallet,
     // the legacy build navigates to the standalone support view.
-    await page.getByRole('button', { name: '前往支持中心' }).click();
+    await page.getByRole('button', { name: '联系支持中心' }).click();
     const supportDialog = page.getByRole('dialog', { name: 'AI 智能客服' });
     const legacySupport = page.getByRole('heading', { name: '支持中心' });
     await Promise.race([
@@ -241,7 +261,7 @@ test.describe('wallet account overview: desktop', () => {
       legacySupport.waitFor({ state: 'visible', timeout: 20000 }),
     ]);
     if (await supportDialog.isVisible().catch(() => false)) {
-      await expect(page.getByRole('heading', { name: '账户总览' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: '钱包余额' })).toBeVisible();
       await page.getByRole('button', { name: '关闭智能客服' }).first().click();
       await expect(supportDialog).toBeHidden();
     }

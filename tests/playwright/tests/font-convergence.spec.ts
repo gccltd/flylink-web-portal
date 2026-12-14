@@ -163,7 +163,7 @@ async function fontOf(page: import('@playwright/test').Page, selector: string) {
 const VIEWS: Record<string, RegExp> = {
   dashboard: /订阅链接|多端客户端，轻松连接飞连VPN/,
   marketplace: /套餐商城/,
-  wallet: /Coins 钱包|钱包规则指南/,
+  wallet: /Coins 钱包|钱包使用指南/,
   orders: /订单流水/,
   referrals: /邀请好友，共享奖励/,
   redeem: /领取礼品卡/,
@@ -233,9 +233,9 @@ test('peer buttons and descriptions share sizes across pages', async ({ page }) 
   expect((await fontOf(page, '.portal-marketplace-card__amount'))?.size).toBeGreaterThanOrEqual(20);
 
   await page.goto('/web/?v=wallet#portal=wallet', { waitUntil: 'load' });
-  await expect(page.getByText('钱包规则指南')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('钱包使用指南')).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(1000);
-  expect((await fontOf(page, '.portal-wallet-guide li > strong'))?.size).toBe(16);
+  expect((await fontOf(page, '.portal-wallet-guide__rule-text strong'))?.size).toBe(16);
   expect((await fontOf(page, '.portal-wallet-view-all'))?.size).toBe(14);
 
   await page.goto('/web/?v=orders#portal=orders', { waitUntil: 'load' });

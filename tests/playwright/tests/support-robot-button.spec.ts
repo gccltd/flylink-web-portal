@@ -223,7 +223,7 @@ test('robot + ask-AI on every view, drawer pushes main column, chat flow submits
 
   // Wallet page entry opens the same drawer with source context.
   await page.goto('/#portal=wallet', { waitUntil: 'load' });
-  const walletEntry = page.getByRole('button', { name: '前往支持中心' });
+  const walletEntry = page.getByRole('button', { name: '联系支持中心' });
   await expect(walletEntry).toBeVisible({ timeout: 20000 });
   await walletEntry.scrollIntoViewIfNeeded();
   await walletEntry.click();

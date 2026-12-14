@@ -191,10 +191,10 @@ describe("PortalWalletPanel", () => {
     // lives in the merged order-activity page behind "查看全部".
     const table = screen.getByRole("table", { name: "Recent Coins Wallet activity" });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-      "Type",
-      "Description",
+      "Transaction type",
+      "Asset type",
       "Occurred at",
-      "Change"
+      "Amount"
     ]);
     const heldRow = within(table).getByText(/Reserved for order$/).closest("tr");
     expect(heldRow).not.toBeNull();
@@ -202,7 +202,7 @@ describe("PortalWalletPanel", () => {
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
     expect(heldCells).toEqual([
-      "\u2212Reserved for order",
+      "Reserved for order",
       "Bonus Coins",
       expect.not.stringContaining("2026-07-27T11:00:00.000Z"),
       "-5"
@@ -238,7 +238,7 @@ describe("PortalWalletPanel", () => {
 
     const pendingNote = document.querySelector(".portal-wallet-pending-note");
     expect(pendingNote).not.toBeNull();
-    expect(pendingNote).toHaveTextContent(/Pending rewards 4/);
+    expect(pendingNote).toHaveTextContent(/Pending rewards: 4/);
     expect(pendingNote).toHaveTextContent(/not counted in the spendable balance/);
   });
 
@@ -308,7 +308,7 @@ describe("PortalWalletPanel", () => {
       name: "Recent Coins Wallet activity"
     });
     expect(within(table).getAllByRole("columnheader").map((header) => header.textContent))
-      .toEqual(["Type", "Description", "Occurred at", "Change"]);
+      .toEqual(["Transaction type", "Asset type", "Occurred at", "Amount"]);
     expect(within(within(table).getByText(/Coins credited$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("+40");
     expect(within(within(table).getByText(/Reserved for order$/).closest("tr") as HTMLElement)
@@ -405,10 +405,16 @@ describe("PortalWalletPanel", () => {
     renderPanel(walletModel());
 
     const guide = screen.getByRole("complementary", { name: "Wallet guide" });
-    expect(within(guide).getByText("Coins types")).toBeInTheDocument();
-    expect(within(guide).getByText("How Coins are used")).toBeInTheDocument();
-    expect(within(guide).getByText("Order reserves and pending rewards"))
+    expect(within(guide).getByText("Coins asset guide")).toBeInTheDocument();
+    expect(within(guide).getByText("Usage and deduction rules")).toBeInTheDocument();
+    expect(within(guide).getByText("Expiry and order reserves"))
       .toBeInTheDocument();
+    // Rule entries expand in place with the same backed wording.
+    const rule = within(guide).getByRole("button", { name: /Coins asset guide/ });
+    expect(rule).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(rule);
+    expect(rule).toHaveAttribute("aria-expanded", "true");
+    expect(within(guide).getByText(/Purchased Coins come from recharge/)).toBeInTheDocument();
     expect(guide).not.toHaveTextContent(/30 days|expires in|PayPal|Sandbox|Store orders/i);
   });
 
@@ -426,15 +432,20 @@ describe("PortalWalletPanel", () => {
 
     const table = () => screen.getByRole("table", { name: "近期 Coins 钱包流水" });
     expect(within(table()).getAllByRole("row")).toHaveLength(5);
-    const filter = screen.getByLabelText("账单类型");
-    fireEvent.change(filter, { target: { value: "credit" } });
+    const pickFilter = (label: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /账单类型/ }));
+      fireEvent.click(screen.getByRole("option", { name: label }));
+    };
+    // No native select on the wallet surface.
+    expect(document.querySelector("select")).toBeNull();
+    pickFilter("Coins 入账");
     expect(within(table()).getAllByRole("row")).toHaveLength(2);
     expect(within(table()).getByText(/Coins 入账$/)).toBeInTheDocument();
     expect(within(table()).queryByText(/消费完成$/)).not.toBeInTheDocument();
-    fireEvent.change(filter, { target: { value: "held" } });
+    pickFilter("订单预留");
     expect(within(table()).getByText(/订单预留$/)).toBeInTheDocument();
     expect(within(table()).getByText("-5")).toHaveClass("portal-wallet-ledger-delta--negative");
-    fireEvent.change(filter, { target: { value: "all" } });
+    pickFilter("全部类型");
     expect(within(table()).getByText("+40")).toHaveClass("portal-wallet-ledger-delta--positive");
     // Filtering is local over the loaded page: no wallet refetch.
     expect(retryLedger).not.toHaveBeenCalled();
@@ -485,7 +496,7 @@ describe("PortalWalletPanel", () => {
   }>([
     {
       state: { phase: "loading" },
-      message: "Loading Wallet balance…",
+      message: "Loading Wallet balance",
       retry: false
     },
     {
@@ -521,7 +532,14 @@ describe("PortalWalletPanel", () => {
     const retrySummary = vi.fn();
     renderPanel(walletModel({ summary: state, retrySummary }));
 
-    expect(screen.getByText(message)).toBeInTheDocument();
+    // Loading renders a same-geometry skeleton (aria-labelled, no
+    // visible interim balance); other phases render their message.
+    if (state.phase === "loading") {
+      expect(screen.getByLabelText(message)).toHaveClass("portal-wallet-skeleton");
+      expect(screen.getByLabelText(message)).toHaveAttribute("aria-busy", "true");
+    } else {
+      expect(screen.getByText(message)).toBeInTheDocument();
+    }
     expect(screen.queryByText("155", { selector: "dd" })).not.toBeInTheDocument();
     const retryButton = screen.queryByRole("button", { name: "Retry balance" });
     if (retry) {
@@ -564,7 +582,7 @@ describe("PortalWalletPanel", () => {
   }>([
     {
       state: { phase: "loading" },
-      message: "Loading Wallet activity…",
+      message: "Loading Wallet activity",
       retry: false
     },
     {
@@ -600,7 +618,14 @@ describe("PortalWalletPanel", () => {
     const retryLedger = vi.fn();
     renderPanel(walletModel({ ledger: state, retryLedger }));
 
-    expect(screen.getByText(message)).toBeInTheDocument();
+    // Loading renders a same-geometry skeleton (aria-labelled, no
+    // visible interim balance); other phases render their message.
+    if (state.phase === "loading") {
+      expect(screen.getByLabelText(message)).toHaveClass("portal-wallet-skeleton");
+      expect(screen.getByLabelText(message)).toHaveAttribute("aria-busy", "true");
+    } else {
+      expect(screen.getByText(message)).toBeInTheDocument();
+    }
     const retryButton = screen.queryByRole("button", { name: "Retry activity" });
     if (retry) {
       expect(retryButton).toBeInTheDocument();
@@ -620,7 +645,7 @@ describe("PortalWalletPanel", () => {
 
     expect(screen.getByRole("region", { name: "Balance" }))
       .toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recent Wallet activity" }))
+    expect(screen.getByRole("heading", { name: "Transactions" }))
       .toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Wallet guide" }))
       .toBeInTheDocument();

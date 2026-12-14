@@ -68,8 +68,9 @@ describe("wallet panel load states", () => {
       summary: { phase: "loading" },
       ledger: { phase: "loading" }
     })} />);
-    expect(screen.getByText("正在加载钱包余额…")).toBeInTheDocument();
-    expect(screen.getByText("正在加载钱包流水…")).toBeInTheDocument();
+    // Same-geometry skeletons, aria-labelled, no interim 0 balance.
+    expect(screen.getByLabelText("正在加载钱包余额")).toHaveClass("portal-wallet-skeleton");
+    expect(screen.getByLabelText("正在加载钱包流水")).toHaveClass("portal-wallet-skeleton--ledger");
     expect(screen.queryByRole("button", { name: /重试/ })).toBeNull();
   });
 
