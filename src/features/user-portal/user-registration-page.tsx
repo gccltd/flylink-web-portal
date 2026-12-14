@@ -1,6 +1,7 @@
 import { Check, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../shared/public/errors";
+import { trackAdsSignUp } from "../ads-gtag";
 import {
   isPortalWelcomeCoinsRegistration,
   PORTAL_REGISTRATION_SESSION_STORAGE_KEY,
@@ -306,6 +307,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       });
       if (nextResult.session.transport !== "cookie") persistRegistrationSession(nextResult);
       setResult(nextResult);
+      trackAdsSignUp();
       setStep("complete");
       const claimHash = redeemReturnHash();
       if (nextResult.session.transport === "cookie") broadcastPortalSessionChange();

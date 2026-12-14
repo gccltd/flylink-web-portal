@@ -1,0 +1,102 @@
+import { readAdsUserDataConsent } from "./ads-attribution";
+
+// Google Ads conversion measurement (gtag.js). Consent-gated: the tag is
+// only loaded after the user granted ad user-data consent, matching the
+// existing ads-attribution consent model. Conversion labels come from
+// build-time env (Ads UI > Goals > Conversions > tag setup); without a
+// label we still emit the standard purchase/sign_up events so the Ads
+// account can import them, and never fabricate a label.
+export const ADS_CONVERSION_ID = "AW-18479876998";
+
+type GtagWindow = Window & {
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+};
+
+function envValue(name: string): string | undefined {
+  const env = (import.meta as ImportMeta & {
+    readonly env?: Record<string, string | undefined>;
+  }).env ?? {};
+  const processEnv = (globalThis as typeof globalThis & {
+    process?: { env?: Record<string, string | undefined> };
+  }).process?.env;
+  return env[name] ?? processEnv?.[name];
+}
+
+let loaded = false;
+
+export function initAdsGtag(): boolean {
+  if (typeof window === "undefined" || loaded) return loaded;
+  if (readAdsUserDataConsent() !== "granted") return false;
+  const w = window as GtagWindow;
+  w.dataLayer = w.dataLayer ?? [];
+  w.gtag = w.gtag ?? ((...args: unknown[]) => { w.dataLayer!.push(args); });
+  w.gtag("js", new Date());
+  w.gtag("consent", "default", {
+    ad_storage: "granted",
+    ad_user_data: "granted",
+    ad_personalization: "denied",
+    analytics_storage: "denied",
+  });
+  w.gtag("config", ADS_CONVERSION_ID);
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${ADS_CONVERSION_ID}`;
+  document.head.appendChild(script);
+  loaded = true;
+  return true;
+}
+
+function sendConversion(labelEnv: string, params: Record<string, unknown>) {
+  if (!initAdsGtag()) return false;
+  const w = window as GtagWindow;
+  const label = envValue(labelEnv)?.trim();
+  if (label) {
+    w.gtag!("event", "conversion", {
+      send_to: `${ADS_CONVERSION_ID}/${label}`,
+      ...params,
+    });
+  }
+  return true;
+}
+
+const SENT_KEY = "gccwebos-ads-conversion-sent-v1";
+
+function alreadySent(transactionId: string): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(SENT_KEY);
+    const sent: string[] = raw ? JSON.parse(raw) : [];
+    if (sent.includes(transactionId)) return true;
+    sent.push(transactionId);
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify(sent.slice(-50)));
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function trackAdsPurchase(input: {
+  transactionId: string;
+  value: number;
+  currency: string;
+}): boolean {
+  if (typeof window === "undefined" || !input.transactionId) return false;
+  if (readAdsUserDataConsent() !== "granted") return false;
+  if (alreadySent(input.transactionId)) return false;
+  const params = {
+    transaction_id: input.transactionId,
+    value: input.value,
+    currency: input.currency,
+  };
+  if (!sendConversion("VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL", params)) return false;
+  (window as GtagWindow).gtag!("event", "purchase", params);
+  return true;
+}
+
+export function trackAdsSignUp(): boolean {
+  if (typeof window === "undefined") return false;
+  if (readAdsUserDataConsent() !== "granted") return false;
+  if (!sendConversion("VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL", {})) return false;
+  (window as GtagWindow).gtag!("event", "sign_up", { method: "email" });
+  return true;
+}
