@@ -551,7 +551,9 @@ function WalletGuide({
   useEffect(() => {
     if (!ruleRequest) return;
     setOpenRule(ruleRequest.index);
-    guideRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (typeof guideRef.current?.scrollIntoView === "function") {
+      guideRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }, [ruleRequest]);
   const rules = [
     {
