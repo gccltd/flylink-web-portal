@@ -8,7 +8,8 @@ import {
   type PortalGiftcardPreview,
   type PortalGiftcardRedemption,
 } from "./giftcard-client";
-import type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
+import { giftcardPreviewCopy } from "./giftcard-preview-copy";
+import { GiftcardPreviewTerms } from "./giftcard-preview-terms";
 import { PortalGiftcardThemeCard } from "./portal-giftcard-theme-card";
 import { PortalGiftcardUnbox } from "./portal-giftcard-unbox";
 
@@ -19,6 +20,12 @@ type Props = {
   sessionGeneration?: number;
   /** Code captured from a `#portal=redeem&code=…` link, if any. */
   initialCode?: string | null;
+  /** Same-code handoff from the landing. This can only skip animation. */
+  alreadyOpened?: boolean;
+  preview?: PortalGiftcardPreview | null;
+  onOpened?: () => void;
+  /** Masked by the account shell before display. */
+  accountLabel?: string;
   /** Called once the prefilled code has been consumed (success). */
   onCodeConsumed?: () => void;
   onSessionInvalid?: () => void;
@@ -50,6 +57,37 @@ function queuedNote(redemption: PortalGiftcardRedemption, zh: boolean): string {
   return zh ? (queued ? "排队生效" : "生效") : (queued ? "queued" : "active");
 }
 
+// A 202 also covers terminal states. Unknown outcomes need checking.
+function deliveryNotice(status: string, zh: boolean) {
+  if (status === "pending" || status === "processing") {
+    return {
+      badge: zh ? "发放中" : "In progress",
+      title: zh ? "已受理，正在发放" : "Accepted — crediting in progress",
+      detail: zh ? "请稍后查看到账情况，无需重复提交。" : "Check your balance or plan later. No need to resubmit.",
+      support: false,
+    };
+  }
+  if (status === "failed") {
+    return {
+      badge: zh ? "待重试" : "Retry pending",
+      title: zh ? "暂未发放成功" : "Credit delayed",
+      detail: zh ? "系统将重试发放，无需重复提交。" : "The system will retry. No need to resubmit.",
+      support: false,
+    };
+  }
+  const expired = status === "expired";
+  return {
+    badge: expired ? (zh ? "已过期" : "Expired") : (zh ? "待核对" : "Under review"),
+    title: expired
+      ? (zh ? "本次兑换已过期" : "Redemption expired")
+      : (zh ? "发放结果待核对" : "Credit needs review"),
+    detail: expired
+      ? (zh ? "本次兑换未到账。如有疑问，请联系支持中心。" : "No credit was issued. Contact support for help.")
+      : (zh ? "请联系支持中心核对发放记录，无需重复提交。" : "Contact support to check the result. No need to resubmit."),
+    support: true,
+  };
+}
+
 // Cookie-backed sessions share a transport marker; the generation key
 // isolates the form (and any in-flight submit) per login, like the
 // referral panel.
@@ -67,6 +105,10 @@ function PortalGiftcardContent({
   giftcardClient = null,
   sessionRef = null,
   initialCode = null,
+  alreadyOpened = false,
+  preview = null,
+  onOpened,
+  accountLabel,
   onCodeConsumed,
   onSessionInvalid,
   onOpenWallet,
@@ -82,27 +124,24 @@ function PortalGiftcardContent({
   // Two-step claim: the first click only asks for confirmation, so a
   // stray tap (or a link opened while signed in as someone else) never
   // spends the card. Only the confirm button calls the redeem endpoint.
-  const [confirming, setConfirming] = useState(false);
+  const [stage, setStage] = useState<"unbox" | "form" | "confirm">(
+    !code ? "form" : alreadyOpened ? "confirm" : "unbox");
+  const confirming = stage === "confirm";
   const [result, setResult] = useState<PortalGiftcardRedemption | null>(null);
-  // Batch theme for the card face: preview (best-effort, cosmetic)
-  // first, then the redeem response snapshot wins. Null = default.
-  const [previewTheme, setPreviewTheme] = useState<PortalGiftcardThemeSnapshot | null>(null);
-  // Claim flow for a captured link code: unboxing first, then the
-  // confirm step (zero redeem requests before confirm), then credit.
-  // Manual code entry keeps the plain form flow.
-  const [unboxStage, setUnboxStage] = useState<"unbox" | "form">(
-    initialCode && GIFTCARD_CODE_PATTERN.test(initialCode) ? "unbox" : "form");
-  const [previewFace, setPreviewFace] = useState<PortalGiftcardPreview | null>(null);
+  const [previewFace, setPreviewFace] = useState<PortalGiftcardPreview | null>(code ? preview : null);
+  // Keep a single request alive across unbox → confirm, even when skipped.
+  // Manual edits drop the previous face and wait for explicit confirmation.
+  const previewCode = stage === "form" ? "" : code.trim();
   useEffect(() => {
-    if (unboxStage !== "unbox" || !initialCode || !giftcardClient?.previewFace) return;
+    if (!previewCode || previewFace || !giftcardClient?.previewFace) return;
     const controller = new AbortController();
-    giftcardClient.previewFace(initialCode, controller.signal)
+    giftcardClient.previewFace(previewCode, controller.signal)
       .then((face) => { if (!controller.signal.aborted) setPreviewFace(face); })
-      .catch(() => { /* generic face on any preview failure */ });
+      .catch(() => { /* A generic card must still allow explicit redemption. */ });
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [giftcardClient, previewCode, previewFace]);
   const [unboxingKey, setUnboxingKey] = useState(0);
+  const [celebrating, setCelebrating] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Gift-by-email (optional delivery): the holder may email this
   // card's claim link to a friend instead of redeeming it here.
@@ -120,8 +159,6 @@ function PortalGiftcardContent({
   >({ kind: "idle" });
   const [linkCopied, setLinkCopied] = useState(false);
   const mutation = useRef(false);
-  const codeRef = useRef(code);
-  useEffect(() => { codeRef.current = code; }, [code]);
   const controller = useRef<AbortController | null>(null);
   const invalidSession = useRef(onSessionInvalid);
   useEffect(() => { invalidSession.current = onSessionInvalid; }, [onSessionInvalid]);
@@ -137,28 +174,13 @@ function PortalGiftcardContent({
   }
 
   function beginConfirm() {
-    if (!canSubmit) return;
+    setStage(canSubmit ? "confirm" : "form");
     setFailure(null);
     setResult(null);
-    setConfirming(true);
-    // Best-effort theme preview so the confirm step already shows the
-    // batch's card face. Presentation only: any failure keeps the
-    // default theme and never blocks or alters redemption.
-    if (giftcardClient?.preview && sessionRef) {
-      const previewCode = trimmed;
-      void giftcardClient.preview({ sessionRef, code: previewCode })
-        .then((theme) => {
-          // Ignore a preview that resolves after the code changed.
-          if (theme && codeRef.current.trim() === previewCode) {
-            setPreviewTheme(theme);
-          }
-        })
-        .catch(() => { /* default theme stays */ });
-    }
   }
 
   async function submit() {
-    if (!giftcardClient || !sessionRef || mutation.current || !canSubmit) return;
+    if (!confirming || !giftcardClient || !sessionRef || mutation.current || !canSubmit) return;
     mutation.current = true;
     setSubmitting(true);
     setFailure(null);
@@ -169,9 +191,15 @@ function PortalGiftcardContent({
       const redemption = await giftcardClient.redeem({
         sessionRef, code: trimmed, signal: pending.signal,
       });
-      setConfirming(false);
+      if (pending.signal.aborted) return;
+      setStage("form");
+      setPreviewFace(null);
       setResult(redemption);
       setUnboxingKey((key) => key + 1);
+      // Nova celebration only on a fresh backend-confirmed credit;
+      // replay/pending never celebrate, and dismissing it cannot
+      // undo or repeat the redemption.
+      setCelebrating(redemption.status === "credited" && !redemption.replayed);
       // The code is spent (or already was, on an idempotent replay):
       // clear it from the form and from the captured link state so it
       // is never resubmitted or left on screen.
@@ -180,7 +208,7 @@ function PortalGiftcardContent({
       if (redemption.status === "credited" && redemption.kind === "coins") {
         onWalletMutation?.();
       }
-      if (redemption.status === "credited") {
+      if (redemption.status === "credited" && !redemption.replayed) {
         onCredited?.(redemption.kind === "coins"
           ? (zh
             ? `${redemption.amountUnits ?? 0} Coins 已到账${redemption.coinsUsage ? `，有效期至 ${formatDate(redemption.coinsUsage.expiresAt, zh)}` : ""}。Coins 可在钱包查看余额，请在有效期内使用。`
@@ -192,8 +220,8 @@ function PortalGiftcardContent({
     } catch (error) {
       const known = error instanceof PortalGiftcardClientError;
       const failureCode = known ? error.code : "request_failed";
-      if (failureCode === "request_aborted") return;
-      setConfirming(false);
+      if (pending.signal.aborted || failureCode === "request_aborted") return;
+      setStage("form");
       setFailure({
         code: failureCode,
         retryAfterSeconds: known ? error.retryAfterSeconds : null,
@@ -301,15 +329,15 @@ function PortalGiftcardContent({
     request_aborted: "",
   }[failure.code] : "";
 
-  const cardTheme = result?.theme ?? previewTheme;
+  const face = giftcardPreviewCopy(previewFace, locale);
+  const notice = result && result.status !== "credited" ? deliveryNotice(result.status, zh) : null;
+  const cardTheme = result?.theme ?? previewFace?.theme;
   const cardHeadline = result?.status === "credited" && result.kind === "coins"
     ? `${result.amountUnits ?? 0} Coins`
     : result?.status === "credited" && result.kind === "subscription"
       ? (result.title ?? result.subscriptionUsage?.plan
         ?? (zh ? "订阅流量" : "Subscription traffic"))
-      : result
-        ? (zh ? "正在发放" : "Crediting in progress")
-        : (zh ? "Coins 或订阅流量" : "Coins or subscription traffic");
+      : notice?.title ?? face.headline;
   const cardDetail = result?.status === "credited" && result.kind === "coins"
     ? (result.title ?? (result.coinsUsage
       ? (zh
@@ -320,33 +348,14 @@ function PortalGiftcardContent({
       ? (zh
         ? `${formatDate(result.subscriptionUsage.validFrom, zh)} 至 ${formatDate(result.subscriptionUsage.validUntil, zh)}`
         : `${formatDate(result.subscriptionUsage.validFrom, zh)} to ${formatDate(result.subscriptionUsage.validUntil, zh)}`)
-      : (zh
-        ? "面额与有效期以领取到账结果为准"
-        : "Amount and validity are shown once credited");
+      : notice ? result?.title : face.detail;
   const cardBadge = result?.status === "credited"
-    ? (zh ? "已到账" : "Credited")
-    : result
-      ? (zh ? "发放中" : "In progress")
-      : (zh ? "礼品卡" : "Gift Card");
+    ? result.replayed ? (zh ? "历史兑换" : "Previous redemption") : (zh ? "已到账" : "Credited")
+    : notice?.badge ?? (zh ? "礼品卡" : "Gift Card");
 
   const queued = result?.subscriptionUsage
     ? Date.parse(result.subscriptionUsage.validFrom) > Date.now() + 60_000
     : false;
-
-  const unboxHeadline = previewFace === null
-    ? (zh ? "Coins 或订阅流量" : "Coins or subscription traffic")
-    : previewFace.kind === "coins"
-      ? `${previewFace.amountUnits} Coins`
-      : (zh
-        ? `${previewFace.monthlyTrafficGb ? `${previewFace.monthlyTrafficGb}GB/月` : "订阅"}${previewFace.durationDays ? ` · ${previewFace.durationDays} 天` : ""}`
-        : `${previewFace.monthlyTrafficGb ? `${previewFace.monthlyTrafficGb}GB/mo` : "Subscription"}${previewFace.durationDays ? ` · ${previewFace.durationDays} days` : ""}`);
-  const unboxDetail = previewFace === null
-    ? (zh ? "面额与有效期以领取到账结果为准" : "Amount and validity are shown once credited")
-    : previewFace.kind === "coins"
-      ? `${previewFace.title}${previewFace.expiryDays
-        ? (zh ? ` · 到账后 ${previewFace.expiryDays} 天内有效` : ` · valid ${previewFace.expiryDays} days after credit`)
-        : ""}`
-      : previewFace.title;
 
   const guideItems = zh ? [
     { icon: Gift, title: "礼品卡类型", text: "礼品卡可兑换 Coins 或订阅，具体类型、面额与有效期以卡面说明和兑换到账结果为准。" },
@@ -386,18 +395,32 @@ function PortalGiftcardContent({
           </p>
         </div>
 
-        {unboxStage === "unbox" && !result ? (
+        {celebrating && result ? (
           <PortalGiftcardUnbox
+            key={unboxingKey}
             locale={locale}
-            theme={previewFace?.theme ?? previewTheme}
+            theme={result.theme}
+            mode="claim-success"
             face={{
               brand: zh ? "Flink · 礼品卡" : "Flink · Gift Card",
-              headline: unboxHeadline,
-              detail: unboxDetail,
-              badge: zh ? "确认后到账" : "Credited after confirm",
+              headline: cardHeadline,
+              detail: cardDetail ?? null,
+              badge: cardBadge,
+            }}
+            onOpened={() => {}}
+            onExit={() => setCelebrating(false)}
+          />
+        ) : stage === "unbox" ? (
+          <PortalGiftcardUnbox
+            locale={locale}
+            theme={cardTheme}
+            face={{
+              brand: zh ? "Flink · 礼品卡" : "Flink · Gift Card",
+              ...face,
+              badge: zh ? "待确认兑换" : "Confirm to redeem",
             }}
             onOpened={() => {
-              setUnboxStage("form");
+              onOpened?.();
               beginConfirm();
             }}
           />
@@ -408,12 +431,12 @@ function PortalGiftcardContent({
             headline={cardHeadline}
             detail={cardDetail}
             badge={cardBadge}
-            unboxing={Boolean(result)}
+            unboxing={result?.status === "credited" && !result.replayed}
             unboxingKey={unboxingKey}
           />
         )}
 
-        {unboxStage === "unbox" && !result ? (
+        {stage === "unbox" ? (
           <p className="portal-giftcard-note" role="status">
             <Gift aria-hidden="true" />
             {zh
@@ -437,8 +460,8 @@ function PortalGiftcardContent({
                     onChange={(event) => {
                       setCode(event.target.value);
                       setFailure(null);
-                      setConfirming(false);
-                      setPreviewTheme(null);
+                      setResult(null);
+                      setPreviewFace(null);
                     }}
                     placeholder={zh ? "请输入 32 位礼品卡码" : "Enter the 32-character code"}
                     autoComplete="off"
@@ -467,9 +490,11 @@ function PortalGiftcardContent({
             aria-label={zh ? "确认兑换" : "Confirm redemption"}>
             <p>
               {zh
-                ? "确认将这张礼品卡兑换到当前登录账号？兑换后将直接发放，面额与有效期以到账结果为准。"
-                : "Redeem this gift card to the account you are signed in with? It will be credited right away; the amount and validity are shown once credited."}
+                ? "确认将这张礼品卡兑换到当前登录账号？"
+                : "Redeem this gift card to the account you are signed in with?"}
+              {accountLabel ? <> <strong>{accountLabel}</strong></> : null}
             </p>
+            <GiftcardPreviewTerms preview={previewFace} locale={locale} />
             <div className="portal-giftcard-confirm__actions">
               <button
                 type="button"
@@ -485,7 +510,7 @@ function PortalGiftcardContent({
                 type="button"
                 className="portal-giftcard-btn portal-giftcard-btn--secondary"
                 disabled={submitting}
-                onClick={() => setConfirming(false)}
+                onClick={() => setStage("form")}
               >
                 {zh ? "返回修改" : "Back"}
               </button>
@@ -504,7 +529,9 @@ function PortalGiftcardContent({
             <CheckCircle2 aria-hidden="true" />
             <div>
               <strong>
-                {zh
+                {result.replayed
+                  ? (zh ? "此卡此前已兑换，未重复发放" : "Already redeemed. No additional credit issued.")
+                  : zh
                   ? `兑换成功，${result.amountUnits ?? 0} Coins 已到账`
                   : `Redeemed — ${result.amountUnits ?? 0} Coins credited`}
               </strong>
@@ -549,7 +576,9 @@ function PortalGiftcardContent({
             <CheckCircle2 aria-hidden="true" />
             <div>
               <strong>
-                {queued
+                {result.replayed
+                  ? (zh ? "此卡此前已兑换，未重复发放" : "Already redeemed. No additional credit issued.")
+                  : queued
                   ? (zh ? "兑换成功，订阅已排队" : "Redeemed — subscription queued")
                   : (zh ? "兑换成功，订阅已生效" : "Redeemed — subscription active")}
               </strong>
@@ -582,16 +611,17 @@ function PortalGiftcardContent({
           </div>
         ) : null}
 
-        {result && result.status !== "credited" ? (
+        {notice ? (
           <div className="portal-giftcard-result" role="status">
-            <Clock aria-hidden="true" />
+            {notice.support ? <LifeBuoy aria-hidden="true" /> : <Clock aria-hidden="true" />}
             <div>
-              <strong>{zh ? "已受理，正在发放" : "Accepted — crediting in progress"}</strong>
-              <p>
-                {zh
-                  ? "礼品卡已兑换，发放完成后将自动到账，无需重复提交。"
-                  : "Your card has been redeemed and will be credited automatically. No need to submit again."}
-              </p>
+              <strong>{notice.title}</strong>
+              <p>{notice.detail}</p>
+              {notice.support && onOpenSupport ? (
+                <button type="button" className="portal-giftcard-btn portal-giftcard-btn--secondary" onClick={onOpenSupport}>
+                  {zh ? "联系支持中心" : "Contact support"}
+                </button>
+              ) : null}
             </div>
           </div>
         ) : null}

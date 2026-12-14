@@ -35,7 +35,7 @@ export type PortalGiftcardSubscriptionUsage = {
 
 export type PortalGiftcardRedemption = {
   redemptionRef: string;
-  /** "credited" (200) or a still-processing status such as "pending" (202). */
+  /** Only "credited" (200) confirms credit. A 202 may also need manual review. */
   status: string;
   kind: "coins" | "subscription" | null;
   title: string | null;
@@ -85,13 +85,6 @@ export type PortalGiftcardClient = {
    */
   giftEmail?(input: PortalGiftcardGiftEmailRequest): Promise<{ sent: true }>;
   previewFace?(code: string, signal?: AbortSignal): Promise<PortalGiftcardPreview>;
-  /**
-   * Best-effort theme preview for the card face. Presentation only:
-   * resolves to the batch theme snapshot, or null on any failure
-   * (gate off, unknown route, invalid code, network). It never throws
-   * and its result must never gate or alter redemption.
-   */
-  preview?(input: PortalGiftcardRequest): Promise<PortalGiftcardThemeSnapshot | null>;
 };
 
 export type PortalGiftcardErrorCode =
@@ -182,7 +175,7 @@ function redemptionProjection(body: unknown, httpStatus: number): PortalGiftcard
     return failed();
   }
   // The status code and the redemption status must agree: 200 is a
-  // credited redemption, 202 is accepted-but-still-processing. Anything
+  // credited redemption, 202 is any non-credited result. Anything
   // else is not a shape this client can present as success.
   if ((httpStatus === 200) !== (raw.status === "credited")) return failed();
   const credited = raw.status === "credited";
@@ -212,12 +205,16 @@ function errorCodeOf(body: unknown): string | null {
   return null;
 }
 
-export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } = {}): PortalGiftcardClient {
+export function createPortalGiftcardClient(options: {
+  fetchFn?: typeof fetch;
+  /** Unauthenticated transport for the public preview, including after sign-in. */
+  previewFetch?: typeof fetch;
+} = {}): PortalGiftcardClient {
   // Same transport as the referral client: cookie/legacy-session fetch
   // wrapper (no-store, redirect rejection); in Cognito mode the gate
   // fetch intercepts the mapped write before any network call.
-  const rawFetch = options.fetchFn ?? fetch;
-  const fetchFn = createPortalBrowserFetch(rawFetch);
+  const fetchFn = createPortalBrowserFetch(options.fetchFn ?? fetch);
+  const previewFetch = options.previewFetch ?? options.fetchFn ?? fetch;
 
   async function redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption> {
     if (!input || typeof input.sessionRef !== "string"
@@ -312,7 +309,7 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
       // no cookies. The Worker gate + per-IP limiter + generic errors
       // guard this endpoint; the page shows the generic face on any
       // failure so preview never leaks whether a code exists.
-      const response = await rawFetch("/api/write/v1/giftcard/preview", {
+      const response = await previewFetch("/api/write/v1/giftcard/preview", {
         method: "POST",
         credentials: "omit",
         cache: "no-store",
@@ -383,52 +380,6 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", abort);
-    }
-  }
-
-  async function preview(
-    input: PortalGiftcardRequest,
-  ): Promise<PortalGiftcardThemeSnapshot | null> {
-    try {
-      if (!input || typeof input.sessionRef !== "string"
-          || input.sessionRef.trim() !== input.sessionRef
-          || !SESSION_REFERENCE.test(input.sessionRef)
-          || typeof input.code !== "string"
-          || !GIFTCARD_CODE_PATTERN.test(input.code.trim())
-          || (input.signal !== undefined && !(input.signal instanceof AbortSignal))
-          || input.signal?.aborted) {
-        return null;
-      }
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      input.signal?.addEventListener("abort", abort, { once: true });
-      const timeout = setTimeout(abort, 6_000);
-      try {
-        const response = await fetchFn("/api/portal/giftcard/preview", {
-          method: "POST",
-          headers: new Headers({
-            "X-Portal-Session": input.sessionRef,
-            Accept: "application/json",
-            "Content-Type": "application/json",
-          }),
-          body: JSON.stringify({ code: input.code.trim(), channel: "web" }),
-          signal: controller.signal,
-        });
-        if (response.redirected || response.status !== 200) return null;
-        const text = await response.text();
-        if (typeof text !== "string" || text.length > MAX_RESPONSE_BYTES) return null;
-        let body: unknown = null;
-        try { body = text ? JSON.parse(text) : null; } catch { return null; }
-        const theme = resolveGiftcardTheme(body);
-        // A 200 without a usable snapshot is indistinguishable from
-        // "no preview": keep the default face instead of pretending.
-        return theme.isFallback ? null : theme;
-      } finally {
-        clearTimeout(timeout);
-        input.signal?.removeEventListener("abort", abort);
-      }
-    } catch {
-      return null;
     }
   }
 
@@ -525,5 +476,5 @@ export function createPortalGiftcardClient(options: { fetchFn?: typeof fetch } =
     }
   }
 
-  return { redeem, preview, previewFace, giftEmail };
+  return { redeem, previewFace, giftEmail };
 }

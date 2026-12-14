@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
@@ -7,9 +7,9 @@ const CODE = "B".repeat(32);
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-test("captured link code shows generic card face without inventing an amount", () => {
+test("captured link code unboxes first; sign-in actions inside stage, no code echoed", () => {
   const onSignIn = vi.fn();
-  render(
+  const { container } = render(
     <PortalGiftcardClaimLanding
       locale="zh"
       capturedCode={CODE}
@@ -18,20 +18,18 @@ test("captured link code shows generic card face without inventing an amount", (
       onSignIn={onSignIn}
     />,
   );
-  expect(screen.getByText("礼品卡码已填入，开启礼盒看看你的礼物。")).toBeInTheDocument();
-  expect(screen.getByText(/面额与有效期以领取到账结果为准/)).toBeInTheDocument();
-  // The code itself is never echoed back on the public face.
   expect(document.body.textContent).not.toContain(CODE);
-  // Unboxing first (CSS fallback under jsdom), then the dedicated
-  // sign-in / register dialog.
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
   fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
-  const dialog = screen.getByRole("dialog", { name: "登录或注册领取礼品卡" });
-  expect(dialog).toBeInTheDocument();
-  expect(within(dialog).getByRole("link", { name: "注册新账号领取" }))
+  const stage = container.querySelector(".gift-experience");
+  const signIn = screen.getByRole("button", { name: "登录领取" });
+  expect(stage?.contains(signIn)).toBe(true);
+  expect(screen.getByRole("link", { name: "注册新账号领取" }))
     .toHaveAttribute("href", `/register#portal=redeem&code=${CODE}`);
-  fireEvent.click(within(dialog).getByRole("button", { name: "登录领取" }));
+  fireEvent.click(signIn);
+  expect(container.querySelector(".gift-experience")).toBeNull();
   expect(onSignIn).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
 test("typed well-formed code joins captured state; malformed does not", () => {
