@@ -10,6 +10,8 @@ const ENV = {
   VERCEL_ENV: "preview",
   VERCEL_URL: PREVIEW_HOST,
   VERCEL_BRANCH_URL: "flylink-web-portal-git-feat-preview-real-portal-api-proxy-gccltd.vercel.app",
+  PORTAL_READ_RELAY_INGRESS_KEY: "synthetic-read-ingress-key",
+  PORTAL_WRITE_RELAY_INGRESS_KEY: "synthetic-write-ingress-key",
 };
 
 function makeRequest({
@@ -410,6 +412,7 @@ test("BFF read proxies with Bearer, cursor query, and no Portal cookie", async (
   );
   assert.equal(captured.options.headers.get("authorization"), "Bearer test-token");
   assert.equal(captured.options.headers.get("cookie"), null);
+  assert.equal(captured.options.headers.get("x-flylink-ingress-key"), null);
 });
 
 test("BFF write proxies with Bearer and Idempotency-Key; unlisted write and missing key fail closed", async () => {
@@ -499,7 +502,7 @@ test("BFF gift card redeem write proxies; the legacy portal surface stays closed
   assert.deepEqual(JSON.parse(legacy.body), { error: "portal_write_not_enabled" });
 });
 
-test("support reads/writes forward to the relay user surface, Bearer + key only", async () => {
+test("support reads/writes forward to the relay user surface with server-injected ingress key", async () => {
   const captured = [];
   const handler = createPortalApiProxyHandler({
     env: ENV,
@@ -524,6 +527,7 @@ test("support reads/writes forward to the relay user surface, Bearer + key only"
   );
   assert.equal(captured[0].options.headers.get("authorization"), "Bearer test-token");
   assert.equal(captured[0].options.headers.get("cookie"), null);
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-read-ingress-key");
 
   const detailRes = makeResponse();
   await handler(makeBffRequest({
@@ -552,6 +556,7 @@ test("support reads/writes forward to the relay user surface, Bearer + key only"
   assert.equal(captured[2].url, "https://agent-control.flinkvpn.com/api/me/support-requests");
   assert.equal(captured[2].options.headers.get("idempotency-key"), "support-1234567890abcdef");
   assert.equal(captured[2].options.headers.get("cookie"), null);
+  assert.equal(captured[2].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
 
   const replyRes = makeResponse();
   await handler(makeBffRequest({
@@ -685,7 +690,7 @@ test("assistant chat forwards to relay without idempotency key and streams SSE t
     path: "v1/me/support-assistant/respond",
     method: "POST",
     body: { messages: [{ role: "user", text: "你好" }] },
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-flylink-ingress-key": "browser-forged-key" },
   }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(captured.length, 1);
@@ -697,6 +702,8 @@ test("assistant chat forwards to relay without idempotency key and streams SSE t
   assert.equal(captured[0].options.headers.get("idempotency-key"), null);
   assert.equal(captured[0].options.headers.get("cookie"), null);
   assert.equal(captured[0].options.headers.get("accept"), "text/event-stream");
+  // Server env key wins; the browser-supplied value never forwards.
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
   assert.match(res.headers["content-type"], /text\/event-stream/);
   assert.equal(chunks.join(""), 'event: delta\ndata: {"text":"你好"}\n\nevent: done\ndata: {}\n\n');
   assert.equal(res.ended, true);
@@ -712,4 +719,32 @@ test("assistant chat forwards to relay without idempotency key and streams SSE t
   }), blocked);
   assert.equal(blocked.statusCode, 403);
   assert.equal(captured.length, 1);
+});
+
+test("relay-bound surfaces fail closed 503 when the ingress env key is missing", async () => {
+  let calls = 0;
+  const { PORTAL_READ_RELAY_INGRESS_KEY, PORTAL_WRITE_RELAY_INGRESS_KEY, ...envWithoutIngress } = ENV;
+  const handler = createPortalApiProxyHandler({
+    env: envWithoutIngress,
+    fetchImpl: async () => { calls += 1; return upstreamResponse(); },
+  });
+
+  const assistantRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/support-assistant/respond",
+    method: "POST",
+    body: { messages: [{ role: "user", text: "你好" }] },
+    headers: { "content-type": "application/json", "x-flylink-ingress-key": "browser-forged-key" },
+  }), assistantRes);
+  assert.equal(assistantRes.statusCode, 503);
+  assert.deepEqual(JSON.parse(assistantRes.body), { error: "portal_relay_not_configured" });
+
+  const supportReadRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/support-requests",
+  }), supportReadRes);
+  assert.equal(supportReadRes.statusCode, 503);
+  assert.equal(calls, 0);
 });
