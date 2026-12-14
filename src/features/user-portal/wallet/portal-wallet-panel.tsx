@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDownToLine,
+  CalendarClock,
   Check,
   ChevronDown,
+  ChevronRight,
+  CircleCheck,
   CircleHelp,
   Clock,
+  Coins,
   Headset,
   Info,
-  ShoppingCart,
+  Lock,
+  LockOpen,
+  ReceiptText,
+  Scale,
+  ShoppingBag,
+  Undo2,
   Zap
 } from "lucide-react";
 
@@ -31,6 +41,8 @@ import {
   PortalRechargeOffers,
   type PortalRechargeModel
 } from "../recharge";
+import { formatPortalRechargeCheckoutAmount } from "../recharge/portal-recharge-presentation";
+import { PortalOrderDropdown } from "../orders/portal-order-dropdown";
 
 export type PortalWalletPanelProps = {
   locale: "zh" | "en";
@@ -96,6 +108,18 @@ function ledgerFilterLabel(filter: LedgerFilterId, zh: boolean) {
   return labels[filter];
 }
 
+const LEDGER_CATEGORY_ICONS: Record<PortalWalletLedgerCategory, typeof Coins> = {
+  credit: ArrowDownToLine,
+  pending_to_available: CircleCheck,
+  available_to_held: Lock,
+  held_to_available: LockOpen,
+  held_to_consumed: ShoppingBag,
+  held_to_expired: Clock,
+  available_to_expired: Clock,
+  pending_to_reversed: Undo2,
+  available_to_reversed: Undo2
+};
+
 function signedDelta(value: number) {
   return value > 0 ? `+${value}` : String(value);
 }
@@ -123,24 +147,25 @@ function LedgerTable({
       >
         <thead>
           <tr>
-            <th scope="col">{zh ? "类型" : "Type"}</th>
-            <th scope="col">{zh ? "描述" : "Description"}</th>
+            <th scope="col">{zh ? "交易类型" : "Transaction type"}</th>
+            <th scope="col">{zh ? "资产类型" : "Asset type"}</th>
             <th scope="col">{zh ? "发生时间" : "Occurred at"}</th>
-            <th scope="col">{zh ? "变动" : "Change"}</th>
+            <th scope="col">{zh ? "变动金额" : "Amount"}</th>
           </tr>
         </thead>
         <tbody>
           {entries.map((entry) => {
             const delta = recentActivityDelta(entry);
             const tone = delta > 0 ? "positive" : delta < 0 ? "negative" : "zero";
+            const Icon = LEDGER_CATEGORY_ICONS[entry.category];
             return (
               <tr key={entry.entryRef}>
                 <td>
                   <span
-                    className={`portal-wallet-ledger-sign portal-wallet-ledger-sign--${tone}`}
+                    className={`portal-wallet-ledger-icon portal-wallet-ledger-icon--${tone}`}
                     aria-hidden="true"
                   >
-                    {delta < 0 ? "−" : "+"}
+                    <Icon size={16} strokeWidth={1.8} />
                   </span>
                   {portalLedgerCategoryLabel(entry.category, locale)}
                 </td>
@@ -164,6 +189,51 @@ function LedgerTable({
   );
 }
 
+/*
+ * Loading placeholders keep the target geometry (headline, composition
+ * track, four buckets / five ledger rows) so real data lands without a
+ * layout jump and no interim "0 Coins" is ever shown.
+ */
+function SummarySkeleton({ locale }: { locale: PortalWalletPanelProps["locale"] }) {
+  const zh = locale === "zh";
+  return (
+    <div
+      className="portal-wallet-skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label={zh ? "正在加载钱包余额" : "Loading Wallet balance"}
+    >
+      <span className="portal-wallet-skeleton__bar portal-wallet-skeleton__bar--label" />
+      <span className="portal-wallet-skeleton__bar portal-wallet-skeleton__bar--value" />
+      <span className="portal-wallet-skeleton__track" />
+      <span className="portal-wallet-skeleton__buckets">
+        {[0, 1, 2, 3].map((index) => (
+          <span key={index} className="portal-wallet-skeleton__bucket">
+            <span className="portal-wallet-skeleton__bar portal-wallet-skeleton__bar--bucket-value" />
+            <span className="portal-wallet-skeleton__bar portal-wallet-skeleton__bar--bucket-label" />
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function LedgerSkeleton({ locale }: { locale: PortalWalletPanelProps["locale"] }) {
+  const zh = locale === "zh";
+  return (
+    <div
+      className="portal-wallet-skeleton portal-wallet-skeleton--ledger"
+      role="status"
+      aria-busy="true"
+      aria-label={zh ? "正在加载钱包流水" : "Loading Wallet activity"}
+    >
+      {[0, 1, 2, 3, 4].map((index) => (
+        <span key={index} className="portal-wallet-skeleton__row" />
+      ))}
+    </div>
+  );
+}
+
 function LedgerState({
   locale,
   model,
@@ -172,11 +242,7 @@ function LedgerState({
   const zh = locale === "zh";
   const state: ReadState<PortalWalletLedgerEntry[]> = model.ledger;
   if (state.phase === "loading") {
-    return (
-      <div className="portal-wallet-state" role="status" aria-live="polite">
-        {zh ? "正在加载钱包流水…" : "Loading Wallet activity…"}
-      </div>
-    );
+    return <LedgerSkeleton locale={locale} />;
   }
   if (state.phase === "empty") {
     return (
@@ -279,16 +345,13 @@ function WalletRefreshNotice({ locale, error, source, onRetry }: {
 
 function SummaryState({
   locale,
-  model
-}: PortalWalletPanelProps) {
+  model,
+  onOpenAssetGuide
+}: PortalWalletPanelProps & { onOpenAssetGuide?: () => void }) {
   const zh = locale === "zh";
   const state = model.summary;
   if (state.phase === "loading") {
-    return (
-      <div className="portal-wallet-state" role="status" aria-live="polite">
-        {zh ? "正在加载钱包余额…" : "Loading Wallet balance…"}
-      </div>
-    );
+    return <SummarySkeleton locale={locale} />;
   }
   if (state.phase === "unavailable" || state.phase === "error") {
     const unavailable = state.phase === "unavailable";
@@ -324,44 +387,57 @@ function SummaryState({
             : "No Coins have been credited yet. Your Wallet will activate automatically after the first successful recharge."}
         </p>
       ) : null}
-      <WalletSummary locale={locale} summary={state.value} />
+      <WalletSummary locale={locale} summary={state.value} onOpenAssetGuide={onOpenAssetGuide} />
     </>
   );
 }
 
 function WalletSummary({
   locale,
-  summary
+  summary,
+  onOpenAssetGuide
 }: {
   locale: PortalWalletPanelProps["locale"];
   summary: PortalWalletSummary;
+  onOpenAssetGuide?: () => void;
 }) {
   const zh = locale === "zh";
   /*
-   * Four real buckets under the spendable headline. Pending rewards
-   * are reported separately below and never counted into the
-   * spendable balance; the order reserve is Coins held by an order
-   * in flight, not a completed purchase.
+   * Composition denominator is purchased + bonus + reward available —
+   * the same three buckets the server projection sums into
+   * spendableUnits. Order reserves (heldUnits) and pending rewards
+   * (pendingUnits) are reported separately and never enter the bar.
    */
-  const buckets = [
+  const composition = [
     {
       id: "paid",
       label: zh ? "已购可用" : "Purchased available",
+      shortLabel: zh ? "已购" : "Purchased",
       value: summary.balances.paidCoins
     },
     {
       id: "bonus",
       label: zh ? "赠送可用" : "Bonus available",
+      shortLabel: zh ? "赠送" : "Bonus",
       value: summary.balances.bonusCoins
     },
     {
       id: "reward",
       label: zh ? "奖励可用" : "Reward available",
+      shortLabel: zh ? "奖励" : "Reward",
       value: summary.balances.rewardCoins
-    },
+    }
+  ] as const;
+  const compositionTotal = composition.reduce(
+    (sum, part) => sum + Math.max(0, part.value),
+    0
+  );
+  const buckets = [
+    ...composition,
     {
       id: "held",
       label: zh ? "订单预留" : "Order reserved",
+      shortLabel: zh ? "订单预留" : "Order reserved",
       value: summary.heldUnits
     }
   ] as const;
@@ -392,21 +468,63 @@ function WalletSummary({
           {walletStatusLabel(summary.status, locale)}
         </span>
       </div>
+      <div
+        className="portal-wallet-composition"
+        role="img"
+        aria-label={zh
+          ? `资产构成：${composition.map((part) => `${part.shortLabel} ${part.value} Coins`).join("，")}`
+          : `Asset composition: ${composition.map((part) => `${part.shortLabel} ${part.value} Coins`).join(", ")}`}
+      >
+        {compositionTotal > 0
+          ? composition
+              .filter((part) => part.value > 0)
+              .map((part) => {
+                const percent = Math.min(
+                  100,
+                  Math.max(0, (part.value / compositionTotal) * 100)
+                );
+                return (
+                  <span
+                    key={part.id}
+                    className={`portal-wallet-composition__segment portal-wallet-composition__segment--${part.id}`}
+                    style={{ width: `${percent}%` }}
+                    title={`${part.label} ${part.value} Coins`}
+                  />
+                );
+              })
+          : null}
+      </div>
       <dl className="portal-wallet-balance-grid">
         {buckets.map((bucket) => (
           <div key={bucket.id}>
             <dd>{bucket.value}</dd>
-            <dt>{bucket.label}</dt>
+            <dt>
+              <span
+                className={`portal-wallet-bucket-dot portal-wallet-bucket-dot--${bucket.id}`}
+                aria-hidden="true"
+              />
+              {bucket.label}
+            </dt>
           </div>
         ))}
       </dl>
-      <p className="portal-wallet-pending-note">
-        {zh ? "待确认奖励 " : "Pending rewards "}
-        <strong>{summary.pendingUnits ?? "—"}</strong>
-        {zh
-          ? "，确认前不计入可用余额；订单预留是订单处理中的占用，不是消费。"
-          : " — not counted in the spendable balance until confirmed. Order reserves are held by orders in flight, not purchases."}
-      </p>
+      <div className="portal-wallet-pending-row">
+        <p className="portal-wallet-pending-note">
+          {zh ? "待确认奖励：" : "Pending rewards: "}
+          <strong>{summary.pendingUnits ?? "—"}</strong>
+          {zh
+            ? " Coins，确认前不计入可用余额。"
+            : " Coins — not counted in the spendable balance until confirmed."}
+        </p>
+        <button
+          type="button"
+          className="portal-wallet-asset-guide-link"
+          onClick={() => onOpenAssetGuide?.()}
+        >
+          {zh ? "资产说明" : "Asset guide"}
+          <ChevronRight aria-hidden="true" size={15} />
+        </button>
+      </div>
     </>
   );
 }
@@ -415,34 +533,56 @@ function WalletSummary({
  * Right rail: the three wallet rules and the FAQ reuse only wording
  * already backed by the wallet guide / recharge dialog copy. No
  * expiry durations, credit timings or provider claims are invented.
+ * The rule entries expand in place; the left column's "资产说明"
+ * opens the first entry through ruleRequest so both surfaces share
+ * one rules source.
  */
 function WalletGuide({
   locale,
-  onOpenSupport
-}: Pick<PortalWalletPanelProps, "locale" | "onOpenSupport">) {
+  onOpenSupport,
+  ruleRequest
+}: Pick<PortalWalletPanelProps, "locale" | "onOpenSupport"> & {
+  ruleRequest?: { index: number; nonce: number } | null;
+}) {
   const zh = locale === "zh";
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [openRule, setOpenRule] = useState<number | null>(null);
+  const guideRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!ruleRequest) return;
+    setOpenRule(ruleRequest.index);
+    guideRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [ruleRequest]);
   const rules = [
     {
-      icon: Zap,
-      title: zh ? "Coins 有何区别？" : "Coins types",
+      icon: Coins,
+      title: zh ? "Coins 资产说明" : "Coins asset guide",
+      description: zh
+        ? "了解已购、赠送及奖励 Coins 的区别"
+        : "How purchased, bonus and reward Coins differ",
       body: zh
-        ? "已购 Coins 通过充值获得；赠送 Coins 可能有有效期；奖励 Coins 来自活动或推广奖励。"
-        : "Purchased Coins come from recharge. Bonus Coins may have an expiry. Reward Coins come from promotions or referral rewards."
+        ? "已购 Coins 通过充值获得；赠送 Coins 可能有有效期；奖励 Coins 来自活动或推广奖励，待确认的奖励确认前不计入可用余额。"
+        : "Purchased Coins come from recharge. Bonus Coins may have an expiry. Reward Coins come from promotions or referral rewards, and pending rewards do not count toward the spendable balance until confirmed."
     },
     {
-      icon: ShoppingCart,
-      title: zh ? "系统如何使用 Coins？" : "How Coins are used",
+      icon: Scale,
+      title: zh ? "使用与抵扣规则" : "Usage and deduction rules",
+      description: zh
+        ? "了解 Coins 的适用范围及抵扣顺序"
+        : "Where Coins apply and the deduction order",
       body: zh
         ? "商品可接受的 Coins 类型以商品详情为准；符合规则时，系统会优先使用较早到期的赠送 Coins。"
         : "Eligible Coin types are shown on each product. When the rules allow it, the system uses bonus Coins with an earlier expiry first."
     },
     {
-      icon: Clock,
-      title: zh ? "订单预留与待确认是什么？" : "Order reserves and pending rewards",
+      icon: CalendarClock,
+      title: zh ? "有效期与订单预留" : "Expiry and order reserves",
+      description: zh
+        ? "了解资产有效期及订单占用说明"
+        : "Asset expiry and how orders hold Coins",
       body: zh
-        ? "订单预留表示 Coins 正被订单处理占用；待确认奖励不等同于充值支付状态。充值进度请在订单中查看。"
-        : "Order reserves mean Coins are being held while an order is processed. Pending rewards are not recharge payment status. View recharge progress in Orders."
+        ? "赠送 Coins 可能有有效期。订单预留表示 Coins 正被订单处理占用，不是消费；订单处理完成后，预留会释放或转为消费，具体以订单状态为准。待确认奖励不等同于充值支付状态，充值进度请在订单中查看。"
+        : "Bonus Coins may have an expiry. Order reserves mean Coins are being held while an order is processed, not a purchase; once the order finishes, the reserve is released or becomes a purchase, following the order status. Pending rewards are not recharge payment status. View recharge progress in Orders."
     }
   ];
   const faqs = [
@@ -481,6 +621,7 @@ function WalletGuide({
   ];
   return (
     <aside
+      ref={guideRef}
       aria-labelledby="portal-wallet-guide-heading"
       className="portal-wallet-guide"
     >
@@ -488,22 +629,43 @@ function WalletGuide({
         <span className="portal-wallet-guide__title-icon" aria-hidden="true">
           <Zap size={16} />
         </span>
-        {zh ? "钱包规则指南" : "Wallet guide"}
+        {zh ? "钱包使用指南" : "Wallet guide"}
       </h3>
-      <ol className="portal-wallet-guide__rules">
-        {rules.map((rule) => {
+      <div className="portal-wallet-guide__rules">
+        {rules.map((rule, index) => {
           const Icon = rule.icon;
+          const open = openRule === index;
           return (
-            <li key={rule.title}>
-              <span className="portal-wallet-guide__rule-icon" aria-hidden="true">
-                <Icon size={17} />
-              </span>
-              <strong>{rule.title}</strong>
-              <p>{rule.body}</p>
-            </li>
+            <div className="portal-wallet-guide__rule" key={rule.title}>
+              <button
+                type="button"
+                className="portal-wallet-guide__rule-button"
+                aria-expanded={open}
+                aria-controls={`portal-wallet-rule-${index}`}
+                onClick={() => setOpenRule(open ? null : index)}
+              >
+                <span className="portal-wallet-guide__rule-icon" aria-hidden="true">
+                  <Icon size={19} strokeWidth={1.8} />
+                </span>
+                <span className="portal-wallet-guide__rule-text">
+                  <strong>{rule.title}</strong>
+                  <span>{rule.description}</span>
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  size={17}
+                  className={open ? "portal-wallet-guide__rule-chevron--open" : "portal-wallet-guide__rule-chevron"}
+                />
+              </button>
+              {open ? (
+                <p id={`portal-wallet-rule-${index}`} className="portal-wallet-guide__rule-body">
+                  {rule.body}
+                </p>
+              ) : null}
+            </div>
           );
         })}
-      </ol>
+      </div>
       <h4 className="portal-wallet-guide__faq-title">
         <CircleHelp aria-hidden="true" size={17} />
         {zh ? "常见问题" : "FAQ"}
@@ -535,22 +697,24 @@ function WalletGuide({
       </div>
       <div className="portal-wallet-guide__support">
         <span className="portal-wallet-guide__support-icon" aria-hidden="true">
-          <Headset size={20} />
+          <Headset size={20} strokeWidth={1.8} />
         </span>
         <div>
           <strong>{zh ? "还有其他问题？" : "Still have questions?"}</strong>
           <p>
             {zh
-              ? "前往支持中心，我们将随时为你提供帮助。"
-              : "Head to the support center and we will help you there."}
+              ? "我们的支持团队随时为您提供帮助。"
+              : "Our support team is here to help."}
           </p>
         </div>
         <button
           type="button"
           className="portal-wallet-guide__support-button"
+          aria-label={zh ? "联系支持中心" : "Contact support center"}
           onClick={() => onOpenSupport?.()}
         >
-          {zh ? "前往支持中心" : "Open support center"}
+          {zh ? "联系支持中心" : "Contact support"}
+          <ChevronRight aria-hidden="true" size={15} />
         </button>
       </div>
     </aside>
@@ -567,6 +731,7 @@ export function PortalWalletPanel({
   const zh = locale === "zh";
   const [selectedOfferRef, setSelectedOfferRef] = useState<string | null>(null);
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilterId>("all");
+  const [ruleRequest, setRuleRequest] = useState<{ index: number; nonce: number } | null>(null);
   /*
    * Double-submit guard for the capsule button: the recharge model
    * flips busy once creation starts, but two clicks in the same tick
@@ -593,6 +758,8 @@ export function PortalWalletPanel({
     selectedOfferRef && offers.some((offer) => offer.offerRef === selectedOfferRef)
       ? selectedOfferRef
       : offers[0]?.offerRef ?? null;
+  const selectedOffer =
+    offers.find((offer) => offer.offerRef === effectiveOfferRef) ?? null;
   const rechargeReady =
     Boolean(rechargeModel?.available) &&
     rechargeModel?.offersState.status === "ready" &&
@@ -620,18 +787,27 @@ export function PortalWalletPanel({
       <div className="portal-wallet-overview">
         <div className="portal-wallet-overview__main">
           <div className="portal-wallet-overview__header">
-            <h2>{zh ? "账户总览" : "Account overview"}</h2>
+            <h2>{zh ? "钱包余额" : "Wallet balance"}</h2>
             <p>
               {zh
-                ? "查看账户余额、充值 Coins、交易记录及使用规则。"
-                : "View your balance, recharge Coins, and review activity and rules."}
+                ? "管理您的 Coins 资产、充值及交易记录。"
+                : "Manage your Coins assets, recharge and transaction history."}
             </p>
           </div>
           <section
             className="portal-wallet-balance-card"
             aria-label={zh ? "余额" : "Balance"}
           >
-            <SummaryState locale={locale} model={model} />
+            <SummaryState
+              locale={locale}
+              model={model}
+              onOpenAssetGuide={() =>
+                setRuleRequest((current) => ({
+                  index: 0,
+                  nonce: (current?.nonce ?? 0) + 1
+                }))
+              }
+            />
           </section>
           {rechargeModel?.available ? (
             <section
@@ -660,7 +836,22 @@ export function PortalWalletPanel({
                     selectedOfferRef={effectiveOfferRef}
                     onSelect={setSelectedOfferRef}
                   />
-                  <div className="portal-wallet-recharge__actions">
+                  <div className="portal-wallet-recharge__checkout">
+                    <div className="portal-wallet-recharge__payable">
+                      <span>{zh ? "应付金额" : "Amount due"}</span>
+                      <strong>
+                        {selectedOffer
+                          ? formatPortalRechargeCheckoutAmount(selectedOffer)
+                          : "—"}
+                      </strong>
+                    </div>
+                    <span className="portal-wallet-recharge__divider" aria-hidden="true" />
+                    <div className="portal-wallet-recharge__arrival">
+                      <span>{zh ? "预计到账" : "Coins to receive"}</span>
+                      <strong>
+                        {selectedOffer ? `${selectedOffer.paidCoinUnits} Coins` : "—"}
+                      </strong>
+                    </div>
                     <button
                       type="button"
                       className="portal-wallet-recharge__submit"
@@ -672,13 +863,13 @@ export function PortalWalletPanel({
                         ? zh ? "正在创建订单…" : "Creating order…"
                         : zh ? "立即充值" : "Recharge now"}
                     </button>
-                    <p className="portal-wallet-recharge__note">
-                      <Info aria-hidden="true" size={14} />
-                      {zh
-                        ? "支付成功后，Coins 将到账至您的账户。"
-                        : "After payment succeeds, Coins are credited to your account."}
-                    </p>
                   </div>
+                  <p className="portal-wallet-recharge__note">
+                    <Info aria-hidden="true" size={14} />
+                    {zh
+                      ? "支付成功后，Coins 将到账至您的账户。"
+                      : "After payment succeeds, Coins are credited to your account."}
+                  </p>
                 </>
               )}
             </section>
@@ -689,30 +880,22 @@ export function PortalWalletPanel({
           >
             <div className="portal-wallet-section-heading">
               <h3 id="portal-wallet-ledger-heading">
-                {zh ? "近期账单明细" : "Recent Wallet activity"}
+                <ReceiptText aria-hidden="true" size={19} strokeWidth={1.8} />
+                {zh ? "交易记录" : "Transactions"}
               </h3>
               <div className="portal-wallet-section-heading__actions">
-                <label className="portal-wallet-ledger-filter">
-                  <span className="portal-wallet-visually-hidden">
-                    {zh ? "账单类型" : "Bill type"}
-                  </span>
-                  <select
-                    aria-label={zh ? "账单类型" : "Bill type"}
-                    value={ledgerFilter}
-                    onChange={(event) =>
-                      setLedgerFilter(event.target.value as LedgerFilterId)
-                    }
-                  >
-                    {(["all", "credit", "consumed", "held", "expired"] as const).map(
-                      (filter) => (
-                        <option key={filter} value={filter}>
-                          {ledgerFilterLabel(filter, zh)}
-                        </option>
-                      )
-                    )}
-                  </select>
-                  <ChevronDown aria-hidden="true" size={14} />
-                </label>
+                <PortalOrderDropdown
+                  className="portal-wallet-ledger-dropdown"
+                  label={zh ? "账单类型" : "Bill type"}
+                  value={ledgerFilter}
+                  options={(
+                    ["all", "credit", "consumed", "held", "expired"] as const
+                  ).map((filter) => ({
+                    value: filter,
+                    label: ledgerFilterLabel(filter, zh)
+                  }))}
+                  onChange={setLedgerFilter}
+                />
                 <button
                   className="portal-wallet-view-all"
                   type="button"
@@ -727,7 +910,11 @@ export function PortalWalletPanel({
           </section>
         </div>
         <div className="portal-wallet-overview__rail">
-          <WalletGuide locale={locale} onOpenSupport={onOpenSupport} />
+          <WalletGuide
+            locale={locale}
+            onOpenSupport={onOpenSupport}
+            ruleRequest={ruleRequest}
+          />
         </div>
       </div>
       {rechargeModel?.dialogOpen ? (

@@ -68,6 +68,22 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
   // second denomination. Its owner presents the explicit recovery action.
   if (model.unresolvedCreateOfferRef) return null;
   if (model.offersState.status !== "ready") {
+    // Wallet select variant: skeleton tiles in the target 3-column
+    // geometry instead of a spinner line, so tiers land in place.
+    if (variant === "select" && model.offersState.status === "loading") {
+      return (
+        <div
+          className="portal-recharge-offers portal-recharge-offers--select portal-recharge-offers--skeleton"
+          role="status"
+          aria-busy="true"
+          aria-label={zh ? "正在加载充值档位" : "Loading recharge options"}
+        >
+          {[0, 1, 2, 3, 4, 5].map((index) => (
+            <span key={index} className="portal-recharge-offer-skeleton" aria-hidden="true" />
+          ))}
+        </div>
+      );
+    }
     return <RechargeOffersState locale={locale} onRetry={model.retryOffers} state={model.offersState} />;
   }
   if (variant === "select") {

@@ -40,7 +40,7 @@ test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split region
   const onOpenSupport = vi.fn();
   render(createElement(PortalWalletPanel, { locale, model: wallet, rechargeModel: model, onOpenSupport }));
   const zh = locale === "zh";
-  expect(screen.getByRole("heading", { name: zh ? "账户总览" : "Account overview" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: zh ? "钱包余额" : "Wallet balance" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   // Server denominations render as a radio group; picking one creates nothing.
   const offers = screen.getByRole("radiogroup", { name: zh ? "Coins 充值档位" : "Coins recharge denominations" });
@@ -54,6 +54,12 @@ test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split region
   expect(options[2]).toHaveClass("portal-recharge-offer-option--selected");
   expect(model.openDialog).not.toHaveBeenCalled();
   expect(model.createOrder).not.toHaveBeenCalled();
+  // Settlement row follows the selected tier's real quote.
+  const checkout = document.querySelector(".portal-wallet-recharge__checkout");
+  expect(checkout).toHaveTextContent(zh ? "应付金额" : "Amount due");
+  expect(checkout).toHaveTextContent("¥50.00");
+  expect(checkout).toHaveTextContent(zh ? "预计到账" : "Coins to receive");
+  expect(checkout).toHaveTextContent("50 Coins");
   const balance = screen.getByRole("region", { name: zh ? "余额" : "Balance" });
   expect(within(balance).getByText(zh ? "账户正常" : "Account active")).toBeInTheDocument();
   expect(within(balance).getByText("155", { selector: "strong" })).toBeInTheDocument();
@@ -63,9 +69,16 @@ test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split region
   expect(amounts?.children[1]).toHaveTextContent("30");
   expect(amounts?.children[2]).toHaveTextContent("5");
   expect(amounts?.children[3]).toHaveTextContent(zh ? "9订单预留" : "9Order reserved");
-  expect(balance.querySelector(".portal-wallet-pending-note")).toHaveTextContent(zh ? /待确认奖励 4/ : /Pending rewards 4/);
-  const activity = screen.getByRole("region", { name: zh ? "近期账单明细" : "Recent Wallet activity" });
-  const guide = screen.getByRole("complementary", { name: zh ? "钱包规则指南" : "Wallet guide" });
+  // Composition bar: shares of paid+bonus+reward only (120/30/5 of 155).
+  const composition = balance.querySelector(".portal-wallet-composition");
+  const segments = composition?.querySelectorAll(".portal-wallet-composition__segment");
+  expect(segments).toHaveLength(3);
+  expect((segments?.[0] as HTMLElement).style.width).toBe(`${(120 / 155) * 100}%`);
+  expect((segments?.[1] as HTMLElement).style.width).toBe(`${(30 / 155) * 100}%`);
+  expect((segments?.[2] as HTMLElement).style.width).toBe(`${(5 / 155) * 100}%`);
+  expect(balance.querySelector(".portal-wallet-pending-note")).toHaveTextContent(zh ? /待确认奖励：4/ : /Pending rewards: 4/);
+  const activity = screen.getByRole("region", { name: zh ? "交易记录" : "Transactions" });
+  const guide = screen.getByRole("complementary", { name: zh ? "钱包使用指南" : "Wallet guide" });
   const rechargeRegion = screen.getByRole("region", { name: zh ? "充值 Coins" : "Recharge Coins" });
   // Left column owns balance/recharge/activity; the guide sits in the rail.
   const main = document.querySelector(".portal-wallet-overview__main");
@@ -89,7 +102,7 @@ test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split region
   expect(model.createOrder).toHaveBeenCalledExactlyOnceWith("layout_offer_50");
   expect(vi.mocked(model.openDialog).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(model.createOrder).mock.invocationCallOrder[0]);
   // Support summon delegates to the caller (global popup / support view).
-  fireEvent.click(screen.getByRole("button", { name: zh ? "前往支持中心" : "Open support center" }));
+  fireEvent.click(screen.getByRole("button", { name: zh ? "联系支持中心" : "Contact support center" }));
   expect(onOpenSupport).toHaveBeenCalledTimes(1);
 });
 
@@ -134,4 +147,41 @@ test("busy wallet cannot open a second create attempt from tiers or the capsule"
   fireEvent.click(submit);
   expect(model.openDialog).not.toHaveBeenCalled();
   expect(model.createOrder).not.toHaveBeenCalled();
+});
+
+test("zero balance keeps a neutral composition track and asset guide opens the shared rules", () => {
+  const zero: PortalWalletReadModel = {
+    ...wallet,
+    summary: { phase: "ready", value: {
+      status: "active", version: 1,
+      balances: { paidCoins: 0, bonusCoins: 0, rewardCoins: 0 },
+      spendableUnits: 0, heldUnits: 0, pendingUnits: null,
+    } },
+  };
+  render(createElement(PortalWalletPanel, { locale: "zh", model: zero, rechargeModel: recharge() }));
+  const composition = document.querySelector(".portal-wallet-composition");
+  expect(composition).not.toBeNull();
+  expect(composition?.querySelectorAll(".portal-wallet-composition__segment")).toHaveLength(0);
+  expect(document.querySelector(".portal-wallet-pending-note")).toHaveTextContent(/待确认奖励：—/);
+  // 资产说明 opens the first guide rule (same rules source, no second copy).
+  fireEvent.click(screen.getByRole("button", { name: "资产说明" }));
+  const rule = screen.getByRole("button", { name: /Coins 资产说明/ });
+  expect(rule).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(/已购 Coins 通过充值获得/)).toBeInTheDocument();
+});
+
+test("only-bonus balance fills the composition bar with the bonus segment alone", () => {
+  const bonusOnly: PortalWalletReadModel = {
+    ...wallet,
+    summary: { phase: "ready", value: {
+      status: "active", version: 1,
+      balances: { paidCoins: 0, bonusCoins: 40, rewardCoins: 0 },
+      spendableUnits: 40, heldUnits: 0, pendingUnits: 0,
+    } },
+  };
+  render(createElement(PortalWalletPanel, { locale: "zh", model: bonusOnly }));
+  const segments = document.querySelectorAll(".portal-wallet-composition__segment");
+  expect(segments).toHaveLength(1);
+  expect(segments[0]).toHaveClass("portal-wallet-composition__segment--bonus");
+  expect((segments[0] as HTMLElement).style.width).toBe("100%");
 });
