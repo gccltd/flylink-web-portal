@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Gift, Maximize, Minimize, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import {
   resolveGiftExperience,
@@ -105,6 +105,7 @@ export function GiftOpeningExperience({
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [engineReady, setEngineReady] = useState(false);
+  const [skyReady, setSkyReady] = useState(false);
   const [fallback, setFallback] = useState<"webp" | "reduced" | null>(null);
   const [cssKey, setCssKey] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -114,6 +115,9 @@ export function GiftOpeningExperience({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const skyRef = useRef<HTMLCanvasElement | null>(null);
+  const fieldRef = useRef<HTMLCanvasElement | null>(null);
+  const lightsRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GiftExperienceEngine | null>(null);
   const enginePromise = useRef<Promise<GiftExperienceEngine | null> | null>(null);
   const soundRef = useRef<GiftExperienceSound | null>(null);
@@ -125,9 +129,7 @@ export function GiftOpeningExperience({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const dragRef = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
-  const viewRef = useRef({ yaw: 0, pitch: 0, hoverX: 0, hoverY: 0 });
-  const decayRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const openRef = useRef<() => Promise<void>>(async () => {});
   const shouldAutoPlay = autoPlay ?? mode !== "preview";
   const exitVisible = showExit ?? mode === "replay";
 
@@ -169,9 +171,16 @@ export function GiftOpeningExperience({
     const load = (): Promise<GiftExperienceEngine | null> => {
       enginePromise.current ??= import("./engine/gift-experience-engine")
         .then((mod) => {
-          if (cancelled || !canvasRef.current) return null;
+          if (cancelled || !canvasRef.current || !skyRef.current
+            || !fieldRef.current || !lightsRef.current) return null;
           const engine = mod.createGiftExperienceEngine(
-            canvasRef.current, snapshot.themeId, faceRef.current);
+            canvasRef.current, snapshot.themeId, faceRef.current,
+            { sky: skyRef.current, field: fieldRef.current, lights: lightsRef.current },
+            {
+              onSkyReady: () => { if (!cancelled) setSkyReady(true); },
+              // Tap on the box opens it (drag turns it; engine-owned).
+              onRequestOpen: () => { void openRef.current(); },
+            });
           if (!engine) {
             if (!cancelled) setFallback("webp");
             return null;
@@ -249,7 +258,6 @@ export function GiftOpeningExperience({
   useEffect(() => () => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
-    if (decayRef.current) clearInterval(decayRef.current);
     soundRef.current?.dispose();
     soundRef.current = null;
   }, []);
@@ -287,6 +295,8 @@ export function GiftOpeningExperience({
     engine.setFace(faceRef.current);
     engine.play(fireComplete);
   }
+
+  openRef.current = () => open();
 
   // claim-success / replay auto-play once the engine (or fallback) is up.
   const autoPlayedRef = useRef(false);
@@ -353,58 +363,6 @@ export function GiftOpeningExperience({
     } catch {
       // Fullscreen is best-effort chrome; never block the opening.
     }
-  }
-
-  // Drag to turn the idle box (Nova), hover tilts the settled card,
-  // a clean click on the box opens it.
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest("button")) return;
-    if (phaseRef.current !== "idle" || event.button !== 0) return;
-    dragRef.current = { x: event.clientX, y: event.clientY, id: event.pointerId, moved: false };
-    if (decayRef.current) clearInterval(decayRef.current);
-  }
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    const unit = Math.max(80, Math.min(rect.width, rect.height) * 0.18);
-    const drag = dragRef.current;
-    if (drag && drag.id === event.pointerId && phaseRef.current === "idle") {
-      const dx = event.clientX - drag.x;
-      const dy = event.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 9) drag.moved = true;
-      viewRef.current.yaw = Math.max(-0.59, Math.min(1.12, (dx / unit) * 0.78));
-      viewRef.current.pitch = Math.max(-0.167, Math.min(0.32, (dy / unit) * 0.35));
-      engineRef.current?.setView(viewRef.current);
-      return;
-    }
-    if (phaseRef.current === "opened" && event.pointerType === "mouse") {
-      viewRef.current.hoverX = Math.max(-1, Math.min(1, (event.clientX - rect.left - rect.width / 2) / (rect.width / 2)));
-      viewRef.current.hoverY = Math.max(-1, Math.min(1, (rect.top + rect.height / 2 - event.clientY) / (rect.height / 2)));
-      engineRef.current?.setView(viewRef.current);
-    }
-  }
-  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag || drag.id !== event.pointerId) return;
-    if (!drag.moved && phaseRef.current === "idle"
-      && !(event.target as HTMLElement).closest("button")) {
-      void open();
-      return;
-    }
-    // Ease the box back to rest (Nova decay).
-    if (decayRef.current) clearInterval(decayRef.current);
-    decayRef.current = setInterval(() => {
-      viewRef.current.yaw *= 0.88;
-      viewRef.current.pitch *= 0.88;
-      engineRef.current?.setView(viewRef.current);
-      if (Math.abs(viewRef.current.yaw) < 0.002 && Math.abs(viewRef.current.pitch) < 0.002
-        && decayRef.current) {
-        clearInterval(decayRef.current);
-        decayRef.current = null;
-      }
-    }, 16);
   }
 
   if (dismissed) return null;
@@ -517,15 +475,6 @@ export function GiftOpeningExperience({
     "data-phase": phase,
     "data-sound": soundOn ? "on" : "off",
     style: config.cssVars as CSSProperties,
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
-    onPointerCancel: () => { dragRef.current = null; },
-    onPointerLeave: () => {
-      viewRef.current.hoverX = 0;
-      viewRef.current.hoverY = 0;
-      engineRef.current?.setView(viewRef.current);
-    },
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.key === "Escape" && phaseRef.current === "opening") skip();
     },
@@ -573,15 +522,21 @@ export function GiftOpeningExperience({
       {...stageProps}
       className="portal-giftcard-unbox portal-giftcard-unbox--gl gift-experience"
       data-engine-ready={engineReady || undefined}
+      data-sky-ready={skyReady || undefined}
+      data-nova-layers="sky,field,gl,lights"
+      data-bloom="true"
       role="img"
       aria-label={zh ? "Flink 礼品卡" : "Flink gift card"}
     >
+      <canvas key={`sky-${snapshot.themeId}-${canvasGen}`} ref={skyRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__sky" aria-hidden="true" />
+      <canvas key={`field-${snapshot.themeId}-${canvasGen}`} ref={fieldRef} className="portal-giftcard-unbox__layer" aria-hidden="true" />
       <canvas
         key={`${snapshot.themeId}-${canvasGen}`}
         ref={canvasRef}
         className="portal-giftcard-unbox__canvas"
         aria-hidden="true"
       />
+      <canvas key={`lights-${snapshot.themeId}-${canvasGen}`} ref={lightsRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__lights" aria-hidden="true" />
       <span className="portal-giftcard-unbox__sr-face">
         {face.brand} · {face.headline}
         {face.detail ? ` · ${face.detail}` : ""}

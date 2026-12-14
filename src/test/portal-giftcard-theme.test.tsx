@@ -252,3 +252,38 @@ test("unbox stage is fullscreen with per-theme packaging; continue dismisses", (
   expect(screen.getByRole("dialog", { name: "登录或注册领取礼品卡" })).toBeInTheDocument();
   expect(onDismiss).not.toHaveBeenCalled(); // landing wires its own handler
 });
+
+test("nova celebration: source pieces draw, then fade out before card settle", async () => {
+  const { celebration } = await import(
+    "../features/gift-experience/engine/nova-celebration");
+  const env = {
+    w: 1440, h: 900, dpr: 1, cx: 720, cy: 423, unit: 158,
+    wide: false, cardW: 635, cardH: 376,
+  };
+  const makeCtx = () => {
+    const gradient = { addColorStop: vi.fn() };
+    return {
+      save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(),
+      scale: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      closePath: vi.fn(), fill: vi.fn(), arc: vi.fn(), clip: vi.fn(),
+      bezierCurveTo: vi.fn(), quadraticCurveTo: vi.fn(), stroke: vi.fn(),
+      fillRect: vi.fn(),
+      createLinearGradient: vi.fn(() => gradient),
+      createRadialGradient: vi.fn(() => gradient),
+      globalAlpha: 1, globalCompositeOperation: "source-over",
+      fillStyle: "", strokeStyle: "", lineWidth: 1, filter: "",
+    };
+  };
+  for (const mode of [0, 1, 2]) {
+    const during = makeCtx();
+    celebration(during as never, env, mode, 1.2, true);
+    expect(during.save).toHaveBeenCalled();
+    expect(during.fill).toHaveBeenCalled();
+    // After 2.35s fireworks are fully faded: nothing draws over
+    // the settled card face.
+    const settled = makeCtx();
+    celebration(settled as never, env, mode, 2.6, true);
+    expect(settled.save).not.toHaveBeenCalled();
+    expect(settled.fill).not.toHaveBeenCalled();
+  }
+});

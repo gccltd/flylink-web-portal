@@ -113,9 +113,10 @@ export const GIFT_EXPERIENCE_TIMELINE = {
   cardFlip: 2.02,
   cardSettle: 2.68,
   /** Celebration particles are fully faded before the card settles,
-   *  so fireworks never cover the card face (Yi 实测遮挡). */
-  celebrationFadeStart: 2.0,
-  celebrationFadeEnd: 2.55,
+   *  so fireworks never cover the card face (Yi 实测遮挡;
+   *  window matches the faithful sky/celebration layers). */
+  celebrationFadeStart: 2.05,
+  celebrationFadeEnd: 2.35,
   /** onComplete fires here (dialog/continue follows the settle). */
   completeAt: 3.4,
   end: 3.8,
