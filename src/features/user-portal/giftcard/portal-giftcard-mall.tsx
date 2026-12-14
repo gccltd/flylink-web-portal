@@ -1,35 +1,48 @@
 import {
   Suspense, lazy, useEffect, useMemo, useRef, useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
-  Gift, Link2, Package, QrCode, ShieldCheck, Sparkles, X,
+  Check, ChevronRight, Gift, Link2, Package, QrCode, ShieldCheck, Sparkles, X,
 } from "lucide-react";
 import type { PortalCoinCommerceClient } from "../commerce/api-contract";
 import type { PortalGiftcardClient } from "./giftcard-client";
 import {
   GIFTCARD_MALL_APPEARANCES,
   giftcardMallAppearanceOf,
+  giftcardMallDisplayName,
+  giftcardMallFriendBenefit,
   giftcardMallProductOf,
+  giftcardMallTrafficLabel,
+  type GiftcardMallAppearance,
   type GiftcardMallAppearanceId,
   type GiftcardMallCategory,
   type GiftcardMallProduct,
 } from "./giftcard-mall-model";
 import { PortalGiftcardPanel } from "./portal-giftcard-panel";
 
-// Gift card mall (P1 UI, data-driven prototype).
+// Gift card mall (P1 + P1-R2 visual pass, data-driven).
 //
-// Honesty boundaries (P0 audit, 2026-12-14):
+// Honesty boundaries (P0 audit, 2026-12-14; reaffirmed R2):
 // - Products/prices/traffic come from the real server catalog
 //   (commerce listOffers). No catalog -> honest empty state, never
-//   hardcoded sample products in production.
+//   hardcoded sample products in production. The catalog carries no
+//   original-price field, so no strikethrough price is rendered and
+//   no price is ever derived by a frontend multiplier.
 // - There is no gift-purchase / issuance / my-gifts backend yet and
-//   no server reward-ratio config. The banner therefore shows no
-//   invented discount/reward percentages, the confirm step cannot
-//   place an order or mint a link/QR, and 我的赠礼 shows the frame
-//   with an explicit 未接入 note instead of fabricated numbers.
+//   no server reward-ratio config in production (rewardConfig is
+//   never passed by the page). The banner/card benefit units then
+//   read 待接入 instead of invented 折扣/奖励 percentages, the
+//   confirm step cannot place an order or mint a link/QR, and
+//   我的赠礼 shows the frame with an explicit 未接入 note.
+// - Only three appearances have a backend snapshot id
+//   (tech-future / cute-flink / black-gold); the other three are
+//   labelled 待接入 and cannot run the Nova dynamic preview.
 // - Redemption is the existing panel, untouched: the 兑换 tab renders
 //   PortalGiftcardPanel with the same props the page always passed,
 //   and a captured claim code still lands straight on that tab.
+// - Drawer/theme dialogs portal to document.body (with the shell
+//   theme layer) so the portal topbar cannot cover the drawer head.
 // - The Nova opening preview is lazy-loaded on demand; three.js
 //   never enters the first-screen bundle.
 
@@ -82,6 +95,62 @@ function categoryLabel(category: GiftcardMallCategory, zh: boolean): string {
   return CATEGORIES.find((item) => item.id === category)?.[zh ? "zh" : "en"] ?? category;
 }
 
+function appearanceStatus(appearance: GiftcardMallAppearance, zh: boolean): string {
+  if (appearance.snapshotThemeId) return zh ? "已接入" : "Available";
+  return zh ? "待接入" : "Coming soon";
+}
+
+// In-flight catalog requests are deduped per client + session so a
+// StrictMode double-mount (or a tab round-trip mid-flight) issues a
+// single listOffers call. Settled promises are dropped: the next
+// mount always refetches, nothing stale is served.
+type ListOffers = Pick<PortalCoinCommerceClient, "listOffers">["listOffers"];
+const catalogInflight = new WeakMap<object, Map<string, ReturnType<ListOffers>>>();
+
+function listOffersDeduped(
+  client: Pick<PortalCoinCommerceClient, "listOffers">,
+  sessionRef: string,
+): ReturnType<ListOffers> {
+  let bySession = catalogInflight.get(client);
+  if (!bySession) {
+    bySession = new Map();
+    catalogInflight.set(client, bySession);
+  }
+  const existing = bySession.get(sessionRef);
+  if (existing) return existing;
+  const promise = client.listOffers({ sessionRef });
+  bySession.set(sessionRef, promise);
+  const clear = () => {
+    if (bySession.get(sessionRef) === promise) bySession.delete(sessionRef);
+  };
+  promise.then(clear, clear);
+  return promise;
+}
+
+/** Wide (2.6:1) card face: formal theme art + dynamic business text. */
+function CardFace(props: {
+  appearance: GiftcardMallAppearance;
+  headline: string;
+  tag: string;
+  zh: boolean;
+  className?: string;
+}) {
+  const { appearance, headline, tag, zh } = props;
+  return (
+    <div className={`portal-giftmall__face ${props.className ?? ""}`}
+      style={{ background: appearance.gradient }}>
+      <img src={appearance.art} alt="" aria-hidden="true"
+        loading="lazy" decoding="async" width={640} height={246} />
+      <div className="portal-giftmall__face-shade" aria-hidden="true" />
+      <div className="portal-giftmall__face-text">
+        <span>Flink · {zh ? "礼品卡" : "Gift Card"}</span>
+        <strong>{headline}</strong>
+      </div>
+      <em>{tag}</em>
+    </div>
+  );
+}
+
 export function PortalGiftcardMall(props: Props) {
   const { locale, commerceClient = null, sessionRef = null, rewardConfig = null } = props;
   const zh = locale === "zh";
@@ -93,8 +162,13 @@ export function PortalGiftcardMall(props: Props) {
   const [appearanceId, setAppearanceId] = useState<GiftcardMallAppearanceId>("tech-future");
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [delivery, setDelivery] = useState<"link" | "qr">("link");
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [themePreviewId, setThemePreviewId] = useState<GiftcardMallAppearanceId | null>(null);
+  const [novaPreview, setNovaPreview] = useState<{
+    appearanceId: GiftcardMallAppearanceId;
+    product: GiftcardMallProduct | null;
+  } | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const scrollBeforePreviewRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!commerceClient || !sessionRef) {
@@ -103,7 +177,7 @@ export function PortalGiftcardMall(props: Props) {
     }
     let cancelled = false;
     setCatalog({ status: "loading" });
-    commerceClient.listOffers({ sessionRef }).then((offers) => {
+    listOffersDeduped(commerceClient, sessionRef).then((offers) => {
       if (!cancelled) {
         setCatalog({ status: "ready", products: offers.map(giftcardMallProductOf) });
       }
@@ -114,14 +188,19 @@ export function PortalGiftcardMall(props: Props) {
   }, [commerceClient, sessionRef]);
 
   useEffect(() => {
-    if (!selected) return;
-    drawerRef.current?.focus();
+    if (selected) drawerRef.current?.focus();
+  }, [selected]);
+
+  useEffect(() => {
+    if (!selected && !themePreviewId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelected(null);
+      if (event.key !== "Escape") return;
+      if (themePreviewId) closeThemePreview();
+      else setSelected(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
+  });
 
   const products = useMemo(() => {
     if (catalog.status !== "ready") return [];
@@ -131,6 +210,22 @@ export function PortalGiftcardMall(props: Props) {
   }, [catalog, category]);
 
   const appearance = giftcardMallAppearanceOf(appearanceId);
+  const themePreview = themePreviewId ? giftcardMallAppearanceOf(themePreviewId) : null;
+  const novaAppearance = novaPreview
+    ? giftcardMallAppearanceOf(novaPreview.appearanceId)
+    : null;
+
+  // 预计奖励 wording: an estimate from server config when present,
+  // otherwise an explicit 待接入 — never an invented number, and
+  // 预计 is always distinguished from actual 到账.
+  const buyerRewardText = rewardConfig
+    ? (zh
+      ? `预计 ${rewardConfig.buyerRewardPercent}% 资源奖励（以实际到账为准）`
+      : `Est. ${rewardConfig.buyerRewardPercent}% resource reward (actual credit governs)`)
+    : (zh ? "待接入（奖励规则未配置）" : "Not connected (no reward rules yet)");
+  const buyerRewardShort = rewardConfig
+    ? (zh ? `预计 ${rewardConfig.buyerRewardPercent}%` : `Est. ${rewardConfig.buyerRewardPercent}%`)
+    : (zh ? "待接入" : "Pending");
 
   function openDrawer(product: GiftcardMallProduct) {
     setSelected(product);
@@ -138,10 +233,52 @@ export function PortalGiftcardMall(props: Props) {
     setDelivery("link");
   }
 
+  function openThemePreview(id: GiftcardMallAppearanceId) {
+    // Appearance choice is decoupled from products: selecting a theme
+    // never touches the catalog filter or a chosen product.
+    scrollBeforePreviewRef.current = window.scrollY;
+    setAppearanceId(id);
+    setThemePreviewId(id);
+  }
+
+  function closeThemePreview() {
+    setThemePreviewId(null);
+    const y = scrollBeforePreviewRef.current;
+    scrollBeforePreviewRef.current = null;
+    if (y !== null) {
+      // The overlay never unmounts the page; restoring explicitly
+      // keeps the reader exactly where they opened the preview.
+      requestAnimationFrame(() => {
+        try { window.scrollTo(0, y); } catch { /* non-browser env */ }
+      });
+    }
+  }
+
   const tabs: { id: Tab; zh: string; en: string }[] = [
     { id: "mall", zh: "礼品卡商城", en: "Gift Mall" },
     { id: "redeem", zh: "礼品卡兑换", en: "Redeem" },
     { id: "mine", zh: "我的赠礼", en: "My Gifts" },
+  ];
+
+  const bannerBenefits = [
+    {
+      label: zh ? "赠礼折扣" : "Gift discount",
+      value: rewardConfig
+        ? (zh ? `享 ${100 - rewardConfig.discountPercent}% 价格` : `${rewardConfig.discountPercent}% off`)
+        : (zh ? "待接入" : "Pending"),
+    },
+    {
+      label: zh ? "好友权益" : "Friend benefit",
+      value: rewardConfig
+        ? (zh ? `${rewardConfig.recipientRewardPercent}% 领取奖励` : `${rewardConfig.recipientRewardPercent}% claim reward`)
+        : (zh ? "所赠套餐权益" : "Gifted plan benefit"),
+    },
+    {
+      label: zh ? "购买者奖励" : "Buyer reward",
+      value: rewardConfig
+        ? (zh ? `${rewardConfig.buyerRewardPercent}% 资源奖励` : `${rewardConfig.buyerRewardPercent}% resource reward`)
+        : (zh ? "待接入" : "Pending"),
+    },
   ];
 
   return (
@@ -207,24 +344,52 @@ export function PortalGiftcardMall(props: Props) {
       {tab === "mall" ? (
         <>
           <div className="portal-giftmall__banner">
-            <div>
-              <strong>{zh ? "购买礼品卡 · 赠好友 · 赢奖励" : "Buy a gift card · gift a friend · earn rewards"}</strong>
-              <p>
-                {rewardConfig
-                  ? (zh
-                    ? `赠礼享 ${100 - rewardConfig.discountPercent}% 价格，好友领取奖励 ${rewardConfig.recipientRewardPercent}%，购买者奖励 ${rewardConfig.buyerRewardPercent}%。`
-                    : `${rewardConfig.discountPercent}% off gifting, ${rewardConfig.recipientRewardPercent}% recipient reward, ${rewardConfig.buyerRewardPercent}% buyer reward.`)
-                  : (zh
-                    ? "优惠与奖励比例以活动规则为准，服务端配置接入后在此展示。"
-                    : "Discount and reward rates follow the campaign rules and will show here once server config is connected.")}
-              </p>
-              <p className="portal-giftmall__banner-note">
-                <ShieldCheck aria-hidden="true" />
-                {zh ? "礼品卡仅限赠送其他账户使用，不能兑换到购买者本人账户。" : "Gift cards can only be redeemed by another account, not the buyer."}
-              </p>
+            <div className="portal-giftmall__banner-main">
+              <img src="/assets/giftcard-themes/tech-future.webp" alt=""
+                aria-hidden="true" loading="lazy" decoding="async"
+                width={144} height={144} />
+              <div>
+                <strong>{zh ? "购买礼品卡 · 赠好友 · 赢奖励" : "Buy a gift card · gift a friend · earn rewards"}</strong>
+                <p>
+                  {rewardConfig
+                    ? (zh
+                      ? "优惠与奖励按服务端活动配置展示，购买时以确认订单为准。"
+                      : "Discounts and rewards follow the server campaign config; the confirmed order governs.")
+                    : (zh
+                      ? "优惠与奖励比例以活动规则为准，服务端配置接入后在此展示。"
+                      : "Discount and reward rates follow the campaign rules and will show here once server config is connected.")}
+                </p>
+                <p className="portal-giftmall__banner-note">
+                  <ShieldCheck aria-hidden="true" />
+                  {zh ? "仅限赠送其他账户，本人不可兑换。" : "For another account only; the buyer cannot redeem it."}
+                </p>
+              </div>
             </div>
-            <Gift aria-hidden="true" className="portal-giftmall__banner-icon" />
+            <ul className="portal-giftmall__banner-benefits">
+              {bannerBenefits.map((item) => (
+                <li key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{item.value}</strong>
+                </li>
+              ))}
+            </ul>
           </div>
+
+          <ol className="portal-giftmall__flow"
+            aria-label={zh ? "赠礼流程" : "Gifting flow"}>
+            {[zh ? "选择套餐" : "Choose a plan",
+              zh ? "选择包装" : "Choose packaging",
+              zh ? "购买并赠送" : "Buy and gift"].map((label, index) => (
+              <li key={label}>
+                <span aria-hidden="true">{index + 1}</span>
+                {label}
+                {index < 2 ? <ChevronRight aria-hidden="true" /> : null}
+              </li>
+            ))}
+            <li className="portal-giftmall__flow-note">
+              {zh ? "购买功能待接入，当前不会扣费" : "Purchase not connected yet; nothing is charged"}
+            </li>
+          </ol>
 
           <div className="portal-giftmall__filters" role="group"
             aria-label={zh ? "商品分类" : "Categories"}>
@@ -239,9 +404,19 @@ export function PortalGiftcardMall(props: Props) {
           </div>
 
           {catalog.status === "loading" ? (
-            <p className="portal-giftmall__notice" role="status">
-              {zh ? "正在读取商品目录…" : "Loading the catalog…"}
-            </p>
+            <div className="portal-giftmall__grid" aria-busy="true"
+              aria-label={zh ? "正在读取商品目录" : "Loading the catalog"}>
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="portal-giftmall__card portal-giftmall__card--skeleton"
+                  aria-hidden="true">
+                  <div className="portal-giftmall__face portal-giftmall__skeleton-block" />
+                  <div className="portal-giftmall__skeleton-line is-title" />
+                  <div className="portal-giftmall__skeleton-line" />
+                  <div className="portal-giftmall__skeleton-line" />
+                  <div className="portal-giftmall__skeleton-line is-button" />
+                </div>
+              ))}
+            </div>
           ) : catalog.status !== "ready" || products.length === 0 ? (
             <p className="portal-giftmall__notice" role="status">
               {catalog.status === "error"
@@ -250,46 +425,130 @@ export function PortalGiftcardMall(props: Props) {
             </p>
           ) : (
             <div className="portal-giftmall__grid">
-              {products.map((product) => (
-                <article key={product.offerRef} className="portal-giftmall__card">
-                  <div className="portal-giftmall__card-face"
-                    style={{ background: appearance.gradient }}>
-                    <span>Flink · {zh ? "礼品卡" : "Gift Card"}</span>
-                    <strong>
-                      {product.trafficGb !== null
-                        ? `${product.trafficGb}GB${product.category === "limited" ? "" : zh ? "/月" : "/mo"}`
-                        : (zh ? product.titleZh : product.titleEn)}
-                    </strong>
-                    <em>{categoryLabel(product.category, zh)}</em>
-                  </div>
-                  <h3>{zh ? product.titleZh : product.titleEn}</h3>
-                  <p>{zh ? product.summaryZh : product.summaryEn}</p>
-                  <p className="portal-giftmall__meta">
-                    {product.durationDays
-                      ? (zh ? `${product.durationDays} 天` : `${product.durationDays} days`)
-                      : product.neverExpires
-                        ? (zh ? "不过期" : "Never expires")
-                        : ""}
-                    {product.discountBasisPoints > 0
-                      ? (zh
-                        ? ` · 服务端折扣 ${product.discountBasisPoints / 100}%`
-                        : ` · ${product.discountBasisPoints / 100}% server discount`)
-                      : ""}
-                  </p>
-                  <div className="portal-giftmall__card-foot">
-                    <strong>{product.priceCoins} Coins</strong>
-                    <button type="button" onClick={() => openDrawer(product)}>
-                      {zh ? "赠送" : "Gift"}
+              {products.map((product) => {
+                const name = giftcardMallDisplayName(product, zh);
+                return (
+                  <article key={product.offerRef} className="portal-giftmall__card">
+                    <CardFace appearance={appearance} zh={zh}
+                      headline={giftcardMallTrafficLabel(product, zh)}
+                      tag={categoryLabel(product.category, zh)} />
+                    <h3>{name}</h3>
+                    <div className="portal-giftmall__price">
+                      <strong>{product.priceCoins}</strong>
+                      <span>Coins</span>
+                      {product.discountBasisPoints > 0 ? (
+                        <em>{zh
+                          ? `服务端折扣 ${product.discountBasisPoints / 100}%`
+                          : `${product.discountBasisPoints / 100}% server discount`}</em>
+                      ) : null}
+                    </div>
+                    <dl className="portal-giftmall__benefits">
+                      <div>
+                        <dt>{zh ? "好友获得" : "Friend gets"}</dt>
+                        <dd>{giftcardMallFriendBenefit(product, zh)}</dd>
+                      </div>
+                      <div>
+                        <dt>{zh ? "你的预计奖励" : "Your est. reward"}</dt>
+                        <dd>{buyerRewardText}</dd>
+                      </div>
+                    </dl>
+                    <button type="button" className="portal-giftmall__buy"
+                      aria-label={zh ? `选择包装并购买 ${name}` : `Choose packaging and buy ${name}`}
+                      onClick={() => openDrawer(product)}>
+                      <Gift aria-hidden="true" />
+                      {zh ? "选择包装并购买" : "Choose packaging & buy"}
                     </button>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
+
+          <div className="portal-giftmall__themes">
+            <div className="portal-giftmall__themes-head">
+              <h3>{zh ? "礼品卡外观" : "Card appearances"}</h3>
+              <p>{zh
+                ? "六种包装外观与商品独立选择，点击查看完整卡面；待接入外观的动态预览暂不可用。"
+                : "Six appearances, chosen independently of the product. Tap for the full card face; dynamic preview is unavailable for pending appearances."}</p>
+            </div>
+            <div className="portal-giftmall__themes-grid">
+              {GIFTCARD_MALL_APPEARANCES.map((item) => {
+                const name = zh ? item.nameZh : item.nameEn;
+                const status = appearanceStatus(item, zh);
+                return (
+                  <button key={item.id} type="button"
+                    aria-pressed={appearanceId === item.id}
+                    aria-label={zh ? `${name}外观预览（${status}）` : `${name} appearance preview (${status})`}
+                    className={appearanceId === item.id ? "is-active" : undefined}
+                    onClick={() => openThemePreview(item.id)}>
+                    <span className="portal-giftmall__theme-thumb"
+                      style={{ background: item.gradient }}>
+                      <img src={item.art} alt="" aria-hidden="true"
+                        loading="lazy" decoding="async" width={320} height={200} />
+                      <em aria-hidden="true">{zh ? "点击预览" : "Preview"}</em>
+                    </span>
+                    <span className="portal-giftmall__theme-meta">
+                      <strong>{name}</strong>
+                      <em className={item.snapshotThemeId ? "is-ready" : "is-pending"}>{status}</em>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </>
       ) : null}
 
-      {selected ? (
+      {themePreview ? createPortal(
+        <div className="portal-v2-shell portal-giftmall-portal">
+        <div className="portal-giftmall__scrim portal-giftmall__scrim--center"
+          onClick={closeThemePreview}>
+          <div role="dialog" aria-modal="true"
+            aria-label={zh
+              ? `${themePreview.nameZh}完整卡面预览`
+              : `${themePreview.nameEn} full card preview`}
+            className="portal-giftmall__theme-dialog"
+            onClick={(event) => event.stopPropagation()}>
+            <div className="portal-giftmall__drawer-head">
+              <h3>{zh ? themePreview.nameZh : themePreview.nameEn}</h3>
+              <button type="button" aria-label={zh ? "关闭" : "Close"}
+                onClick={closeThemePreview}>
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <CardFace appearance={themePreview} zh={zh}
+              headline={zh ? themePreview.nameZh : themePreview.nameEn}
+              tag={appearanceStatus(themePreview, zh)} />
+            <p className="portal-giftmall__theme-note">
+              {themePreview.snapshotThemeId
+                ? (zh
+                  ? "此外观已接入，可预览动态开箱效果；外观与商品独立选择，任意套餐都可搭配。"
+                  : "This appearance is connected and can preview the dynamic opening; it pairs with any plan.")
+                : (zh
+                  ? "此外观的后端快照尚未注册，动态开箱预览待接入；当前仅展示卡面效果，不会生成礼品卡。"
+                  : "This appearance has no backend snapshot yet, so the dynamic opening preview is pending; this only shows the card face.")}
+            </p>
+            <div className="portal-giftmall__theme-actions">
+              <button type="button" className="is-secondary"
+                disabled={!themePreview.snapshotThemeId}
+                onClick={() => setNovaPreview({
+                  appearanceId: themePreview.id, product: null,
+                })}>
+                <Sparkles aria-hidden="true" />
+                {themePreview.snapshotThemeId
+                  ? (zh ? "动态开箱预览" : "Dynamic opening preview")
+                  : (zh ? "动态开箱预览（待接入）" : "Dynamic preview (pending)")}
+              </button>
+              <button type="button" className="is-primary" onClick={closeThemePreview}>
+                {zh ? "使用此外观" : "Use this appearance"}
+              </button>
+            </div>
+          </div>
+        </div>
+        </div>, document.body) : null}
+
+      {selected ? createPortal(
+        <div className="portal-v2-shell portal-giftmall-portal">
         <div className="portal-giftmall__scrim" onClick={() => setSelected(null)}>
           <div ref={drawerRef} tabIndex={-1} role="dialog" aria-modal="true"
             aria-label={zh ? "购买礼品卡" : "Buy a gift card"}
@@ -302,127 +561,180 @@ export function PortalGiftcardMall(props: Props) {
                 <X aria-hidden="true" />
               </button>
             </div>
-            <ol className="portal-giftmall__steps">
-              {[zh ? "选择包装" : "Packaging", zh ? "赠送方式" : "Delivery", zh ? "确认订单" : "Confirm"].map(
-                (label, index) => (
-                  <li key={label} aria-current={step === index + 1 ? "step" : undefined}
-                    className={step === index + 1 ? "is-active" : undefined}>
-                    {index + 1}. {label}
-                  </li>
-                ))}
-            </ol>
 
-            <div className="portal-giftmall__preview"
-              style={{ background: appearance.gradient }}>
-              <span>Flink · {zh ? "礼品卡" : "Gift Card"}</span>
-              <strong>
-                {selected.trafficGb !== null
-                  ? `${selected.trafficGb}GB${selected.category === "limited" ? "" : zh ? "/月" : "/mo"}`
-                  : (zh ? selected.titleZh : selected.titleEn)}
-              </strong>
-              <em>{zh ? selected.titleZh : selected.titleEn} · {selected.priceCoins} Coins</em>
-            </div>
-            <button type="button" className="portal-giftmall__preview-btn"
-              onClick={() => setPreviewOpen(true)}>
-              <Sparkles aria-hidden="true" />
-              {zh ? "预览开箱效果" : "Preview the opening"}
-            </button>
+            <div className="portal-giftmall__drawer-body">
+              <div className="portal-giftmall__drawer-product">
+                <div>
+                  <strong>{giftcardMallDisplayName(selected, zh)}</strong>
+                  <span>{giftcardMallFriendBenefit(selected, zh)}</span>
+                </div>
+                <div className="portal-giftmall__price">
+                  <strong>{selected.priceCoins}</strong>
+                  <span>Coins</span>
+                </div>
+              </div>
 
-            {step === 1 ? (
-              <div className="portal-giftmall__appearances" role="group"
-                aria-label={zh ? "选择包装外观" : "Choose packaging"}>
-                {GIFTCARD_MALL_APPEARANCES.map((item) => (
-                  <button key={item.id} type="button"
-                    aria-pressed={appearanceId === item.id}
-                    className={appearanceId === item.id ? "is-active" : undefined}
-                    onClick={() => setAppearanceId(item.id)}>
-                    <span style={{ background: item.gradient }} aria-hidden="true" />
-                    {zh ? item.nameZh : item.nameEn}
+              <ol className="portal-giftmall__steps">
+                {[zh ? "选择包装" : "Packaging", zh ? "赠送方式" : "Delivery", zh ? "确认订单" : "Confirm"].map(
+                  (label, index) => (
+                    <li key={label} aria-current={step === index + 1 ? "step" : undefined}
+                      className={step === index + 1 ? "is-active" : undefined}>
+                      {index + 1}. {label}
+                    </li>
+                  ))}
+              </ol>
+
+              <CardFace appearance={appearance} zh={zh}
+                headline={giftcardMallTrafficLabel(selected, zh)}
+                tag={zh ? appearance.nameZh : appearance.nameEn} />
+              <button type="button" className="portal-giftmall__preview-btn"
+                disabled={!appearance.snapshotThemeId}
+                onClick={() => setNovaPreview({
+                  appearanceId: appearance.id, product: selected,
+                })}>
+                <Sparkles aria-hidden="true" />
+                {appearance.snapshotThemeId
+                  ? (zh ? "预览动态开箱效果" : "Preview the dynamic opening")
+                  : (zh ? "动态开箱预览（此外观待接入）" : "Dynamic preview (appearance pending)")}
+              </button>
+
+              {step === 1 ? (
+                <div className="portal-giftmall__appearances" role="group"
+                  aria-label={zh ? "选择包装外观" : "Choose packaging"}>
+                  {GIFTCARD_MALL_APPEARANCES.map((item) => {
+                    const name = zh ? item.nameZh : item.nameEn;
+                    const status = appearanceStatus(item, zh);
+                    const active = appearanceId === item.id;
+                    return (
+                      <button key={item.id} type="button"
+                        aria-pressed={active}
+                        aria-label={`${name}（${status}）`}
+                        className={active ? "is-active" : undefined}
+                        onClick={() => setAppearanceId(item.id)}>
+                        <span className="portal-giftmall__theme-thumb"
+                          style={{ background: item.gradient }}>
+                          <img src={item.art} alt="" aria-hidden="true"
+                            loading="lazy" decoding="async" width={320} height={200} />
+                          {active ? (
+                            <em className="portal-giftmall__check" aria-hidden="true">
+                              <Check aria-hidden="true" />
+                            </em>
+                          ) : null}
+                        </span>
+                        <span className="portal-giftmall__theme-meta">
+                          <strong>{name}</strong>
+                          <em className={item.snapshotThemeId ? "is-ready" : "is-pending"}>{status}</em>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {step === 2 ? (
+                <div className="portal-giftmall__delivery" role="group"
+                  aria-label={zh ? "赠送方式" : "Delivery method"}>
+                  <button type="button" aria-pressed={delivery === "link"}
+                    className={delivery === "link" ? "is-active" : undefined}
+                    onClick={() => setDelivery("link")}>
+                    <Link2 aria-hidden="true" />
+                    {zh ? "链接赠送" : "Share link"}
                   </button>
-                ))}
-              </div>
-            ) : null}
+                  <button type="button" aria-pressed={delivery === "qr"}
+                    className={delivery === "qr" ? "is-active" : undefined}
+                    onClick={() => setDelivery("qr")}>
+                    <QrCode aria-hidden="true" />
+                    {zh ? "二维码赠送" : "QR code"}
+                  </button>
+                  <p>
+                    {zh
+                      ? "好友打开链接或扫码即可领取；仅限赠送其他账户，本人不可兑换。"
+                      : "Your friend opens the link or scans the code to claim; another account only."}
+                  </p>
+                </div>
+              ) : null}
 
-            {step === 2 ? (
-              <div className="portal-giftmall__delivery" role="group"
-                aria-label={zh ? "赠送方式" : "Delivery method"}>
-                <button type="button" aria-pressed={delivery === "link"}
-                  className={delivery === "link" ? "is-active" : undefined}
-                  onClick={() => setDelivery("link")}>
-                  <Link2 aria-hidden="true" />
-                  {zh ? "链接赠送" : "Share link"}
-                </button>
-                <button type="button" aria-pressed={delivery === "qr"}
-                  className={delivery === "qr" ? "is-active" : undefined}
-                  onClick={() => setDelivery("qr")}>
-                  <QrCode aria-hidden="true" />
-                  {zh ? "二维码赠送" : "QR code"}
-                </button>
-                <p>
-                  {zh
-                    ? "好友打开链接或扫码即可领取；仅限赠送其他账户使用。"
-                    : "Your friend opens the link or scans the code to claim; another account only."}
-                </p>
-              </div>
-            ) : null}
-
-            {step === 3 ? (
-              <div className="portal-giftmall__confirm">
-                <dl>
-                  <div><dt>{zh ? "商品" : "Product"}</dt>
-                    <dd>{zh ? selected.titleZh : selected.titleEn}</dd></div>
-                  <div><dt>{zh ? "包装" : "Packaging"}</dt>
-                    <dd>{zh ? appearance.nameZh : appearance.nameEn}</dd></div>
-                  <div><dt>{zh ? "赠送方式" : "Delivery"}</dt>
-                    <dd>{delivery === "link" ? (zh ? "链接" : "Link") : (zh ? "二维码" : "QR code")}</dd></div>
-                  <div><dt>{zh ? "价格" : "Price"}</dt>
-                    <dd>{selected.priceCoins} Coins</dd></div>
-                </dl>
-                <p className="portal-giftmall__notice" role="status">
-                  <Package aria-hidden="true" />
-                  {zh
-                    ? "赠礼购买尚未接入支付与发卡，接入后可在此确认订单并生成赠送链接/二维码。现在不会扣费，也不会生成礼品卡。"
-                    : "Gift purchase is not connected to payment or issuance yet. Nothing is charged and no card is created here."}
-                </p>
-              </div>
-            ) : null}
+              {step === 3 ? (
+                <div className="portal-giftmall__confirm">
+                  <dl>
+                    <div><dt>{zh ? "商品" : "Product"}</dt>
+                      <dd>{giftcardMallDisplayName(selected, zh)}</dd></div>
+                    <div><dt>{zh ? "包装" : "Packaging"}</dt>
+                      <dd>{zh ? appearance.nameZh : appearance.nameEn}
+                        {`（${appearanceStatus(appearance, zh)}）`}</dd></div>
+                    <div><dt>{zh ? "赠送方式" : "Delivery"}</dt>
+                      <dd>{delivery === "link" ? (zh ? "链接" : "Link") : (zh ? "二维码" : "QR code")}</dd></div>
+                    <div><dt>{zh ? "好友权益" : "Friend benefit"}</dt>
+                      <dd>{giftcardMallFriendBenefit(selected, zh)}</dd></div>
+                    <div><dt>{zh ? "你的预计奖励" : "Your est. reward"}</dt>
+                      <dd>{buyerRewardText}</dd></div>
+                    <div><dt>{zh ? "目录价" : "Catalog price"}</dt>
+                      <dd>{selected.priceCoins} Coins</dd></div>
+                  </dl>
+                  <p className="portal-giftmall__notice" role="status">
+                    <Package aria-hidden="true" />
+                    {zh
+                      ? "赠礼购买尚未接入支付与发卡，接入后可在此确认订单并生成赠送链接/二维码。现在不会扣费，也不会生成礼品卡。"
+                      : "Gift purchase is not connected to payment or issuance yet. Nothing is charged and no card is created here."}
+                  </p>
+                </div>
+              ) : null}
+            </div>
 
             <div className="portal-giftmall__drawer-foot">
-              {step > 1 ? (
-                <button type="button" className="is-secondary"
-                  onClick={() => setStep((step - 1) as 1 | 2)}>
-                  {zh ? "上一步" : "Back"}
-                </button>
-              ) : null}
-              {step < 3 ? (
-                <button type="button" className="is-primary"
-                  onClick={() => setStep((step + 1) as 2 | 3)}>
-                  {zh ? "下一步" : "Next"}
-                </button>
-              ) : (
-                <button type="button" className="is-primary" disabled>
-                  {zh ? "确认订单（未接入）" : "Confirm order (not connected)"}
-                </button>
-              )}
+              <dl className="portal-giftmall__drawer-summary">
+                <div>
+                  <dt>{zh ? "预计支付" : "Est. payment"}</dt>
+                  <dd>{selected.priceCoins} Coins</dd>
+                </div>
+                <div>
+                  <dt>{zh ? "好友权益" : "Friend benefit"}</dt>
+                  <dd>{giftcardMallTrafficLabel(selected, zh)}</dd>
+                </div>
+                <div>
+                  <dt>{zh ? "预计奖励" : "Est. reward"}</dt>
+                  <dd>{buyerRewardShort}</dd>
+                </div>
+              </dl>
+              <div className="portal-giftmall__drawer-actions">
+                {step > 1 ? (
+                  <button type="button" className="is-secondary"
+                    onClick={() => setStep((step - 1) as 1 | 2)}>
+                    {zh ? "上一步" : "Back"}
+                  </button>
+                ) : null}
+                {step < 3 ? (
+                  <button type="button" className="is-primary"
+                    onClick={() => setStep((step + 1) as 2 | 3)}>
+                    {zh ? "下一步" : "Next"}
+                  </button>
+                ) : (
+                  <button type="button" className="is-primary" disabled>
+                    {zh ? "确认订单（未接入）" : "Confirm order (not connected)"}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      ) : null}
+        </div>, document.body) : null}
 
-      {previewOpen && selected ? (
+      {novaPreview && novaAppearance?.snapshotThemeId ? (
         <Suspense fallback={null}>
           <GiftOpeningExperience
             locale={locale}
-            theme={appearance.previewThemeId}
+            theme={novaAppearance.snapshotThemeId}
             mode="preview"
             reward={{
-              headline: selected.trafficGb !== null
-                ? `${selected.trafficGb}GB${selected.category === "limited" ? "" : zh ? "/月" : "/mo"}`
-                : (zh ? selected.titleZh : selected.titleEn),
-              detail: zh ? selected.titleZh : selected.titleEn,
+              headline: novaPreview.product
+                ? giftcardMallTrafficLabel(novaPreview.product, zh)
+                : (zh ? novaAppearance.nameZh : novaAppearance.nameEn),
+              detail: novaPreview.product
+                ? giftcardMallDisplayName(novaPreview.product, zh)
+                : (zh ? "礼品卡外观预览" : "Gift card appearance preview"),
               badge: zh ? "赠礼预览" : "Gift preview",
             }}
-            onExit={() => setPreviewOpen(false)}
+            onExit={() => setNovaPreview(null)}
             continueLabel={zh ? "返回" : "Back"}
             showExit
           />

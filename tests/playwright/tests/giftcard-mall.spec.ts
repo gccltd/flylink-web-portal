@@ -1,9 +1,14 @@
-// Gift card mall P1 (2026-12-14): mocked session + catalog only
-// (page.route; no real account, no payment, no issuance). Pins:
-// capsule tabs with mall default, banner without invented reward
-// ratios, catalog-driven grid, drawer three steps ending in an
+// Gift card mall P1 + P1-R2 visual pass (2026-12-14): mocked session
+// + catalog only (page.route; no real account, no payment, no
+// issuance). Pins: capsule tabs with mall default, compact banner
+// without invented reward ratios, flow strip, catalog-driven compact
+// cards (wide face, dual benefit lines, capsule buy button), six
+// appearances with honest 已接入/待接入 status and full-face preview
+// that preserves scroll, 520px drawer three steps ending in an
 // honest not-connected confirm, my-gifts frame, redemption tab
-// preserved. Screenshots are labelled mock evidence.
+// preserved, no horizontal overflow 320-1920. Screenshots are
+// labelled mock evidence. Headless Chrome runs with --mute-audio
+// (playwright.config.ts launch args).
 import { test, expect, type Page } from '@playwright/test';
 
 const SHOT_DIR = 'tests/playwright/screenshots';
@@ -65,7 +70,7 @@ async function mockMall(page: Page) {
   }));
 }
 
-test('mall default tab, catalog grid, drawer steps, honest confirm', async ({ page }, testInfo) => {
+test('mall default tab, compact banner/cards, themes, drawer steps, honest confirm', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await mockMall(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -75,28 +80,110 @@ test('mall default tab, catalog grid, drawer steps, honest confirm', async ({ pa
   await expect(page.getByText('购买优惠礼品卡赠送他人')).toBeVisible();
   await expect(page.getByRole('tab', { name: '礼品卡商城' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('购买礼品卡 · 赠好友 · 赢奖励')).toBeVisible();
-  await expect(page.getByText(/仅限赠送其他账户/)).toBeVisible();
+  await expect(page.getByText(/仅限赠送其他账户，本人不可兑换/)).toBeVisible();
+  for (const step of ['选择套餐', '选择包装', '购买并赠送']) {
+    await expect(page.locator('.portal-giftmall__flow li', { hasText: step })).toBeVisible();
+  }
   const body = await page.locator('body').innerText();
   expect(body).not.toContain('100%');
   expect(body).not.toContain('8折');
+  expect(body).not.toContain('50%');
 
-  await expect(page.getByText('100GB 月度礼品卡')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText('30 Coins')).toBeVisible();
+  // Banner geometry: 90-105px tall on desktop.
+  const banner = await page.locator('.portal-giftmall__banner').boundingBox();
+  expect(banner).not.toBeNull();
+  expect(banner!.height).toBeGreaterThanOrEqual(90);
+  expect(banner!.height).toBeLessThanOrEqual(105);
+
+  await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toBeVisible({ timeout: 15000 });
+
+  // Card geometry: wide face 2.4-2.8:1, capsule button 40-44px,
+  // three first-row buttons on one baseline, compact card height.
+  const geometry = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.portal-giftmall__card')];
+    const faces = [...document.querySelectorAll('.portal-giftmall__card .portal-giftmall__face')];
+    const buttons = [...document.querySelectorAll('.portal-giftmall__buy')];
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { width: r.width, height: r.height, top: r.top, bottom: r.bottom };
+    };
+    return {
+      cardCount: cards.length,
+      firstCard: rect(cards[0]),
+      faceRatio: rect(faces[0]).width / rect(faces[0]).height,
+      buttonHeights: buttons.slice(0, 3).map((el) => rect(el).height),
+      buttonBottoms: buttons.slice(0, 3).map((el) => Math.round(rect(el).bottom)),
+      faceImgLazy: faces[0].querySelector('img')?.getAttribute('loading'),
+      faceImgSrc: faces[0].querySelector('img')?.getAttribute('src') ?? '',
+    };
+  });
+  expect(geometry.cardCount).toBe(4);
+  expect(geometry.faceRatio).toBeGreaterThanOrEqual(2.4);
+  expect(geometry.faceRatio).toBeLessThanOrEqual(2.8);
+  // P1 card at 1440 measured ~450px tall; R2 must be >=25% shorter.
+  expect(geometry.firstCard.height).toBeLessThanOrEqual(338);
+  for (const height of geometry.buttonHeights) {
+    expect(height).toBeGreaterThanOrEqual(40);
+    expect(height).toBeLessThanOrEqual(44);
+  }
+  expect(new Set(geometry.buttonBottoms).size).toBe(1);
+  expect(geometry.faceImgLazy).toBe('lazy');
+  expect(geometry.faceImgSrc).toContain('.webp');
+
   if (testInfo.project.name === 'desktop') {
     await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-1440.png` });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.waitForTimeout(300);
+    const banner1366 = await page.locator('.portal-giftmall__banner').boundingBox();
+    expect(banner1366!.height).toBeGreaterThanOrEqual(90);
+    expect(banner1366!.height).toBeLessThanOrEqual(105);
+    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-1366.png` });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
   }
 
-  await page.getByRole('button', { name: '赠送' }).nth(1).click();
+  // Six appearances with honest status; pending one previews the
+  // full face with dynamic preview disabled, scroll preserved.
+  for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
+    await expect(page.getByRole('button', { name: new RegExp(`${name}外观预览`) })).toBeVisible();
+  }
+  await page.evaluate(() => window.scrollTo(0, 420));
+  await page.waitForTimeout(200);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.getByRole('button', { name: /节日限定外观预览/ }).click();
+  const themeDialog = page.getByRole('dialog', { name: '节日限定完整卡面预览' });
+  await expect(themeDialog).toBeVisible();
+  await expect(themeDialog.getByText(/后端快照尚未注册/)).toBeVisible();
+  await expect(themeDialog.getByRole('button', { name: /动态开箱预览（待接入）/ })).toBeDisabled();
+  if (testInfo.project.name === 'desktop') {
+    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-theme-1440.png` });
+  }
+  await themeDialog.getByRole('button', { name: '使用此外观' }).click();
+  await expect(themeDialog).toBeHidden();
+  await page.waitForTimeout(200);
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(2);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // Drawer: 520px, product info on top, packaging grid, fixed
+  // summary bar, honest disabled confirm.
+  await page.getByRole('button', { name: /选择包装并购买 100GB 月度礼品卡/ }).click();
   const drawer = page.getByRole('dialog', { name: '购买礼品卡' });
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.width).toBeGreaterThanOrEqual(480);
-  expect(box!.width).toBeLessThanOrEqual(560);
-  for (const name of ['科技未来', '场景氛围', '萌系动物', '黑色经典商务', '全息科技', '节日限定']) {
-    await expect(drawer.getByRole('button', { name })).toBeVisible();
+  expect(Math.round(box!.width)).toBe(520);
+  await expect(drawer.getByText('预计支付')).toBeVisible();
+  await expect(drawer.getByText('30 Coins')).toBeVisible();
+  await expect(drawer.getByText('预计奖励')).toBeVisible();
+  for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
+    await expect(drawer.getByRole('button', { name: new RegExp(`^${name}（`) })).toBeVisible();
   }
-  await drawer.getByRole('button', { name: '全息科技' }).click();
+  // Festival appearance was selected above: dynamic preview pending.
+  await expect(drawer.getByRole('button', { name: /动态开箱预览（此外观待接入）/ })).toBeDisabled();
+  await drawer.getByRole('button', { name: /^全息科技（待接入）$/ }).click();
+  await drawer.getByRole('button', { name: /^黑金商务（已接入）$/ }).click();
+  await expect(drawer.getByRole('button', { name: '预览动态开箱效果' })).toBeEnabled();
   if (testInfo.project.name === 'desktop') {
     await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-drawer-1440.png` });
   }
@@ -117,20 +204,28 @@ test('mall default tab, catalog grid, drawer steps, honest confirm', async ({ pa
   await expect(page.getByLabel('礼品卡码')).toBeVisible({ timeout: 15000 });
 });
 
-test('mall responsive: 390 and 320 widths, single column, drawer fits', async ({ page }, testInfo) => {
+test('mall responsive: no overflow 1920-320, single column, drawer fits', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'viewport-driven');
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await mockMall(page);
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
+  for (const width of [1920, 1600, 1440, 1366, 1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: width <= 480 ? 844 : 900 });
     await page.goto('/#portal=redeem', { waitUntil: 'load' });
-    await expect(page.getByText('100GB 月度礼品卡')).toBeVisible({ timeout: 15000 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-${width}.png` });
+    await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toBeVisible({ timeout: 15000 });
+    const overflow = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      mall: (() => {
+        const el = document.querySelector('.portal-giftmall');
+        return el ? el.scrollWidth - el.clientWidth : 0;
+      })(),
+    }));
+    expect(overflow.mall, `giftmall overflow at ${width}`).toBeLessThanOrEqual(1);
+    expect(overflow.doc, `document overflow at ${width}`).toBeLessThanOrEqual(1);
+    if (width === 390 || width === 320) {
+      await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-${width}.png` });
+    }
   }
-  await page.getByRole('button', { name: '赠送' }).first().click();
+  await page.getByRole('button', { name: /选择包装并购买/ }).first().click();
   const drawer = page.getByRole('dialog', { name: '购买礼品卡' });
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
