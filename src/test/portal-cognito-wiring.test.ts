@@ -383,3 +383,64 @@ describe("portal cognito first batch (W-001)", () => {
       .resolves.toMatchObject({ authenticatorBound: true });
   });
 });
+
+describe("giftcard mall purchase BFF wiring (flag on)", () => {
+  it("purchase/my-gifts/reissue forward to the write surface with the caller key", async () => {
+    const fetchFn = vi.fn(async () => { throw new Error("bwh_must_not_be_called"); });
+    const cognitoWriteFetch = vi.fn(async (path: string) => new Response(
+      JSON.stringify(path.endsWith("/purchase")
+        ? { purchase: {
+            purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
+            code: "A".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
+            themeId: "tech-future", status: "pending", replayed: false,
+          } }
+        : { purchase: {
+            purchaseRef: "gcp_1", code: "B".repeat(32),
+            claimEndAt: "2027-03-14T00:00:00.000Z", status: "pending",
+          } }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ));
+    const cognitoGiftcardMyGiftsFetch = vi.fn(async () => new Response(
+      JSON.stringify({ items: [], stats: { sent: 1, pending: 1, claimed: 0 } }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ));
+    const client = createHttpUserPortalClient({
+      fetchFn: fetchFn as never,
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch: async () => meResponse(),
+      cognitoWriteFetch,
+      cognitoGiftcardMyGiftsFetch,
+    });
+    const session = await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    if (session.status !== "authenticated_preview") throw new Error("expected session");
+    const sessionRef = session.sessionRef ?? "cognito_read_only";
+    const purchase = await client.giftcard.purchase!({
+      sessionRef, offerRef: "offer_30_100", themeId: "tech-future",
+      idempotencyKey: "giftcard-purchase-key-0001",
+    });
+    expect(purchase.code).toBe("A".repeat(32));
+    expect(cognitoWriteFetch).toHaveBeenCalledWith(
+      "/api/write/v1/me/giftcard/purchase", "tok",
+      "giftcard-purchase-key-0001",
+      { offerRef: "offer_30_100", themeId: "tech-future" },
+    );
+    const mine = await client.giftcard.myGifts!({ sessionRef });
+    expect(mine.stats).toEqual({ sent: 1, pending: 1, claimed: 0 });
+    expect(cognitoGiftcardMyGiftsFetch).toHaveBeenCalledWith(
+      "/api/write/v1/me/giftcard/my-gifts", "tok",
+    );
+    const reissued = await client.giftcard.reissue!({
+      sessionRef, purchaseRef: "gcp_1",
+      idempotencyKey: "giftcard-reissue-key-00001",
+    });
+    expect(reissued.code).toBe("B".repeat(32));
+    expect(cognitoWriteFetch).toHaveBeenCalledWith(
+      "/api/write/v1/me/giftcard/my-gifts/gcp_1/reissue", "tok",
+      "giftcard-reissue-key-00001", {},
+    );
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});

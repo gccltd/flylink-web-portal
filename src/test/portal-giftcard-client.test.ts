@@ -261,3 +261,84 @@ test("giftEmail rejects malformed email locally without network", async () => {
   })).rejects.toMatchObject({ code: "invalid_email" });
   expect(fetchFn).not.toHaveBeenCalled();
 });
+
+test("purchase posts offerRef/themeId with the caller idempotency key and parses the claim code", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(201, {
+    purchase: {
+      purchaseRef: "gcp_test1", offerRef: "offer_30_100", priceCoins: 30,
+      code: CODE, claimEndAt: "2027-03-14T00:00:00.000Z",
+      themeId: "black-gold", status: "pending", replayed: false,
+    },
+  }));
+  const result = await client.purchase!({
+    sessionRef: SESSION, offerRef: "offer_30_100", themeId: "black-gold",
+    idempotencyKey: "giftcard-purchase-test-key-0001",
+  });
+  expect(result).toMatchObject({
+    purchaseRef: "gcp_test1", priceCoins: 30, code: CODE,
+    themeId: "black-gold", status: "pending", replayed: false,
+  });
+  const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/portal/giftcard/purchase");
+  expect(JSON.parse(String(init.body))).toEqual({
+    offerRef: "offer_30_100", themeId: "black-gold",
+  });
+  expect(new Headers(init.headers).get("idempotency-key"))
+    .toBe("giftcard-purchase-test-key-0001");
+});
+
+test("purchase maps insufficient paid coins and offer unavailable honestly", async () => {
+  const poor = clientWith(jsonResponse(402, {
+    error: { code: "insufficient_paid_coins" },
+  })).client;
+  await expect(poor.purchase!({
+    sessionRef: SESSION, offerRef: "offer_30_100", themeId: "tech-future",
+  })).rejects.toMatchObject({ code: "insufficient_paid_coins" });
+
+  const gone = clientWith(jsonResponse(400, {
+    error: { code: "offer_unavailable" },
+  })).client;
+  await expect(gone.purchase!({
+    sessionRef: SESSION, offerRef: "offer_30_100", themeId: "tech-future",
+  })).rejects.toMatchObject({ code: "offer_unavailable" });
+
+  // A hollow 200 without a purchase/code is never presented as bought.
+  const hollow = clientWith(jsonResponse(200, { purchase: { purchaseRef: "gcp_x" } })).client;
+  await expect(hollow.purchase!({
+    sessionRef: SESSION, offerRef: "offer_30_100", themeId: "tech-future",
+  })).rejects.toMatchObject({ code: "request_failed" });
+});
+
+test("myGifts GETs the list and stats; reissue posts to the purchase ref", async () => {
+  const list = clientWith(jsonResponse(200, {
+    items: [{
+      purchaseRef: "gcp_test1", offerRef: "offer_30_100", title: "100GB 月度礼品卡",
+      priceCoins: 30, themeId: "tech-future", status: "pending",
+      claimEndAt: "2027-03-14T00:00:00.000Z",
+      createdAt: "2026-12-14T00:00:00.000Z", claimedAt: null,
+    }],
+    stats: { sent: 1, pending: 1, claimed: 0 },
+  }));
+  const mine = await list.client.myGifts!({ sessionRef: SESSION });
+  expect(mine.stats).toEqual({ sent: 1, pending: 1, claimed: 0 });
+  expect(mine.items[0]).toMatchObject({ purchaseRef: "gcp_test1", claimedAt: null });
+  const [listUrl, listInit] = list.fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(listUrl).toBe("/api/portal/giftcard/my-gifts");
+  expect(listInit.method).toBe("GET");
+
+  const reissue = clientWith(jsonResponse(200, {
+    purchase: {
+      purchaseRef: "gcp_test1", code: "B".repeat(32),
+      claimEndAt: "2027-03-14T00:00:00.000Z", status: "pending",
+    },
+  }));
+  const result = await reissue.client.reissue!({
+    sessionRef: SESSION, purchaseRef: "gcp_test1",
+    idempotencyKey: "giftcard-reissue-test-key-0001",
+  });
+  expect(result.code).toBe("B".repeat(32));
+  const [url, init] = reissue.fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/portal/giftcard/my-gifts/gcp_test1/reissue");
+  expect(new Headers(init.headers).get("idempotency-key"))
+    .toBe("giftcard-reissue-test-key-0001");
+});

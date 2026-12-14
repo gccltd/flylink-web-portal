@@ -28,7 +28,9 @@ import {
   portalCognitoSignUp,
   portalCognitoVerifyTotp,
   PORTAL_ASSISTANT_PATH,
+  PORTAL_GIFTCARD_MY_GIFTS_PATH,
   portalAssistantFetch,
+  portalGiftcardMyGiftsFetch,
   portalReadFetch,
   portalWriteFetch,
   readStoredPortalCognitoEmail,
@@ -610,6 +612,32 @@ function mapCognitoMoneyWrite(
       body: { code: record.code, email: record.email, message: record.message },
     };
   }
+  if (path === "/api/portal/giftcard/purchase"
+      && keys === "offerRef,themeId"
+      && refOk(record.offerRef)
+      && typeof record.themeId === "string"
+      && /^[a-z][a-z0-9-]{0,63}$/.test(record.themeId)
+      && keyOk(headerKey)) {
+    // Mall purchase (2026-12-14): paid Coins only, buyer cannot
+    // redeem. Unlike redeem/gift-email the caller's Idempotency-Key
+    // forwards verbatim: a retry of the same confirm must replay the
+    // original purchase, never charge twice.
+    return {
+      path: "/api/write/v1/me/giftcard/purchase",
+      idempotencyKey: headerKey,
+      body: { offerRef: record.offerRef, themeId: record.themeId },
+    };
+  }
+  const giftReissue = /^\/api\/portal\/giftcard\/my-gifts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/reissue$/.exec(path);
+  if (giftReissue && keys === "" && keyOk(headerKey)) {
+    // Reissue mints a fresh claim link and invalidates the old one;
+    // the caller's key forwards so a retry replays the same new link.
+    return {
+      path: `/api/write/v1/me/giftcard/my-gifts/${giftReissue[1]}/reissue`,
+      idempotencyKey: headerKey,
+      body: {},
+    };
+  }
   return null;
 }
 
@@ -733,6 +761,9 @@ export function createHttpUserPortalClient(
       body: { messages: Array<{ role: "user" | "assistant"; text: string }> },
       signal?: AbortSignal) =>
       portalAssistantFetch(path, accessToken, body, signal, options.fetchFn ?? fetch));
+  const cognitoGiftcardMyGifts = options.cognitoGiftcardMyGiftsFetch
+    ?? ((path: string, accessToken: string) =>
+      portalGiftcardMyGiftsFetch(path, accessToken, options.fetchFn ?? fetch));
   const cognitoSignUp = options.cognitoSignUp
     ?? ((email: string, password: string) => portalCognitoSignUp(email, password, options.fetchFn ?? fetch));
   const cognitoConfirmSignUp = options.cognitoConfirmSignUp
@@ -884,6 +915,13 @@ export function createHttpUserPortalClient(
       return mappedWrite.path.startsWith("/api/write/v1/me/checkout/")
         ? normalizeCheckoutWriteResponse(mappedWrite.path, writeResponse)
         : writeResponse;
+    }
+    if (method === "GET" && url.pathname === "/api/portal/giftcard/my-gifts"
+        && [...url.searchParams.keys()].length === 0) {
+      // My-gifts list: a GET on the BFF write surface (purchase
+      // backend owns it there), Bearer only, no Idempotency-Key.
+      return cognitoGiftcardMyGifts(
+        PORTAL_GIFTCARD_MY_GIFTS_PATH, await cognitoAccessToken());
     }
     if (method !== "GET") return unavailable();
     // Commerce model is config-derived and deliberately not on the Worker

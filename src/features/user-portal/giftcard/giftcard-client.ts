@@ -74,6 +74,66 @@ export type PortalGiftcardGiftEmailRequest = {
   signal?: AbortSignal;
 };
 
+// Mall purchase (2026-12-14). The buyer pays with purchased (paid)
+// Coins only — bonus/reward Coins cannot buy a gift card — and the
+// buyer can never redeem their own card; the recipient claims within
+// the claim window (claimEndAt, 90 days from purchase). The caller
+// supplies the Idempotency-Key so a retry of the same confirm (after
+// a timeout or a double click) replays the original purchase instead
+// of charging twice; when omitted the client mints one per call.
+export type PortalGiftcardPurchaseRequest = {
+  sessionRef: string;
+  offerRef: string;
+  /** Backend snapshot theme id; only registered appearances may buy. */
+  themeId: string;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+};
+
+export type PortalGiftcardPurchase = {
+  purchaseRef: string;
+  offerRef: string;
+  priceCoins: number;
+  /** Claim code; whoever holds the claim link can claim. */
+  code: string;
+  claimEndAt: string;
+  themeId: string | null;
+  status: string;
+  replayed: boolean;
+};
+
+export type PortalGiftcardMyGift = {
+  purchaseRef: string;
+  offerRef: string;
+  title: string;
+  priceCoins: number;
+  themeId: string | null;
+  status: string;
+  claimEndAt: string;
+  createdAt: string;
+  claimedAt: string | null;
+};
+
+export type PortalGiftcardMyGifts = {
+  items: PortalGiftcardMyGift[];
+  stats: { sent: number; pending: number; claimed: number };
+};
+
+export type PortalGiftcardReissueRequest = {
+  sessionRef: string;
+  purchaseRef: string;
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+};
+
+/** Reissued claim link material; the previous link stops working. */
+export type PortalGiftcardReissue = {
+  purchaseRef: string;
+  code: string;
+  claimEndAt: string;
+  status: string;
+};
+
 export type PortalGiftcardClient = {
   redeem(input: PortalGiftcardRequest): Promise<PortalGiftcardRedemption>;
   /**
@@ -85,10 +145,19 @@ export type PortalGiftcardClient = {
    */
   giftEmail?(input: PortalGiftcardGiftEmailRequest): Promise<{ sent: true }>;
   previewFace?(code: string, signal?: AbortSignal): Promise<PortalGiftcardPreview>;
+  /** Buy a gift card with paid Coins (POST /api/portal/giftcard/purchase). */
+  purchase?(input: PortalGiftcardPurchaseRequest): Promise<PortalGiftcardPurchase>;
+  /** Sent gifts + stats (GET /api/portal/giftcard/my-gifts). */
+  myGifts?(input: { sessionRef: string; signal?: AbortSignal }): Promise<PortalGiftcardMyGifts>;
+  /** Mint a fresh claim link; the old one is invalidated. */
+  reissue?(input: PortalGiftcardReissueRequest): Promise<PortalGiftcardReissue>;
 };
 
 export type PortalGiftcardErrorCode =
   | "invalid_code"
+  | "insufficient_paid_coins"
+  | "offer_unavailable"
+  | "gift_not_found"
   | "invalid_email"
   | "email_not_configured"
   | "email_send_failed"
@@ -203,6 +272,92 @@ function errorCodeOf(body: unknown): string | null {
   if (typeof error === "string") return error;
   if (isRecord(error) && typeof error.code === "string") return error.code;
   return null;
+}
+
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{16,128}$/u;
+const PURCHASE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
+
+/** ISO timestamp, normalized; the purchase surface may omit millis. */
+function isoTimestamp(value: unknown): string {
+  if (typeof value !== "string" || !value || value.length > 64) return failed();
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return failed();
+  return new Date(parsed).toISOString();
+}
+
+function optionalIsoTimestamp(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return isoTimestamp(value);
+}
+
+function shortString(value: unknown, max = 200): string {
+  if (typeof value !== "string" || !value || value.length > max) return failed();
+  return value;
+}
+
+function purchaseProjection(body: unknown): PortalGiftcardPurchase {
+  if (!isRecord(body) || !isRecord(body.purchase)) return failed();
+  const raw = body.purchase;
+  if (typeof raw.purchaseRef !== "string" || !PURCHASE_REFERENCE.test(raw.purchaseRef)
+      || typeof raw.code !== "string" || !GIFTCARD_CODE_PATTERN.test(raw.code)) {
+    return failed();
+  }
+  return {
+    purchaseRef: raw.purchaseRef,
+    offerRef: shortString(raw.offerRef, 128),
+    priceCoins: units(raw.priceCoins),
+    code: raw.code,
+    claimEndAt: isoTimestamp(raw.claimEndAt),
+    themeId: raw.themeId === null || raw.themeId === undefined
+      ? null : shortString(raw.themeId, 64),
+    status: shortString(raw.status, 64),
+    replayed: raw.replayed === true,
+  };
+}
+
+function myGiftsProjection(body: unknown): PortalGiftcardMyGifts {
+  if (!isRecord(body) || !Array.isArray(body.items) || body.items.length > 500
+      || !isRecord(body.stats)) return failed();
+  const items = body.items.map((entry) => {
+    if (!isRecord(entry)
+        || typeof entry.purchaseRef !== "string"
+        || !PURCHASE_REFERENCE.test(entry.purchaseRef)) return failed();
+    return {
+      purchaseRef: entry.purchaseRef,
+      offerRef: shortString(entry.offerRef, 128),
+      title: shortString(entry.title),
+      priceCoins: units(entry.priceCoins),
+      themeId: entry.themeId === null || entry.themeId === undefined
+        ? null : shortString(entry.themeId, 64),
+      status: shortString(entry.status, 64),
+      claimEndAt: isoTimestamp(entry.claimEndAt),
+      createdAt: isoTimestamp(entry.createdAt),
+      claimedAt: optionalIsoTimestamp(entry.claimedAt),
+    };
+  });
+  return {
+    items,
+    stats: {
+      sent: units(body.stats.sent),
+      pending: units(body.stats.pending),
+      claimed: units(body.stats.claimed),
+    },
+  };
+}
+
+function reissueProjection(body: unknown): PortalGiftcardReissue {
+  if (!isRecord(body) || !isRecord(body.purchase)) return failed();
+  const raw = body.purchase;
+  if (typeof raw.purchaseRef !== "string" || !PURCHASE_REFERENCE.test(raw.purchaseRef)
+      || typeof raw.code !== "string" || !GIFTCARD_CODE_PATTERN.test(raw.code)) {
+    return failed();
+  }
+  return {
+    purchaseRef: raw.purchaseRef,
+    code: raw.code,
+    claimEndAt: isoTimestamp(raw.claimEndAt),
+    status: shortString(raw.status, 64),
+  };
 }
 
 export function createPortalGiftcardClient(options: {
@@ -476,5 +631,162 @@ export function createPortalGiftcardClient(options: {
     }
   }
 
-  return { redeem, previewFace, giftEmail };
+  // Shared transport for the purchase surface (purchase / my-gifts /
+  // reissue), same bounds and error honesty as redeem/giftEmail.
+  async function purchaseSurfaceRequest(input: {
+    path: string;
+    method: "GET" | "POST";
+    sessionRef: string;
+    body?: Record<string, string>;
+    idempotencyKey?: string;
+    signal?: AbortSignal;
+  }): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
+    const caller = input.signal;
+    if (caller?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    caller?.addEventListener("abort", abort, { once: true });
+    const timeout = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      const headers = new Headers({
+        "X-Portal-Session": input.sessionRef,
+        Accept: "application/json",
+      });
+      if (input.method === "POST") headers.set("Content-Type", "application/json");
+      if (input.idempotencyKey) headers.set("Idempotency-Key", input.idempotencyKey);
+      const response = await fetchFn(input.path, {
+        method: input.method,
+        headers,
+        body: input.method === "POST" ? JSON.stringify(input.body ?? {}) : undefined,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) {
+        throw new PortalGiftcardClientError(
+          caller?.aborted ? "request_aborted" : "request_failed", !caller?.aborted);
+      }
+      if (response.redirected || !Number.isSafeInteger(response.status)
+          || response.status < 100 || response.status > 599) return failed();
+      const text = await response.text();
+      if (typeof text !== "string" || text.length > MAX_RESPONSE_BYTES
+          || new TextEncoder().encode(text).length > MAX_RESPONSE_BYTES) return failed();
+      let body: unknown = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+      return { status: response.status, body, retryAfter: response.headers.get("retry-after") };
+    } catch (error) {
+      if (caller?.aborted) throw new PortalGiftcardClientError("request_aborted", false);
+      if (error instanceof PortalGiftcardClientError) throw error;
+      return failed();
+    } finally {
+      clearTimeout(timeout);
+      caller?.removeEventListener("abort", abort);
+    }
+  }
+
+  function throwPurchaseSurfaceError(status: number, body: unknown, retryAfter: string | null): never {
+    const code = errorCodeOf(body);
+    if (status === 402 && code === "insufficient_paid_coins") {
+      throw new PortalGiftcardClientError("insufficient_paid_coins", false);
+    }
+    if (status === 400 && code === "offer_unavailable") {
+      throw new PortalGiftcardClientError("offer_unavailable", false);
+    }
+    if (status === 404 && code === "gift_not_found") {
+      throw new PortalGiftcardClientError("gift_not_found", false);
+    }
+    if (status === 429) {
+      const seconds = Number(retryAfter);
+      throw new PortalGiftcardClientError(
+        "rate_limited", true,
+        Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : null);
+    }
+    // 503 = Worker write gate off; 403 portal_write_not_enabled = the
+    // legacy proxy has no such write; 404 not_found = no BFF relay
+    // route yet. All present as "not enabled", never as success.
+    if (status === 503
+        || (status === 403 && code === "portal_write_not_enabled")
+        || (status === 404 && code === "not_found")) {
+      throw new PortalGiftcardClientError("not_enabled", false);
+    }
+    if (status === 401) {
+      throw new PortalGiftcardClientError("invalid_session", false);
+    }
+    return failed();
+  }
+
+  function validSession(sessionRef: unknown): sessionRef is string {
+    return typeof sessionRef === "string"
+      && sessionRef.trim() === sessionRef
+      && SESSION_REFERENCE.test(sessionRef);
+  }
+
+  function resolveIdempotencyKey(value: string | undefined): string {
+    if (value === undefined) return `giftcard-${crypto.randomUUID()}`;
+    if (!IDEMPOTENCY_KEY.test(value)) {
+      throw new PortalGiftcardClientError("request_failed", false);
+    }
+    return value;
+  }
+
+  async function purchase(
+    input: PortalGiftcardPurchaseRequest,
+  ): Promise<PortalGiftcardPurchase> {
+    if (!input || !validSession(input.sessionRef)
+        || typeof input.offerRef !== "string" || !input.offerRef
+        || input.offerRef.length > 128 || input.offerRef.trim() !== input.offerRef
+        || typeof input.themeId !== "string" || !input.themeId
+        || input.themeId.length > 64 || input.themeId.trim() !== input.themeId
+        || (input.signal !== undefined && !(input.signal instanceof AbortSignal))) {
+      throw new PortalGiftcardClientError("offer_unavailable", false);
+    }
+    const { status, body, retryAfter } = await purchaseSurfaceRequest({
+      path: "/api/portal/giftcard/purchase",
+      method: "POST",
+      sessionRef: input.sessionRef,
+      body: { offerRef: input.offerRef, themeId: input.themeId },
+      idempotencyKey: resolveIdempotencyKey(input.idempotencyKey),
+      signal: input.signal,
+    });
+    if (status === 200 || status === 201) return purchaseProjection(body);
+    return throwPurchaseSurfaceError(status, body, retryAfter);
+  }
+
+  async function myGifts(
+    input: { sessionRef: string; signal?: AbortSignal },
+  ): Promise<PortalGiftcardMyGifts> {
+    if (!input || !validSession(input.sessionRef)
+        || (input.signal !== undefined && !(input.signal instanceof AbortSignal))) {
+      throw new PortalGiftcardClientError("invalid_session", false);
+    }
+    const { status, body, retryAfter } = await purchaseSurfaceRequest({
+      path: "/api/portal/giftcard/my-gifts",
+      method: "GET",
+      sessionRef: input.sessionRef,
+      signal: input.signal,
+    });
+    if (status === 200) return myGiftsProjection(body);
+    return throwPurchaseSurfaceError(status, body, retryAfter);
+  }
+
+  async function reissue(
+    input: PortalGiftcardReissueRequest,
+  ): Promise<PortalGiftcardReissue> {
+    if (!input || !validSession(input.sessionRef)
+        || typeof input.purchaseRef !== "string"
+        || !PURCHASE_REFERENCE.test(input.purchaseRef)
+        || (input.signal !== undefined && !(input.signal instanceof AbortSignal))) {
+      throw new PortalGiftcardClientError("gift_not_found", false);
+    }
+    const { status, body, retryAfter } = await purchaseSurfaceRequest({
+      path: `/api/portal/giftcard/my-gifts/${input.purchaseRef}/reissue`,
+      method: "POST",
+      sessionRef: input.sessionRef,
+      body: {},
+      idempotencyKey: resolveIdempotencyKey(input.idempotencyKey),
+      signal: input.signal,
+    });
+    if (status === 200 || status === 201) return reissueProjection(body);
+    return throwPurchaseSurfaceError(status, body, retryAfter);
+  }
+
+  return { redeem, previewFace, giftEmail, purchase, myGifts, reissue };
 }
