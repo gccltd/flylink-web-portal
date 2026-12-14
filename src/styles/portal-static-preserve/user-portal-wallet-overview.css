@@ -137,7 +137,7 @@
   align-items: baseline;
   gap: 8px;
   color: var(--wallet-title);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -301,7 +301,7 @@
   color: var(--wallet-brand);
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -444,7 +444,7 @@
 
 .portal-v2-shell .portal-wallet-recharge__arrival strong {
   color: var(--wallet-title);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
@@ -469,7 +469,7 @@
   padding: 0 28px;
   cursor: pointer;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   transition: background-color 140ms ease, opacity 140ms ease;
 }
@@ -818,7 +818,7 @@
 
 .portal-v2-shell[data-portal-theme] .portal-commerce-layout--wallet .portal-wallet-overview .portal-wallet-guide__rule-text strong {
   color: var(--wallet-title);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -843,7 +843,7 @@
   margin: 0;
   padding: 0 0 16px 54px;
   color: var(--wallet-body);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -904,7 +904,7 @@
   margin: 0;
   padding: 0 0 14px;
   color: var(--wallet-body);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -953,7 +953,7 @@
   padding: 0 16px;
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 140ms ease;
@@ -1066,5 +1066,5 @@
   box-shadow: none;
   padding: 14px 0;
   color: var(--wallet-muted);
-  font-size: 13px;
+  font-size: 14px;
 }

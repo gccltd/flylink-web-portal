@@ -235,7 +235,7 @@ test('peer buttons and descriptions share sizes across pages', async ({ page }) 
   await page.goto('/web/?v=wallet#portal=wallet', { waitUntil: 'load' });
   await expect(page.getByText('钱包使用指南')).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(1000);
-  expect((await fontOf(page, '.portal-wallet-guide li > strong'))?.size).toBe(16);
+  expect((await fontOf(page, '.portal-wallet-guide__rule-text strong'))?.size).toBe(16);
   expect((await fontOf(page, '.portal-wallet-view-all'))?.size).toBe(14);
 
   await page.goto('/web/?v=orders#portal=orders', { waitUntil: 'load' });

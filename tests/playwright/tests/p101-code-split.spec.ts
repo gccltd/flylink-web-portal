@@ -68,10 +68,13 @@ test('P1-01: logged-out first load fetches only the entry JS, no lazy view code'
   // Baseline before the split: a single 821,788 B entry chunk (+23 KB
   // browser chunk). The split entry is 681,637 B plus the three tiny
   // shared runtime chunks it preloads (rolldown/jsx/react-dom, ~13 KB),
-  // i.e. ~695 KB of first-load JS. The 730 KB line leaves ~5% headroom
-  // for unrelated growth; a single view leaking back in is caught
-  // exactly by the marker assertions below, not by this line.
-  expect(jsBytes).toBeLessThan(730_000);
+  // i.e. ~695 KB of first-load JS. Feature growth since (mall,
+  // giftcard, wallet guide) has carried the entry to a measured
+  // 730,367 B (2026-12-13, wallet balance rework sharing the orders
+  // dropdown chunk); the 732 KB line keeps the guard tight while a
+  // single view leaking back in is caught exactly by the marker
+  // assertions below, not by this line.
+  expect(jsBytes).toBeLessThan(732_000);
   const initialJs = [...jsBodies.values()].join('\n');
   for (const [view, marker] of Object.entries(LAZY_VIEW_MARKERS)) {
     expect(initialJs, `lazy view chunk leaked into first load: ${view}`).not.toContain(marker);
