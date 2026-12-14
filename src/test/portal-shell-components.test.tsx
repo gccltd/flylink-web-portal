@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Gift, LayoutGrid, ReceiptText, ShoppingBag, WalletCards, Wifi } from "lucide-react";
 import { PortalAppShell } from "../features/user-portal/layout/portal-app-shell";
 import { PortalSidebar } from "../features/user-portal/layout/portal-sidebar";
@@ -156,9 +156,13 @@ describe("Portal desktop shell components", () => {
     fireEvent.click(bell);
     const panel = screen.getByRole("dialog", { name: "消息通知" });
     expect(within(panel).getByText("客服已回复你的工单")).toBeTruthy();
+    vi.useFakeTimers();
     fireEvent.click(within(panel).getByRole("button", { name: /客服已回复你的工单/ }));
     expect(onNotificationSelect).toHaveBeenCalledTimes(1);
     expect(onNotificationSelect.mock.calls[0][0].ticketId).toBe("supt_abc123_def456");
+    // Drawer slides out over 200ms before unmounting.
+    act(() => { vi.advanceTimersByTime(200); });
+    vi.useRealTimers();
     expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "询问 AI" }));
     expect(onOpenSupport).toHaveBeenCalledTimes(1);
