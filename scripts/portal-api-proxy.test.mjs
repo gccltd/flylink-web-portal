@@ -748,3 +748,58 @@ test("relay-bound surfaces fail closed 503 when the ingress env key is missing",
   assert.equal(supportReadRes.statusCode, 503);
   assert.equal(calls, 0);
 });
+
+test("giftcard gift-email forwards to the relay with server-injected ingress, bearer + idempotency", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({
+        status: 503,
+        body: { error: { code: "email_not_configured", message: "not configured" } },
+      });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/gift-email",
+    method: "POST",
+    body: { code: "A".repeat(32), email: "friend@example.com", message: "hi" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-synthetic-key-0001",
+      "x-flylink-ingress-key": "browser-forged-key",
+      cookie: "__Host-PortalSession=" + "a".repeat(43),
+    },
+  }), res);
+  // Honest 503 from the Worker passes through; nothing pretends sent.
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error.code, "email_not_configured");
+  assert.equal(captured.length, 1);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/write/v1/me/giftcard/gift-email",
+  );
+  assert.match(captured[0].options.headers.get("authorization"), /^Bearer /);
+  assert.equal(captured[0].options.headers.get("idempotency-key"), "giftcard-synthetic-key-0001");
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+
+  // Missing Bearer / idempotency fail closed locally, no upstream call.
+  const noBearer = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/giftcard/gift-email",
+    method: "POST",
+    body: { code: "A".repeat(32), email: "friend@example.com", message: "" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "giftcard-synthetic-key-0001",
+      authorization: undefined,
+    },
+  }), noBearer);
+  assert.equal(noBearer.statusCode, 401);
+  assert.equal(captured.length, 1);
+});

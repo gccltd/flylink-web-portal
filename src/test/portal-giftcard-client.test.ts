@@ -200,3 +200,64 @@ test("preview generic failure, rate limit and gate-off map without leaking", asy
   })).client;
   await expect(gated.previewFace!(CODE)).rejects.toMatchObject({ code: "not_enabled" });
 });
+
+test("giftEmail posts code/email/message and resolves only on sent:true", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(200, { sent: true }));
+  const result = await client.giftEmail!({
+    sessionRef: SESSION, code: CODE,
+    email: " friend@example.com ", message: " 生日快乐 ",
+  });
+  expect(result).toEqual({ sent: true });
+  const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/portal/giftcard/gift-email");
+  expect(JSON.parse(String(init.body))).toEqual({
+    code: CODE, email: "friend@example.com", message: "生日快乐",
+  });
+});
+
+test("giftEmail maps unconfigured/send-failed/invalid honestly, never as sent", async () => {
+  const unconfigured = clientWith(jsonResponse(503, {
+    error: { code: "email_not_configured", message: "not configured" },
+  })).client;
+  await expect(unconfigured.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "friend@example.com",
+  })).rejects.toMatchObject({ code: "email_not_configured" });
+
+  const sendFailed = clientWith(jsonResponse(502, {
+    error: { code: "email_send_failed" },
+  })).client;
+  await expect(sendFailed.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "friend@example.com",
+  })).rejects.toMatchObject({ code: "email_send_failed" });
+
+  const invalidEmail = clientWith(jsonResponse(400, {
+    error: { code: "invalid_email" },
+  })).client;
+  await expect(invalidEmail.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "friend@example.com",
+  })).rejects.toMatchObject({ code: "invalid_email" });
+
+  const claimed = clientWith(jsonResponse(400, {
+    error: { code: "giftcard_code_invalid" },
+  })).client;
+  await expect(claimed.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "friend@example.com",
+  })).rejects.toMatchObject({ code: "invalid_code" });
+
+  // A 200 without sent:true is not presented as success.
+  const hollow = clientWith(jsonResponse(200, {})).client;
+  await expect(hollow.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "friend@example.com",
+  })).rejects.toMatchObject({ code: "request_failed" });
+});
+
+test("giftEmail rejects malformed email locally without network", async () => {
+  const { fetchFn, client } = clientWith(jsonResponse(200, { sent: true }));
+  await expect(client.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "not-an-email",
+  })).rejects.toBeInstanceOf(PortalGiftcardClientError);
+  await expect(client.giftEmail!({
+    sessionRef: SESSION, code: CODE, email: "not-an-email",
+  })).rejects.toMatchObject({ code: "invalid_email" });
+  expect(fetchFn).not.toHaveBeenCalled();
+});

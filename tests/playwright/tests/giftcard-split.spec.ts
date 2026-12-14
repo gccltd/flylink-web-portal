@@ -68,6 +68,10 @@ test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page },
   await expect(page.getByText('兑换说明')).toBeVisible();
   await expect(page.getByText('常见问题')).toBeVisible();
   await expect(page.getByRole('button', { name: /前往支持中心/ })).toBeVisible();
+  // Gift-by-email (optional delivery channel) entry is present.
+  await expect(page.getByText('赠送给朋友（可选邮箱）')).toBeVisible();
+  await expect(page.getByText(/邮箱只是投递方式/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '发送领取邮件' })).toBeVisible();
 
   // 60/40 split: main wider than side, side right of main, divider present.
   const main = await page.locator('.portal-giftcard-main').boundingBox();
@@ -89,7 +93,7 @@ test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page },
   expect(sectionStyle.shadow).toBe('none');
 
   // Input/button same height, 52–56px, 14px gap.
-  const inputBox = await page.locator('.portal-giftcard-input-box').boundingBox();
+  const inputBox = await page.locator('.portal-giftcard-form .portal-giftcard-input-box').boundingBox();
   const btnBox = await page.getByRole('button', { name: '立即兑换' }).boundingBox();
   expect(inputBox && btnBox).toBeTruthy();
   expect(Math.abs(inputBox!.height - btnBox!.height)).toBeLessThanOrEqual(1);
