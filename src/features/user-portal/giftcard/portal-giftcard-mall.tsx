@@ -194,7 +194,7 @@ export function PortalGiftcardMall(props: Props) {
   useEffect(() => {
     if (!selected && !themePreviewId) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || novaPreview) return;
       if (themePreviewId) closeThemePreview();
       else setSelected(null);
     };
