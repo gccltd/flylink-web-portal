@@ -7628,7 +7628,7 @@
 .portal-v2-shell .portal-giftmall__card p { margin: 0; color: #7586a2; }
 .portal-v2-shell .portal-giftmall__meta { font-size: 12px; }
 .portal-v2-shell .portal-giftmall__card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.portal-v2-shell .portal-giftmall__card-foot strong { font-size: 18px; color: #2878f0; }
+.portal-v2-shell .portal-giftmall__card-foot strong { font-size: 20px; color: #2878f0; }
 .portal-v2-shell .portal-giftmall__card-foot button { border: 1px solid #2878f0; border-radius: 10px; background: #2878f0; color: #ffffff; padding: 9px 22px; font-weight: 600; cursor: pointer; }
 .portal-v2-shell .portal-giftmall__notice { display: flex; align-items: center; gap: 8px; border: 1px solid #dce5f2; border-radius: 13px; background: #f4f8fe; padding: 16px; color: #7586a2; margin: 0; }
 .portal-v2-shell .portal-giftmall__notice svg { width: 18px; height: 18px; flex: 0 0 auto; color: #2878f0; }
@@ -7640,7 +7640,7 @@
 .portal-v2-shell .portal-giftmall__scrim { position: fixed; inset: 0; z-index: 200; background: rgba(23, 43, 80, 0.45); display: flex; justify-content: flex-end; }
 .portal-v2-shell .portal-giftmall__drawer { width: min(560px, 100vw); min-width: min(480px, 100vw); height: 100%; overflow-y: auto; background: #ffffff; padding: 22px; display: grid; align-content: start; gap: 16px; box-shadow: -12px 0 32px rgba(23, 43, 80, 0.18); }
 .portal-v2-shell .portal-giftmall__drawer-head { display: flex; align-items: center; justify-content: space-between; }
-.portal-v2-shell .portal-giftmall__drawer-head h3 { margin: 0; font-size: 18px; }
+.portal-v2-shell .portal-giftmall__drawer-head h3 { margin: 0; font-size: 16px; }
 .portal-v2-shell .portal-giftmall__drawer-head button { border: 0; background: transparent; cursor: pointer; color: #7586a2; padding: 6px; }
 .portal-v2-shell .portal-giftmall__steps { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
 .portal-v2-shell .portal-giftmall__steps li { border-radius: 999px; background: #f4f8fe; color: #7586a2; padding: 6px 14px; font-weight: 600; font-size: 13px; }
