@@ -8,10 +8,12 @@
 //
 // Appearances are decoupled from products: any appearance can wrap
 // any product. The backend batch snapshot currently knows three
-// theme ids (tech-future / cute-flink / black-gold); the six mall
-// appearances map onto those three for the Nova preview until the
-// backend/Admin registers the remaining appearance ids — that gap is
-// recorded in the P0 audit, not hidden by inventing snapshot ids.
+// theme ids (tech-future / cute-flink / black-gold), so only the
+// three matching mall appearances carry a snapshotThemeId and can
+// run the Nova dynamic preview. The other three (scene / hologram /
+// festival) are shown with an explicit 待接入 status and reuse the
+// nearest formal theme art for their thumbnail — no snapshot id is
+// invented for them (P1-R2 honesty boundary).
 
 import type { PortalCoinOffer } from "../commerce/api-contract";
 import type { PortalGiftcardThemeId } from "./giftcard-theme";
@@ -61,6 +63,44 @@ export function giftcardMallProductOf(offer: PortalCoinOffer): GiftcardMallProdu
   };
 }
 
+
+const CATEGORY_NAME: Record<GiftcardMallCategory, { zh: string; en: string }> = {
+  month: { zh: "月度", en: "Monthly" },
+  quarter: { zh: "季度", en: "Quarterly" },
+  year: { zh: "年度", en: "Yearly" },
+  limited: { zh: "限定", en: "Limited" },
+};
+
+/** Card name in the 「50GB 月度礼品卡」 shape, derived from catalog
+ * traffic + category only; falls back to the server title. */
+export function giftcardMallDisplayName(product: GiftcardMallProduct, zh: boolean): string {
+  if (product.trafficGb === null) return zh ? product.titleZh : product.titleEn;
+  const category = CATEGORY_NAME[product.category][zh ? "zh" : "en"];
+  return zh
+    ? `${product.trafficGb}GB ${category}礼品卡`
+    : `${product.trafficGb}GB ${category} Gift Card`;
+}
+
+/** Traffic headline rendered dynamically on the card face. */
+export function giftcardMallTrafficLabel(product: GiftcardMallProduct, zh: boolean): string {
+  if (product.trafficGb === null) return zh ? product.titleZh : product.titleEn;
+  if (product.category === "limited") return `${product.trafficGb}GB`;
+  return zh ? `${product.trafficGb}GB/月` : `${product.trafficGb}GB/mo`;
+}
+
+/** What the recipient gets, from catalog fields only. */
+export function giftcardMallFriendBenefit(product: GiftcardMallProduct, zh: boolean): string {
+  if (product.trafficGb === null) return zh ? product.titleZh : product.titleEn;
+  if (product.category === "limited") {
+    const base = zh ? `${product.trafficGb}GB 流量` : `${product.trafficGb}GB data`;
+    return product.neverExpires ? `${base} · ${zh ? "不过期" : "never expires"}` : base;
+  }
+  const category = CATEGORY_NAME[product.category][zh ? "zh" : "en"];
+  return zh
+    ? `${product.trafficGb}GB/月 · ${category}套餐`
+    : `${product.trafficGb}GB/mo · ${category} plan`;
+}
+
 export type GiftcardMallAppearanceId =
   | "tech-future"
   | "scene"
@@ -73,9 +113,13 @@ export type GiftcardMallAppearance = {
   id: GiftcardMallAppearanceId;
   nameZh: string;
   nameEn: string;
-  /** Nova snapshot theme used for the dynamic preview. */
-  previewThemeId: PortalGiftcardThemeId;
-  /** Card-face gradient (presentation only, lazy CSS — no image). */
+  /** Backend snapshot theme id, or null while unregistered （待接入）.
+   * Only non-null appearances may run the Nova dynamic preview. */
+  snapshotThemeId: PortalGiftcardThemeId | null;
+  /** Formal theme art (WebP). Business text is rendered dynamically
+   * on top — no price/traffic/QR is baked into the image. */
+  art: string;
+  /** Card-face overlay gradient (presentation only). */
   gradient: string;
   accent: string;
 };
@@ -83,37 +127,37 @@ export type GiftcardMallAppearance = {
 export const GIFTCARD_MALL_APPEARANCES: readonly GiftcardMallAppearance[] = [
   {
     id: "tech-future", nameZh: "科技未来", nameEn: "Tech Future",
-    previewThemeId: "tech-future",
+    snapshotThemeId: "tech-future", art: "/assets/giftcard-themes/tech-future.webp",
     gradient: "linear-gradient(135deg,#0b2a6b 0%,#2878f0 55%,#66e6ff 100%)",
     accent: "#2878f0",
   },
   {
     id: "scene", nameZh: "场景氛围", nameEn: "Scene Mood",
-    previewThemeId: "cute-flink",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/cute-flink.webp",
     gradient: "linear-gradient(135deg,#123a5c 0%,#2a9d8f 55%,#a7e8bd 100%)",
     accent: "#2a9d8f",
   },
   {
     id: "cute-animal", nameZh: "萌系动物", nameEn: "Cute Animal",
-    previewThemeId: "cute-flink",
+    snapshotThemeId: "cute-flink", art: "/assets/giftcard-themes/cute-flink.webp",
     gradient: "linear-gradient(135deg,#7b2d8b 0%,#e0459e 55%,#ffc2f2 100%)",
     accent: "#e0459e",
   },
   {
-    id: "black-business", nameZh: "黑色经典商务", nameEn: "Black Business",
-    previewThemeId: "black-gold",
+    id: "black-business", nameZh: "黑金商务", nameEn: "Black Business",
+    snapshotThemeId: "black-gold", art: "/assets/giftcard-themes/black-gold.webp",
     gradient: "linear-gradient(135deg,#101114 0%,#2b2b30 55%,#8a6d3b 100%)",
     accent: "#b08d57",
   },
   {
     id: "hologram", nameZh: "全息科技", nameEn: "Hologram Tech",
-    previewThemeId: "tech-future",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/tech-future.webp",
     gradient: "linear-gradient(135deg,#1b1055 0%,#6846e9 55%,#66e6ff 100%)",
     accent: "#6846e9",
   },
   {
     id: "festival", nameZh: "节日限定", nameEn: "Festival Limited",
-    previewThemeId: "black-gold",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/black-gold.webp",
     gradient: "linear-gradient(135deg,#5c0e14 0%,#c0392b 55%,#f5b041 100%)",
     accent: "#c0392b",
   },
