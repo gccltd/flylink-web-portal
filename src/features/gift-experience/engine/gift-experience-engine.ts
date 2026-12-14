@@ -1,4 +1,5 @@
-// Gift card unboxing engine — faithful Nova source integration.
+// Gift Experience engine — faithful Nova source integration (P1,
+// incorporating the #89 faithful-layers work).
 //
 // Yi's ruling (2026-12-14): the full Flink-StarGift-Nova source
 // effect replaces the simplified port. Everything the source has
@@ -27,13 +28,15 @@
 // Portal adaptations kept: per-theme packaging geometry
 // (tech hologram rings / Flink robot ears+antenna+face /
 // black-gold trim+pedestal), dynamic card face texture (real
-// face value, brand line only, no baked amount, no theme name),
-// no audio ever. Loaded via dynamic import only, so three.js
+// face value, brand line only, no baked amount, no theme name).
+// Sound lives in gift-experience-sound.ts (default muted). Loaded
+// via dynamic import only, so three.js
 // never enters the first-screen bundle.
 
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { PortalGiftcardThemeId } from "../giftcard-theme";
+import type { PortalGiftcardThemeId } from "../../user-portal/giftcard/giftcard-theme";
+import { GIFT_EXPERIENCE_TIMELINE } from "../gift-experience-config";
 import {
   NOVA_SCHEMES, SkyPainter, at, cachedSky, cubic, fieldAnimation,
   frontLight, pulse, ramp, rayTexture, star, storeSky,
@@ -41,13 +44,13 @@ import {
 } from "./nova-sky";
 import { celebration } from "./nova-celebration";
 
-export type GiftcardUnboxLayers = {
+export type GiftExperienceLayers = {
   sky: HTMLCanvasElement;
   field: HTMLCanvasElement;
   lights: HTMLCanvasElement;
 };
 
-export type GiftcardUnboxFace = {
+export type GiftExperienceFace = {
   /** Brand line, e.g. "Flink · 礼品卡". Never a theme name. */
   brand: string;
   /** Real face value headline, e.g. "500 Coins" / "50GB/月 · 30 天". */
@@ -56,28 +59,43 @@ export type GiftcardUnboxFace = {
   badge: string | null;
 };
 
-export type GiftcardUnboxStats = {
+export type GiftExperienceStats = {
   frames: number;
   avgMs: number;
   p95Ms: number;
   maxMs: number;
   dpr: number;
   tier: number;
+  /** Bloom pass active (Nova render-target composite). */
+  bloom: boolean;
+  /** Celebration fully faded by this phase second (< card settle). */
+  celebrationFadeEnd: number;
 };
 
-export type GiftcardUnboxEngine = {
+export type GiftExperienceEngine = {
   /** Compile shaders + upload textures; call during idle time. */
   prewarm(): void;
   /** Redraw the dynamic card face (cheap; uploads on next frame). */
-  setFace(face: GiftcardUnboxFace): void;
+  setFace(face: GiftExperienceFace): void;
   /** Start the opening timeline. onOpened fires once at settle. */
   play(onOpened: () => void): void;
+  /** Reset to idle and play again (重播). */
+  replay(onOpened: () => void): void;
+  /** Back to the idle box without playing. */
+  reset(): void;
   /** Jump straight to the settled card. */
   skip(): void;
   resize(width: number, height: number): void;
+  /** Release RAF/listeners/WebGL resources. Idempotent. */
   dispose(): void;
-  stats(): GiftcardUnboxStats;
+  stats(): GiftExperienceStats;
 };
+
+// Back-compat aliases for the pre-P1 names.
+export type GiftcardUnboxLayers = GiftExperienceLayers;
+export type GiftcardUnboxFace = GiftExperienceFace;
+export type GiftcardUnboxStats = GiftExperienceStats;
+export type GiftcardUnboxEngine = GiftExperienceEngine;
 
 const THEME_INDEX: Record<PortalGiftcardThemeId, number> = {
   "tech-future": 0,
@@ -99,10 +117,10 @@ const FACE_PALETTES = [
 ];
 
 
-const OPENED_AT = 3.4; // card settled ~2.68s; dialog follows at 3.4s
+const OPENED_AT = GIFT_EXPERIENCE_TIMELINE.completeAt; // settle 2.68s, complete 3.4s
 const DPR_TIERS = [1, 0.85, 0.7, 0.55];
 
-function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftcardUnboxFace) {
+function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const w = canvas.width;
@@ -425,13 +443,13 @@ void main(){
  gl_FragColor=vec4(c,1.);
 }`;
 
-export function createGiftcardUnboxEngine(
+export function createGiftExperienceEngine(
   canvas: HTMLCanvasElement,
   themeId: PortalGiftcardThemeId,
-  face: GiftcardUnboxFace,
-  layers: GiftcardUnboxLayers,
+  face: GiftExperienceFace,
+  layers: GiftExperienceLayers,
   hooks: { onSkyReady?: () => void; onRequestOpen?: () => void } = {},
-): GiftcardUnboxEngine | null {
+): GiftExperienceEngine | null {
   const theme = THEME_INDEX[themeId];
   const gl = canvas.getContext("webgl2", {
     alpha: true,
@@ -739,6 +757,17 @@ export function createGiftcardUnboxEngine(
   let height = 400;
   let baseDpr = 1;
   let tier = 0;
+  try {
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererName = debug
+      ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) ?? "")
+      : "";
+    // Software GL (headless/CI): start at the lowest DPR tier so the
+    // faithful layers stay interactive; visuals unchanged.
+    if (/swiftshader|llvmpipe|software/i.test(rendererName)) {
+      tier = DPR_TIERS.length - 1;
+    }
+  } catch { /* keep tier 0 */ }
   let disposed = false;
   let raf = 0;
   let lastTick = 0;
@@ -1164,6 +1193,22 @@ export function createGiftcardUnboxEngine(
       frameTimes.length = 0;
       requestLoop();
     },
+    replay(onOpened) {
+      if (disposed) return;
+      state = "idle";
+      openedFired = false;
+      turn = pitch = wantX = wantY = 0;
+      this.play(onOpened);
+    },
+    reset() {
+      if (disposed) return;
+      state = "idle";
+      openedFired = false;
+      openedCallback = null;
+      turn = pitch = wantX = wantY = 0;
+      renderFrame(performance.now() * 0.001, -1);
+      requestLoop();
+    },
     skip() {
       if (disposed || state === "opened") return;
       if (skyPainter) stepSky(Number.POSITIVE_INFINITY);
@@ -1177,7 +1222,7 @@ export function createGiftcardUnboxEngine(
       requestLoop();
     },
     resize,
-    stats(): GiftcardUnboxStats {
+    stats(): GiftExperienceStats {
       const sorted = [...frameTimes].sort((a, b) => a - b);
       const avg = sorted.length
         ? sorted.reduce((sum, v) => sum + v, 0) / sorted.length : 0;
@@ -1188,9 +1233,12 @@ export function createGiftcardUnboxEngine(
         maxMs: sorted.length ? Math.round(sorted[sorted.length - 1] * 100) / 100 : 0,
         dpr: Math.round(baseDpr * DPR_TIERS[tier] * 100) / 100,
         tier,
+        bloom: true,
+        celebrationFadeEnd: GIFT_EXPERIENCE_TIMELINE.celebrationFadeEnd,
       };
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       if (skyTimer) window.clearTimeout(skyTimer);
       if (raf) cancelAnimationFrame(raf);
@@ -1221,3 +1269,5 @@ export function createGiftcardUnboxEngine(
     },
   };
 }
+
+export const createGiftcardUnboxEngine = createGiftExperienceEngine;

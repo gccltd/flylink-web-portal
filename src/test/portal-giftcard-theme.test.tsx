@@ -255,7 +255,7 @@ test("unbox stage is fullscreen with per-theme packaging; continue dismisses", (
 
 test("nova celebration: source pieces draw, then fade out before card settle", async () => {
   const { celebration } = await import(
-    "../features/user-portal/giftcard/unbox/nova-celebration");
+    "../features/gift-experience/engine/nova-celebration");
   const env = {
     w: 1440, h: 900, dpr: 1, cx: 720, cy: 423, unit: 158,
     wide: false, cardW: 635, cardH: 376,
