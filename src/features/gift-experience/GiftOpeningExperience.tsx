@@ -131,6 +131,7 @@ export function GiftOpeningExperience({
   faceRef.current = face;
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
   const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef<() => Promise<void>>(async () => {});
   const shouldAutoPlay = autoPlay ?? mode !== "preview";
@@ -279,6 +280,7 @@ export function GiftOpeningExperience({
 
   async function open() {
     if (phaseRef.current !== "idle") return;
+    phaseRef.current = "opening";
     setLocked(active);
     completedRef.current = false;
     soundRef.current?.play(config.soundTheme);
@@ -316,17 +318,6 @@ export function GiftOpeningExperience({
     void open();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAutoPlay, engineReady, fallback, dismissed]);
-
-  function skip() {
-    if (phaseRef.current !== "opening") return;
-    soundRef.current?.stop();
-    if (engineRef.current && !fallback) {
-      engineRef.current.skip(); // fires onComplete via play callback
-      if (!completedRef.current) fireComplete();
-    } else {
-      fireComplete();
-    }
-  }
 
   function replay() {
     if (phaseRef.current === "opening") return;
@@ -438,19 +429,7 @@ export function GiftOpeningExperience({
   const dock = (
     <div className="gift-experience__dock">
       {phase === "idle" && !shouldAutoPlay ? (
-        <button
-          type="button"
-          className="portal-giftcard-unbox__action"
-          onClick={() => void open()}
-        >
-          <Gift aria-hidden="true" />
-          {zh ? "开启礼盒" : "Open the gift box"}
-        </button>
-      ) : null}
-      {phase === "opening" ? (
-        <button type="button" className="portal-giftcard-unbox__skip" onClick={skip}>
-          {zh ? "跳过动画" : "Skip animation"}
-        </button>
+        <p className="gift-experience__hint">{zh ? "点击礼盒开启" : "Tap the gift box to open"}</p>
       ) : null}
       {phase === "opened" ? (
         <>
@@ -486,8 +465,46 @@ export function GiftOpeningExperience({
     "data-phase": phase,
     "data-sound": soundOn ? "on" : "off",
     style: config.cssVars as CSSProperties,
+    tabIndex: phase === "idle" && !shouldAutoPlay ? 0 : undefined,
     onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === "Escape" && phaseRef.current === "opening") skip();
+      if ((event.key === "Enter" || event.key === " ")
+        && phaseRef.current === "idle" && !shouldAutoPlay) {
+        event.preventDefault();
+        void open();
+      }
+    },
+    onPointerDown: (event: React.PointerEvent) => {
+      tapRef.current = { x: event.clientX, y: event.clientY };
+    },
+    onClick: (event: React.MouseEvent) => {
+      // The gift box itself is the open control (no capsule button):
+      // a tap (not a drag-rotate) inside the box bounds opens it.
+      // Engine tap handling covers the GL path too; open() is
+      // phase-guarded, and this covers pre-engine + fallback.
+      if (phaseRef.current !== "idle" || shouldAutoPlay) return;
+      if ((event.target as HTMLElement).closest("button, nav, a")) return;
+      const down = tapRef.current;
+      if (down && Math.abs(event.clientX - down.x) + Math.abs(event.clientY - down.y) > 9) return;
+      const stage = stageRef.current;
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      if (fallback) {
+        const box = stage.querySelector(".gift-experience__fallback-box");
+        const br = box?.getBoundingClientRect();
+        if (!br || event.clientX < br.left || event.clientX > br.right
+          || event.clientY < br.top || event.clientY > br.bottom) return;
+      } else {
+        const wide = rect.height <= 570 && rect.width / rect.height >= 1.3;
+        const unit = wide
+          ? Math.min(rect.width * 0.114, rect.height * 0.176)
+          : Math.min(rect.width * 0.198, rect.height * 0.127, 186);
+        const cx = rect.width / 2;
+        const cy = rect.height * (wide ? 0.514 : 0.47);
+        if (Math.abs(x - cx) > unit * 1.96 || Math.abs(y - cy) > unit * 1.98) return;
+      }
+      void open();
     },
   };
 
@@ -499,7 +516,13 @@ export function GiftOpeningExperience({
         data-fallback={fallback}
       >
         {chrome}
-        <div className="gift-experience__fallback-box" aria-hidden="true">
+        <button
+          type="button"
+          className="gift-experience__fallback-box"
+          aria-label={zh ? "开启礼盒" : "Open the gift box"}
+          disabled={phase !== "idle" || shouldAutoPlay}
+          onClick={() => void open()}
+        >
           <img
             className="gift-experience__fallback-base"
             src={config.fallbackWebp.base}
@@ -512,7 +535,7 @@ export function GiftOpeningExperience({
             alt=""
             draggable={false}
           />
-        </div>
+        </button>
         <PortalGiftcardThemeCard
           locale={locale}
           theme={snapshot}
@@ -521,7 +544,6 @@ export function GiftOpeningExperience({
           badge={face.badge}
           unboxing={phase !== "idle"}
           unboxingKey={cssKey}
-          hideSkip
         />
         {dock}
       </div>

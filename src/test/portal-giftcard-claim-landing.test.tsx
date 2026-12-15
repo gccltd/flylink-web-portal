@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
@@ -19,8 +19,10 @@ test("captured link code unboxes first; sign-in actions inside stage, no code ec
     />,
   );
   expect(document.body.textContent).not.toContain(CODE);
+  vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
+  vi.useRealTimers();
   const stage = container.querySelector(".gift-experience");
   const signIn = screen.getByRole("button", { name: "登录领取" });
   expect(stage?.contains(signIn)).toBe(true);

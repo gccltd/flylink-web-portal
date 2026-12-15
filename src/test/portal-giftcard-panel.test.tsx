@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
@@ -26,8 +26,10 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 // Captured-code flow: unboxing first (CSS fallback under jsdom),
 // then the confirm step. Nothing redeems before confirm.
 function openGiftBox() {
+  vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
+  vi.useRealTimers();
 }
 
 

@@ -44,6 +44,8 @@ export type GiftExperienceThemeConfig = {
   cssVars: Record<string, string>;
   /** Offline WebP packaging frames for the no-WebGL fallback. */
   fallbackWebp: { base: string; lid: string };
+  /** Original Nova illustrated card face (cards.png frame crop). */
+  cardFaceArt: string;
   /** Sound score key in the Nova sound engine. */
   soundTheme: NovaGiftThemeId;
 };
@@ -65,6 +67,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       base: "/assets/gift-experience/snap-tech-base.webp",
       lid: "/assets/gift-experience/snap-tech-lid.webp",
     },
+    cardFaceArt: "/assets/gift-experience/card-tech.webp",
     soundTheme: "tech",
   },
   "cute-flink": {
@@ -83,6 +86,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       base: "/assets/gift-experience/snap-pink-base.webp",
       lid: "/assets/gift-experience/snap-pink-lid.webp",
     },
+    cardFaceArt: "/assets/gift-experience/card-pink.webp",
     soundTheme: "pink",
   },
   "black-gold": {
@@ -101,6 +105,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       base: "/assets/gift-experience/snap-gold-base.webp",
       lid: "/assets/gift-experience/snap-gold-lid.webp",
     },
+    cardFaceArt: "/assets/gift-experience/card-gold.webp",
     soundTheme: "gold",
   },
 };

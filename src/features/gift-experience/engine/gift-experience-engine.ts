@@ -115,6 +115,13 @@ const PALETTES: number[][] = [
   [0x020205, 0x332d2b, 0x834612, 0xf59a3e, 0xffce91, 0xd68134],
 ];
 
+const CARD_FACE_ART = [
+  "/assets/gift-experience/card-tech.webp",
+  "/assets/gift-experience/card-pink.webp",
+  "/assets/gift-experience/card-gold.webp",
+];
+// Scrim over the baked headline zone of the Nova art, per theme.
+const FACE_SCRIMS = ["rgba(3,16,52,", "rgba(255,241,247,", "rgba(8,7,5,"];
 const FACE_PALETTES = [
   { from: "#04122e", mid: "#0a2a6b", to: "#123a8f", glowA: "rgba(56,225,255,0.5)", glowB: "rgba(124,58,237,0.55)", text: "#ffffff", accent: "#38e1ff" },
   { from: "#fff1f7", mid: "#e3efff", to: "#fdf4ff", glowA: "rgba(255,183,213,0.8)", glowB: "rgba(147,197,253,0.7)", text: "#27356b", accent: "#ec4899" },
@@ -127,7 +134,7 @@ const OPENED_AT = GIFT_EXPERIENCE_TIMELINE.completeAt; // settle 2.68s, complete
 // weak GPUs shed the higher clarity budget without losing effects.
 const DPR_TIERS = [1, 0.85, 0.7, 0.55, 0.42];
 
-function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace) {
+function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace, art?: HTMLImageElement | null) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const w = canvas.width;
@@ -136,6 +143,59 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
   // stroke/radius sizes so the 2048-wide texture looks identical.
   const s = w / 1024;
   const p = FACE_PALETTES[theme];
+  if (art && art.complete && art.naturalWidth > 0) {
+    // Original Nova illustrated face (cards.png frame) at full
+    // bleed — the flat canvas decor below cannot match its quality.
+    // A soft left scrim covers the baked headline/subtitle zone;
+    // dynamic brand/badge/headline/detail render over it in the
+    // original layout positions. Artwork, chips and badge art stay.
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(art, 0, 0, w, h);
+    const scrim = c.createLinearGradient(0, 0, w * 0.68, 0);
+    scrim.addColorStop(0, `${FACE_SCRIMS[theme]}0.985)`);
+    scrim.addColorStop(0.72, `${FACE_SCRIMS[theme]}0.96)`);
+    scrim.addColorStop(1, `${FACE_SCRIMS[theme]}0)`);
+    c.fillStyle = scrim;
+    c.fillRect(0, h * 0.19, w * 0.68, h * 0.42);
+    c.fillStyle = p.text;
+    c.textBaseline = "alphabetic";
+    const pad = w * 0.055;
+    if (face.badge) {
+      c.font = `700 ${Math.round(h * 0.05)}px system-ui, sans-serif`;
+      const tw = c.measureText(face.badge).width;
+      const bx = pad;
+      const by = h * 0.225;
+      c.strokeStyle = p.accent;
+      c.lineWidth = 2.5 * s;
+      c.beginPath();
+      c.roundRect(bx, by, tw + h * 0.085, h * 0.1, h * 0.05);
+      c.stroke();
+      c.fillText(face.badge, bx + h * 0.042, by + h * 0.072);
+    }
+    let size = h * 0.165;
+    c.font = `800 ${Math.round(size)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+    while (c.measureText(face.headline).width > w * 0.58 && size > h * 0.06) {
+      size *= 0.92;
+      c.font = `800 ${Math.round(size)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+    }
+    c.shadowColor = theme === 1 ? "rgba(255,255,255,0.65)" : "rgba(0,0,0,0.45)";
+    c.shadowBlur = 18 * s;
+    c.fillText(face.headline, pad, h * 0.475);
+    c.shadowBlur = 0;
+    if (face.detail) {
+      c.globalAlpha = 0.92;
+      let dSize = h * 0.058;
+      c.font = `500 ${Math.round(dSize)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      while (c.measureText(face.detail).width > w * 0.56 && dSize > h * 0.038) {
+        dSize *= 0.92;
+        c.font = `500 ${Math.round(dSize)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      }
+      c.fillText(face.detail, pad, h * 0.565);
+      c.globalAlpha = 1;
+    }
+    return;
+  }
   const grad = c.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, p.from);
   grad.addColorStop(0.58, p.mid);
@@ -681,7 +741,7 @@ export function createGiftExperienceEngine(
     }
   }
 
-  // Card with dynamic face texture (2048×1280, drawn once per face;
+  // Card with dynamic face texture (2048×1216, drawn once per face;
   // 2× the old 1024×640 so the settled card stays crisp fullscreen).
   const token = group(scene);
   token.visible = false;
@@ -701,9 +761,19 @@ export function createGiftExperienceEngine(
   cardGeometry.translate(0, 0, -0.0195);
   const faceCanvas = document.createElement("canvas");
   faceCanvas.width = 2048;
-  faceCanvas.height = 1280;
+  faceCanvas.height = 1216; // matches Nova art 728x432 ratio
+  let faceArt: HTMLImageElement | null = null;
+  let currentFace = face;
   drawCardFace(faceCanvas, theme, face);
   const faceTexture = new T.CanvasTexture(faceCanvas);
+  const artImg = new Image();
+  artImg.decoding = "async";
+  artImg.onload = () => {
+    faceArt = artImg;
+    drawCardFace(faceCanvas, theme, currentFace, faceArt);
+    faceTexture.needsUpdate = true;
+  };
+  artImg.src = CARD_FACE_ART[theme];
   faceTexture.colorSpace = T.SRGBColorSpace;
   faceTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   faceTexture.minFilter = T.LinearMipmapLinearFilter;
@@ -1194,7 +1264,8 @@ export function createGiftExperienceEngine(
     },
     setFace(next) {
       if (disposed) return;
-      drawCardFace(faceCanvas, theme, next);
+      currentFace = next;
+      drawCardFace(faceCanvas, theme, next, faceArt);
       faceTexture.needsUpdate = true;
       if (state !== "opening") {
         renderer.initTexture(faceTexture);
