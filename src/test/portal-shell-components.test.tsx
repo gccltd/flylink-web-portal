@@ -38,7 +38,7 @@ describe("Portal desktop shell components", () => {
     expect(document.querySelector(".portal-v2-shell--web")).not.toBeNull();
   });
 
-  test("renders the supplied brand robot on the left, not the user-avatar button", () => {
+  test("renders the supplied F brand mark on the left, not the user-avatar button", () => {
     const topbar = () => <PortalTopbar
       locale="zh" pageTitle="账户概览" mobileTitle="概览"
       supportActive={false} orderSearch=""
@@ -56,7 +56,7 @@ describe("Portal desktop shell components", () => {
     window.history.replaceState(null, "", "/web/");
     const web = render(topbar());
     expect(web.container.querySelector(".portal-v2-topbar-brand img")?.getAttribute("src"))
-      .toBe("/web/portal-brand-robot.webp");
+      .toBe("/web/portal-brand-f.webp");
     expect(web.container.querySelector(".portal-v2-topbar-user-button .portal-v2-user-avatar svg")).not.toBeNull();
     expect(web.container.querySelector(".portal-v2-topbar-user-button img")).toBeNull();
     web.unmount();
@@ -201,7 +201,7 @@ describe("Portal desktop shell components", () => {
     );
 
     expect(view.container.querySelector(".portal-sidebar-brand img")?.getAttribute("src"))
-      .toBe("/web/portal-sidebar-mascot.webp");
+      .toBe("/web/portal-brand-f.webp");
     expect(view.container.querySelector(".portal-sidebar-scene")).toBeNull();
     expect(view.container.querySelectorAll(".portal-sidebar-brand img")).toHaveLength(1);
   });

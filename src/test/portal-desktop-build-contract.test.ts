@@ -39,8 +39,10 @@ describe("portal desktop build boundary", () => {
   });
 
   test("keeps desktop public URLs separate from the legacy mobile entry", () => {
-    expect(desktopIndex).toContain('href="/web/favicon.svg"');
-    expect(mobileIndex).toContain('href="/favicon.svg"');
-    expect(desktopIndex).not.toContain('href="/favicon.svg"');
+    expect(desktopIndex).not.toContain('favicon.svg');
+    expect(mobileIndex).not.toContain('favicon.svg');
+    expect(desktopIndex).toContain('href="/web/favicon.ico?v=3"');
+    expect(mobileIndex).toContain('href="/favicon.ico?v=3"');
+    expect(desktopIndex).not.toContain('href="/favicon.ico');
   });
 });

@@ -282,7 +282,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain(".portal-v2-topbar-brand");
     expect(concept).not.toContain("portal-sidebar-scene");
     expect(sidebar).not.toContain("portal-sidebar-scene");
-    expect(sidebar.match(/portalAssetPath\("portal-sidebar-mascot\.webp"\)/g)).toHaveLength(1);
+    expect(sidebar.match(/portalAssetPath\("portal-brand-f\.webp"\)/g)).toHaveLength(1);
     expect(sidebar).toContain("isPortalWebPath()");
     expect(offer).toContain("dashboardVariant?: 0 | 1 | 2");
     expect(concept).toContain("portal-marketplace-card__concept-0");
@@ -302,10 +302,10 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
   test("keeps the compact brand mark and plan art static, scoped and low-cost", () => {
     const concept = readFileSync(resolve("src/styles/portal-static-preserve/user-portal-concept-v4.css"), "utf8");
     const sidebar = readFileSync(resolve("src/features/user-portal/layout/portal-sidebar.tsx"), "utf8");
-    const image = readFileSync(resolve("public/portal-sidebar-mascot.webp"));
+    const image = readFileSync(resolve("public/portal-brand-f.webp"));
     expect(image.byteLength).toBeLessThan(32 * 1024);
     expect(image.toString("ascii", 8, 12)).toBe("WEBP");
-    expect(sidebar).toContain('portalAssetPath("portal-sidebar-mascot.webp")');
+    expect(sidebar).toContain('portalAssetPath("portal-brand-f.webp")');
     expect(sidebar).not.toContain('loading="lazy"');
     expect(sidebar).not.toContain("portal-sidebar-scene");
     expect(concept).toContain("(max-width: 1023px)");
@@ -329,7 +329,7 @@ describe("Web-only Dashboard concept v3 layout contract", () => {
     expect(concept).toContain("left: calc(var(--web-rail-width) + 24px)");
     expect(shell.indexOf("{sidebar}")).toBeLessThan(shell.indexOf("<main"));
     expect(shell).toContain("portal-v2-main");
-    expect(sidebar).toContain('portalAssetPath("portal-sidebar-mascot.webp")');
+    expect(sidebar).toContain('portalAssetPath("portal-brand-f.webp")');
     expect(concept).toContain("grid-template-columns: calc(var(--web-rail-width) + 24px) minmax(0, 1fr)");
   });
 

@@ -397,7 +397,7 @@
   }
 
   .portal-v2-shell:is([data-portal-theme="light"], [data-portal-theme="dark"]) .portal-v2-logo {
-    background-color: var(--portal-bg-selected);
+    background-color: transparent;
     background-image: none;
     color: var(--portal-brand);
   }

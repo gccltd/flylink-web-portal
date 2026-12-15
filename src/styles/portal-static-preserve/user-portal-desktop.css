@@ -7851,10 +7851,9 @@
   }
   .portal-v2-shell.portal-v2-shell--web .portal-v2-logo {
     width:42px;height:42px;flex:0 0 42px;overflow:hidden;border-radius:13px;
-    border:1px solid rgba(102,216,255,.33);background:#0c1947;
-    box-shadow:0 4px 16px rgba(30,64,175,.20);
+    border:0;background:transparent;box-shadow:none;
   }
-  .portal-v2-shell.portal-v2-shell--web .portal-v2-brand-robot {
+  .portal-v2-shell.portal-v2-shell--web .portal-v2-brand-mark {
     display:block;width:100%;height:100%;object-fit:cover;
   }
   .portal-v2-shell.portal-v2-shell--web .portal-v2-user-avatar {
