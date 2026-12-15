@@ -144,8 +144,8 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
     };
   });
   expect(geometry.cardCount).toBe(4);
-  expect(geometry.faceRatio).toBeGreaterThanOrEqual(2.4);
-  expect(geometry.faceRatio).toBeLessThanOrEqual(2.8);
+  expect(geometry.faceRatio).toBeGreaterThanOrEqual(1.7);
+  expect(geometry.faceRatio).toBeLessThanOrEqual(1.9);
   // P1 card at 1440 measured ~450px tall; R2 must be >=25% shorter.
   // (Mobile single-column cards are wider, hence taller faces.)
   if (isDesktop) {
