@@ -20,7 +20,6 @@ import {
   GIFTCARD_MALL_APPEARANCES,
   giftcardMallAppearanceOf,
   giftcardMallDisplayName,
-  giftcardMallFriendBenefit,
   giftcardMallProductAppearance,
   giftcardMallProductOf,
   giftcardMallTrafficLabel,
@@ -381,14 +380,6 @@ export function PortalGiftcardMall(props: Props) {
     ? giftcardMallAppearanceOf(novaPreview.appearanceId)
     : null;
 
-  // 预计奖励 wording: an estimate from server config when present,
-  // otherwise an explicit 待接入 — never an invented number, and
-  // 预计 is always distinguished from actual 到账.
-  const buyerRewardText = rewardConfig
-    ? (zh
-      ? `预计 ${rewardConfig.buyerRewardPercent}% 资源奖励（以实际到账为准）`
-      : `Est. ${rewardConfig.buyerRewardPercent}% resource reward (actual credit governs)`)
-    : (zh ? "待接入（奖励规则未配置）" : "Not connected (no reward rules yet)");
 
   function openDrawer(
     product: GiftcardMallProduct,
