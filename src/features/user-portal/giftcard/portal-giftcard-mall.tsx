@@ -3,7 +3,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  Check, ChevronRight, Copy, Gift, Link2, Mail, QrCode, RefreshCw, ShieldCheck, Sparkles, X,
+  Check, Clock3, Copy, Gift, Info, Layers, Link2, Mail, PenLine, RefreshCw, ShieldCheck, Sparkles, UserRound, X,
 } from "lucide-react";
 import type { PortalCoinCommerceClient } from "../commerce/api-contract";
 import {
@@ -20,7 +20,6 @@ import {
   GIFTCARD_MALL_APPEARANCES,
   giftcardMallAppearanceOf,
   giftcardMallDisplayName,
-  giftcardMallFriendBenefit,
   giftcardMallProductAppearance,
   giftcardMallProductOf,
   giftcardMallTrafficLabel,
@@ -54,7 +53,7 @@ import { PortalGiftcardPanel } from "./portal-giftcard-panel";
 //   and a captured claim code still lands straight on that tab.
 // - The purchase drawer portals to document.body (with the shell
 //   theme layer) so the portal topbar cannot cover the drawer head.
-// - Appearance choice lives only in the purchase drawer (step 1);
+// - Appearance choice lives only in the single-page gift editor;
 //   the mall page itself has no duplicate appearance section.
 // - The Nova opening preview is lazy-loaded on demand; three.js
 //   never enters the first-screen bundle.
@@ -110,11 +109,6 @@ const CATEGORIES: { id: GiftcardMallCategory | "all"; zh: string; en: string }[]
 
 function categoryLabel(category: GiftcardMallCategory, zh: boolean): string {
   return CATEGORIES.find((item) => item.id === category)?.[zh ? "zh" : "en"] ?? category;
-}
-
-function appearanceStatus(appearance: GiftcardMallAppearance, zh: boolean): string {
-  if (appearance.snapshotThemeId) return zh ? "已接入" : "Available";
-  return zh ? "待接入" : "Coming soon";
 }
 
 /** Same claim-link shape the redemption panel already copies. */
@@ -297,9 +291,10 @@ export function PortalGiftcardMall(props: Props) {
   const [category, setCategory] = useState<GiftcardMallCategory | "all">("all");
   const [selected, setSelected] = useState<GiftcardMallProduct | null>(null);
   const [appearanceId, setAppearanceId] = useState<GiftcardMallAppearanceId>("tech-future");
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [delivery, setDelivery] = useState<"link" | "qr" | "email">("link");
+  const [delivery, setDelivery] = useState<"link" | "email">("link");
   const [giftEmailAddr, setGiftEmailAddr] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [senderName, setSenderName] = useState("");
   const [giftMessage, setGiftMessage] = useState("");
   const [novaPreview, setNovaPreview] = useState<{
     appearanceId: GiftcardMallAppearanceId;
@@ -385,27 +380,20 @@ export function PortalGiftcardMall(props: Props) {
     ? giftcardMallAppearanceOf(novaPreview.appearanceId)
     : null;
 
-  // 预计奖励 wording: an estimate from server config when present,
-  // otherwise an explicit 待接入 — never an invented number, and
-  // 预计 is always distinguished from actual 到账.
-  const buyerRewardText = rewardConfig
-    ? (zh
-      ? `预计 ${rewardConfig.buyerRewardPercent}% 资源奖励（以实际到账为准）`
-      : `Est. ${rewardConfig.buyerRewardPercent}% resource reward (actual credit governs)`)
-    : (zh ? "待接入（奖励规则未配置）" : "Not connected (no reward rules yet)");
-  const buyerRewardShort = rewardConfig
-    ? (zh ? `预计 ${rewardConfig.buyerRewardPercent}%` : `Est. ${rewardConfig.buyerRewardPercent}%`)
-    : (zh ? "待接入" : "Pending");
 
   function openDrawer(
     product: GiftcardMallProduct,
     faceId?: GiftcardMallAppearanceId,
   ) {
-    if (faceId) setAppearanceId(faceId);
+    // Editor only offers backend-registered themes; a mall face
+    // without a snapshot id falls back to the first registered one.
+    const face = faceId ? giftcardMallAppearanceOf(faceId) : null;
+    setAppearanceId(face?.snapshotThemeId ? face.id : "tech-future");
     setSelected(product);
-    setStep(1);
     setDelivery("link");
     setGiftEmailAddr("");
+    setRecipientName("");
+    setSenderName("");
     setGiftMessage("");
     setPurchaseState({ kind: "idle" });
     setCopiedKey(null);
@@ -441,9 +429,15 @@ export function PortalGiftcardMall(props: Props) {
       let emailStatus: "sent" | "failed" | undefined;
       if (delivery === "email" && giftcardClient.giftEmail) {
         try {
+          const parts = [
+            recipientName.trim() ? (zh ? `给 ${recipientName.trim()}：` : `For ${recipientName.trim()}:`) : "",
+            giftMessage.trim(),
+            senderName.trim() ? (zh ? `—— ${senderName.trim()}` : `— ${senderName.trim()}`) : "",
+          ].filter(Boolean);
           await giftcardClient.giftEmail({
             sessionRef, code: purchase.code,
-            email: giftEmailAddr.trim(), message: giftMessage.trim(),
+            email: giftEmailAddr.trim(),
+            message: parts.join("\n").slice(0, 200),
           });
           emailStatus = "sent";
         } catch { emailStatus = "failed"; }
@@ -725,21 +719,9 @@ export function PortalGiftcardMall(props: Props) {
             </ul>
           </div>
 
-          <ol className="portal-giftmall__flow"
-            aria-label={zh ? "赠礼流程" : "Gifting flow"}>
-            {[zh ? "选择套餐" : "Choose a plan",
-              zh ? "选择包装" : "Choose packaging",
-              zh ? "购买并赠送" : "Buy and gift"].map((label, index) => (
-              <li key={label}>
-                <span aria-hidden="true">{index + 1}</span>
-                {label}
-                {index < 2 ? <ChevronRight aria-hidden="true" /> : null}
-              </li>
-            ))}
-            <li className="portal-giftmall__flow-note">
-              {zh ? "仅扣已购 Coins，赠送币/奖励币不能购买" : "Purchased Coins only; bonus/reward Coins cannot buy"}
-            </li>
-          </ol>
+          <p className="portal-giftmall__flow-note">
+            {zh ? "仅扣已购 Coins，赠送币/奖励币不能购买" : "Purchased Coins only; bonus/reward Coins cannot buy"}
+          </p>
 
           <div className="portal-giftmall__filters" role="group"
             aria-label={zh ? "商品分类" : "Categories"}>
@@ -794,10 +776,10 @@ export function PortalGiftcardMall(props: Props) {
                       ) : null}
                     </div>
                     <button type="button" className="portal-giftmall__buy"
-                      aria-label={zh ? `选择包装并购买 ${name}` : `Choose packaging and buy ${name}`}
+                      aria-label={zh ? `赠送礼品卡 ${name}` : `Gift this card ${name}`}
                       onClick={() => openDrawer(product, face.id)}>
                       <Gift aria-hidden="true" />
-                      {zh ? "选择包装并购买" : "Choose packaging & buy"}
+                      {zh ? "赠送礼品卡" : "Gift this card"}
                     </button>
                   </article>
                 );
@@ -813,263 +795,236 @@ export function PortalGiftcardMall(props: Props) {
         <div className="portal-v2-shell portal-giftmall-portal">
         <div className="portal-giftmall__scrim" onClick={closeDrawer}>
           <div ref={drawerRef} tabIndex={-1} role="dialog" aria-modal="true"
-            aria-label={zh ? "购买礼品卡" : "Buy a gift card"}
-            className="portal-giftmall__drawer"
+            aria-label={zh ? "赠送礼品卡" : "Gift this card"}
+            className="portal-giftmall__drawer portal-giftmall__editor"
             onClick={(event) => event.stopPropagation()}>
-            <div className="portal-giftmall__drawer-head">
-              <h3>{zh ? "赠送礼品卡" : "Gift this card"}</h3>
-              <button type="button" aria-label={zh ? "关闭" : "Close"}
-                onClick={closeDrawer}>
-                <X aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="portal-giftmall__drawer-body">
-              <div className="portal-giftmall__drawer-product">
-                <div>
-                  <strong>{giftcardMallDisplayName(selected, zh)}</strong>
-                  <span>{giftcardMallFriendBenefit(selected, zh)}</span>
-                </div>
-                <div className="portal-giftmall__price">
-                  <strong>{selected.priceCoins}</strong>
-                  <span>Coins</span>
-                </div>
-              </div>
-
-              <ol className="portal-giftmall__steps">
-                {[zh ? "选择包装" : "Packaging", zh ? "赠送方式" : "Delivery", zh ? "确认订单" : "Confirm"].map(
-                  (label, index) => (
-                    <li key={label} aria-current={step === index + 1 ? "step" : undefined}
-                      className={step === index + 1 ? "is-active" : undefined}>
-                      {index + 1}. {label}
-                    </li>
-                  ))}
-              </ol>
-
+            <div className="portal-giftmall__editor-left">
               <CardFace appearance={appearance} zh={zh}
                 headline={giftcardMallTrafficLabel(selected, zh)}
-                tag={zh ? appearance.nameZh : appearance.nameEn} />
+                tag={zh ? `${appearance.nameZh}主题 · ${categoryLabel(selected.category, zh)}套餐` : `${appearance.nameEn} · ${categoryLabel(selected.category, zh)}`} />
               <button type="button" className="portal-giftmall__preview-btn"
-                disabled={!appearance.snapshotThemeId}
                 onClick={() => setNovaPreview({
                   appearanceId: appearance.id, product: selected,
                 })}>
                 <Sparkles aria-hidden="true" />
-                {appearance.snapshotThemeId
-                  ? (zh ? "预览动态开箱效果" : "Preview the dynamic opening")
-                  : (zh ? "动态开箱预览（此外观待接入）" : "Dynamic preview (appearance pending)")}
+                {zh ? "预览动态开箱效果" : "Preview the dynamic opening"}
               </button>
-
-              {step === 1 ? (
-                <div className="portal-giftmall__appearances" role="group"
-                  aria-label={zh ? "选择包装外观" : "Choose packaging"}>
-                  {GIFTCARD_MALL_APPEARANCES.map((item) => {
-                    const name = zh ? item.nameZh : item.nameEn;
-                    const status = appearanceStatus(item, zh);
-                    const active = appearanceId === item.id;
-                    return (
-                      <button key={item.id} type="button"
-                        aria-pressed={active}
-                        aria-label={`${name}（${status}）`}
-                        className={active ? "is-active" : undefined}
-                        onClick={() => { setAppearanceId(item.id); setPurchaseState({ kind: "idle" }); }}>
-                        <span className="portal-giftmall__theme-thumb"
-                          style={{ background: item.gradient }}>
-                          <img src={item.art} alt="" aria-hidden="true"
-                            loading="lazy" decoding="async" width={320} height={200} />
-                          {active ? (
-                            <em className="portal-giftmall__check" aria-hidden="true">
-                              <Check aria-hidden="true" />
-                            </em>
-                          ) : null}
-                        </span>
-                        <span className="portal-giftmall__theme-meta">
-                          <strong>{name}</strong>
-                          <em className={item.snapshotThemeId ? "is-ready" : "is-pending"}>{status}</em>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-
-              {step === 2 ? (
-                <div className="portal-giftmall__delivery" role="group"
-                  aria-label={zh ? "赠送方式" : "Delivery method"}>
-                  <button type="button" aria-pressed={delivery === "link"}
-                    className={delivery === "link" ? "is-active" : undefined}
-                    onClick={() => setDelivery("link")}>
-                    <Link2 aria-hidden="true" />
-                    {zh ? "链接赠送" : "Share link"}
-                  </button>
-                  <button type="button" aria-pressed={delivery === "qr"}
-                    className={delivery === "qr" ? "is-active" : undefined}
-                    onClick={() => setDelivery("qr")}>
-                    <QrCode aria-hidden="true" />
-                    {zh ? "二维码赠送" : "QR code"}
-                  </button>
-                  <button type="button" aria-pressed={delivery === "email"}
-                    className={delivery === "email" ? "is-active" : undefined}
-                    onClick={() => setDelivery("email")}>
-                    <Mail aria-hidden="true" />
-                    {zh ? "邮箱赠送" : "Email"}
-                  </button>
-                  {delivery === "email" ? (
-                    <div className="portal-giftmall__email-fields">
-                      <label>{zh ? "朋友邮箱" : "Friend's email"}
-                        <input type="email" value={giftEmailAddr}
-                          placeholder="friend@example.com"
-                          onChange={(e) => setGiftEmailAddr(e.target.value)} />
-                      </label>
-                      <label>{zh ? "留言（可选，最多 200 字）" : "Message (optional, max 200)"}
-                        <input value={giftMessage} maxLength={200}
-                          placeholder={zh ? "例如：生日快乐！" : "e.g. Happy birthday!"}
-                          onChange={(e) => setGiftMessage(e.target.value)} />
-                      </label>
-                      <p>{zh ? "购买成功后自动把领取链接发到该邮箱；邮箱只是投递方式，对方不必用该邮箱注册，谁拿到链接谁领取。" : "After purchase the claim link is emailed there; the address does not restrict claiming."}</p>
-                    </div>
-                  ) : null}
-                  <p>
-                    {zh
-                      ? "好友打开链接或扫码即可领取；仅限赠送其他账户，本人不可兑换。"
-                      : "Your friend opens the link or scans the code to claim; another account only."}
-                  </p>
-                </div>
-              ) : null}
-
-              {step === 3 && purchaseState.kind !== "success" ? (
-                <div className="portal-giftmall__confirm">
-                  <dl>
-                    <div><dt>{zh ? "商品" : "Product"}</dt>
-                      <dd>{giftcardMallDisplayName(selected, zh)}</dd></div>
-                    <div><dt>{zh ? "包装" : "Packaging"}</dt>
-                      <dd>{zh ? appearance.nameZh : appearance.nameEn}
-                        {`（${appearanceStatus(appearance, zh)}）`}</dd></div>
-                    <div><dt>{zh ? "赠送方式" : "Delivery"}</dt>
-                      <dd>{delivery === "link" ? (zh ? "链接" : "Link") : delivery === "qr" ? (zh ? "二维码" : "QR code") : `${zh ? "邮箱" : "Email"} ${giftEmailAddr.trim()}`}</dd></div>
-                    <div><dt>{zh ? "好友权益" : "Friend benefit"}</dt>
-                      <dd>{giftcardMallFriendBenefit(selected, zh)}</dd></div>
-                    <div><dt>{zh ? "你的预计奖励" : "Your est. reward"}</dt>
-                      <dd>{buyerRewardText}</dd></div>
-                    <div><dt>{zh ? "目录价" : "Catalog price"}</dt>
-                      <dd>{selected.priceCoins} Coins</dd></div>
-                  </dl>
-                  <p className="portal-giftmall__notice" role="status">
-                    <ShieldCheck aria-hidden="true" />
-                    {zh
-                      ? `确认后将从你的已购 Coins（paid）中扣除 ${selected.priceCoins} Coins；赠送币和奖励币不能购买礼品卡。仅限赠送其他账户，本人不可兑换；好友须在 90 天内领取，过期未领取将失效。`
-                      : `Confirming deducts ${selected.priceCoins} purchased Coins (paid) only; bonus and reward Coins cannot buy gift cards. Another account only — the buyer cannot redeem it — and your friend must claim within 90 days.`}
-                  </p>
-                  {!appearance.snapshotThemeId ? (
-                    <p className="portal-giftmall__error" role="alert">
-                      {zh
-                        ? `「${appearance.nameZh}」外观待接入，暂不能用此外观购买。请返回第一步换一个已接入外观。`
-                        : `The ${appearance.nameEn} appearance is not connected yet and cannot be purchased. Go back and choose an available appearance.`}
-                    </p>
-                  ) : null}
-                  {purchaseState.kind === "error" ? (
-                    <div className="portal-giftmall__error" role="alert">
-                      <span>{purchaseErrorCopy(purchaseState.code, zh)}</span>
-                      {purchaseState.code === "insufficient_paid_coins" && props.onOpenWallet ? (
-                        <button type="button" className="is-secondary"
-                          onClick={() => { closeDrawer(); props.onOpenWallet?.(); }}>
-                          {zh ? "去充值" : "Top up"}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {purchaseState.kind === "success" ? (
-                <div className="portal-giftmall__success">
-                  <p className="portal-giftmall__success-head" role="status">
-                    <Check aria-hidden="true" />
-                    {zh
-                      ? `购买成功，已扣除 ${purchaseState.purchase.priceCoins} 已购 Coins。把领取链接或二维码发给朋友即可。`
-                      : `Purchased — ${purchaseState.purchase.priceCoins} purchased Coins deducted. Send the claim link or QR code to your friend.`}
-                  </p>
-                  {purchaseState.emailStatus ? (
-                    <p className="portal-giftmall__notice" role="status">
-                      {purchaseState.emailStatus === "sent"
-                        ? (zh ? `领取邮件已发送到 ${giftEmailAddr.trim()}。` : `Claim email sent to ${giftEmailAddr.trim()}.`)
-                        : (zh ? "邮件发送失败，购买已成功不回滚；请复制下方领取链接手动发给朋友。" : "Email failed; purchase succeeded. Copy the claim link below instead.")}
-                    </p>
-                  ) : null}
-                  <ClaimLinkBlock code={purchaseState.purchase.code} zh={zh}
-                    copyKey="purchase" copiedKey={copiedKey} onCopied={setCopiedKey} />
-                  <p className="portal-giftmall__notice" role="status">
-                    <ShieldCheck aria-hidden="true" />
-                    {zh
-                      ? `领取截止 ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)}（90 天内）。仅限赠送其他账户，本人不可兑换；谁持有链接谁就能领取，请勿转发给无关的人。链接丢失可在「我的赠礼」重新生成（旧链接失效）。`
-                      : `Claim by ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)} (within 90 days). Another account only; whoever holds the link can claim, so do not forward it. Lost it? Regenerate in My Gifts (the old link stops working).`}
-                  </p>
-                </div>
-              ) : null}
+              <div className="portal-giftmall__appearances" role="group"
+                aria-label={zh ? "选择包装外观" : "Choose packaging"}>
+                {GIFTCARD_MALL_APPEARANCES.filter((item) => item.snapshotThemeId).map((item) => {
+                  const name = zh ? item.nameZh : item.nameEn;
+                  const active = appearanceId === item.id;
+                  return (
+                    <button key={item.id} type="button"
+                      aria-pressed={active} aria-label={name}
+                      className={active ? "is-active" : undefined}
+                      onClick={() => { setAppearanceId(item.id); setPurchaseState({ kind: "idle" }); }}>
+                      <span className="portal-giftmall__theme-thumb"
+                        style={{ background: item.gradient }}>
+                        <img src={item.art} alt="" aria-hidden="true"
+                          loading="lazy" decoding="async" width={320} height={200} />
+                        {active ? (
+                          <em className="portal-giftmall__check" aria-hidden="true">
+                            <Check aria-hidden="true" />
+                          </em>
+                        ) : null}
+                      </span>
+                      <span className="portal-giftmall__theme-meta"><strong>{name}</strong></span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="portal-giftmall__drawer-foot">
-              <dl className="portal-giftmall__drawer-summary">
+            <div className="portal-giftmall__editor-right">
+              <div className="portal-giftmall__drawer-head">
                 <div>
-                  <dt>{zh ? "预计支付" : "Est. payment"}</dt>
-                  <dd>{selected.priceCoins} Coins</dd>
+                  <h3>{zh ? "赠送礼品卡" : "Gift this card"}</h3>
+                  <p>{zh ? "填写赠送信息并确认支付" : "Fill in the gift details and confirm payment"}</p>
                 </div>
-                <div>
-                  <dt>{zh ? "好友权益" : "Friend benefit"}</dt>
-                  <dd>{giftcardMallTrafficLabel(selected, zh)}</dd>
-                </div>
-                <div>
-                  <dt>{zh ? "预计奖励" : "Est. reward"}</dt>
-                  <dd>{buyerRewardShort}</dd>
-                </div>
-              </dl>
-              <div className="portal-giftmall__drawer-actions">
+                <button type="button" aria-label={zh ? "关闭" : "Close"}
+                  onClick={closeDrawer}>
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="portal-giftmall__drawer-body">
                 {purchaseState.kind === "success" ? (
-                  <>
-                    <button type="button" className="is-secondary"
-                      onClick={() => { closeDrawer(); setTab("mine"); }}>
-                      {zh ? "查看我的赠礼" : "View my gifts"}
-                    </button>
-                    <button type="button" className="is-primary" onClick={closeDrawer}>
-                      {zh ? "完成" : "Done"}
-                    </button>
-                  </>
+                  <div className="portal-giftmall__success">
+                    <p className="portal-giftmall__success-head" role="status">
+                      <Check aria-hidden="true" />
+                      {zh
+                        ? `购买成功，已扣除 ${purchaseState.purchase.priceCoins} 已购 Coins。把领取链接或二维码发给朋友即可。`
+                        : `Purchased — ${purchaseState.purchase.priceCoins} purchased Coins deducted. Send the claim link or QR code to your friend.`}
+                    </p>
+                    {purchaseState.emailStatus ? (
+                      <p className="portal-giftmall__notice" role="status">
+                        {purchaseState.emailStatus === "sent"
+                          ? (zh ? `领取邮件已发送到 ${giftEmailAddr.trim()}。` : `Claim email sent to ${giftEmailAddr.trim()}.`)
+                          : (zh ? "邮件发送失败，购买已成功不回滚；请复制下方领取链接手动发给朋友。" : "Email failed; purchase succeeded. Copy the claim link below instead.")}
+                      </p>
+                    ) : null}
+                    {(giftMessage.trim() || senderName.trim()) && delivery === "link" ? (
+                      <p className="portal-giftmall__notice" role="status">
+                        {[giftMessage.trim(), senderName.trim() ? `—— ${senderName.trim()}` : ""].filter(Boolean).join(" ")}
+                      </p>
+                    ) : null}
+                    <ClaimLinkBlock code={purchaseState.purchase.code} zh={zh}
+                      copyKey="purchase" copiedKey={copiedKey} onCopied={setCopiedKey} />
+                    <p className="portal-giftmall__notice" role="status">
+                      <ShieldCheck aria-hidden="true" />
+                      {zh
+                        ? `领取截止 ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)}（90 天内）。仅限赠送其他账户，本人不可兑换；谁持有链接谁就能领取，请勿转发给无关的人。链接丢失可在「我的赠礼」重新生成（旧链接失效）。`
+                        : `Claim by ${formatClaimDate(purchaseState.purchase.claimEndAt, zh)} (within 90 days). Another account only; whoever holds the link can claim, so do not forward it. Lost it? Regenerate in My Gifts (the old link stops working).`}
+                    </p>
+                  </div>
                 ) : (
                   <>
-                    {step > 1 ? (
+                    <div className="portal-giftmall__field">
+                      <span className="portal-giftmall__field-label"><Layers aria-hidden="true" />{zh ? "套餐选择" : "Plan"}</span>
+                      <div className="portal-giftmall__pills" role="group" aria-label={zh ? "套餐选择" : "Plan"}>
+                        {(catalog.status === "ready" ? catalog.products : [selected]).map((product) => (
+                          <button key={product.offerRef} type="button"
+                            aria-pressed={selected.offerRef === product.offerRef}
+                            className={selected.offerRef === product.offerRef ? "is-active" : undefined}
+                            onClick={() => { setSelected(product); setPurchaseState({ kind: "idle" }); }}>
+                            {giftcardMallTrafficLabel(product, zh)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="portal-giftmall__field">
+                      <span className="portal-giftmall__field-label"><Gift aria-hidden="true" />{zh ? "礼品卡包装" : "Packaging"}</span>
+                      <span className="portal-giftmall__field-value">{zh ? appearance.nameZh : appearance.nameEn}</span>
+                    </div>
+
+                    <div className="portal-giftmall__field">
+                      <span className="portal-giftmall__field-label"><Link2 aria-hidden="true" />{zh ? "赠送方式" : "Delivery"}</span>
+                      <div className="portal-giftmall__pills" role="group" aria-label={zh ? "赠送方式" : "Delivery method"}>
+                        <button type="button" aria-pressed={delivery === "link"}
+                          className={delivery === "link" ? "is-active" : undefined}
+                          onClick={() => setDelivery("link")}>
+                          <Link2 aria-hidden="true" />{zh ? "领取链接" : "Claim link"}
+                        </button>
+                        <button type="button" aria-pressed={delivery === "email"}
+                          className={delivery === "email" ? "is-active" : undefined}
+                          onClick={() => setDelivery("email")}>
+                          <Mail aria-hidden="true" />{zh ? "发送至邮箱" : "Send by email"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {delivery === "link" ? (
+                      <div className="portal-giftmall__field">
+                        <span className="portal-giftmall__field-label"><Clock3 aria-hidden="true" />{zh ? "链接有效期" : "Link validity"}</span>
+                        <span className="portal-giftmall__field-value">{zh ? "90 天" : "90 days"}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <label className="portal-giftmall__field">
+                          <span className="portal-giftmall__field-label"><Mail aria-hidden="true" />{zh ? "收件人邮箱" : "Recipient email"}</span>
+                          <input type="email" value={giftEmailAddr}
+                            placeholder={zh ? "请输入收件人邮箱" : "Recipient email"}
+                            onChange={(e) => setGiftEmailAddr(e.target.value)} />
+                        </label>
+                        <label className="portal-giftmall__field">
+                          <span className="portal-giftmall__field-label"><UserRound aria-hidden="true" />{zh ? "收件人姓名（选填）" : "Recipient name (optional)"}</span>
+                          <input value={recipientName} maxLength={30}
+                            placeholder={zh ? "请输入收件人姓名" : "Recipient name"}
+                            onChange={(e) => setRecipientName(e.target.value)} />
+                        </label>
+                      </>
+                    )}
+
+                    <label className="portal-giftmall__field portal-giftmall__field--stack">
+                      <span className="portal-giftmall__field-label"><PenLine aria-hidden="true" />{zh ? "留言（选填）" : "Message (optional)"}</span>
+                      <span className="portal-giftmall__textarea-wrap">
+                        <textarea value={giftMessage} maxLength={180} rows={3}
+                          placeholder={zh ? "写下你的祝福……" : "Write your wishes…"}
+                          onChange={(e) => setGiftMessage(e.target.value.slice(0, 180))} />
+                        <em>{giftMessage.length}/180</em>
+                      </span>
+                    </label>
+
+                    <label className="portal-giftmall__field">
+                      <span className="portal-giftmall__field-label"><UserRound aria-hidden="true" />{zh ? "发送人昵称（选填）" : "Sender nickname (optional)"}</span>
+                      <input value={senderName} maxLength={30}
+                        placeholder={zh ? "请输入你的昵称" : "Your nickname"}
+                        onChange={(e) => setSenderName(e.target.value)} />
+                    </label>
+
+                    <div className="portal-giftmall__field">
+                      <span className="portal-giftmall__field-label"><Clock3 aria-hidden="true" />{zh ? "发送时间" : "Send time"}</span>
+                      <div className="portal-giftmall__pills">
+                        <button type="button" aria-pressed="true" className="is-active">
+                          <Clock3 aria-hidden="true" />{zh ? "立即发送" : "Send now"}
+                        </button>
+                      </div>
+                    </div>
+
+                    <details className="portal-giftmall__terms">
+                      <summary><Info aria-hidden="true" />{zh ? "购买须知" : "Purchase terms"}</summary>
+                      <ul>
+                        <li>{zh ? "礼品卡支付将从已购 Coins（Paid）余额中扣除。" : "Payment is deducted from your purchased (Paid) Coins balance."}</li>
+                        <li>{zh ? "赠送 Coins 和奖励 Coins 不可用于购买礼品卡。" : "Bonus and reward Coins cannot buy gift cards."}</li>
+                        <li>{zh ? "礼品卡仅可赠送给其他账户，当前账户不可领取。" : "Gift cards are for another account only; you cannot redeem your own."}</li>
+                        <li>{zh ? "好友需在有效期内完成领取，逾期自动失效。" : "Your friend must claim within the validity period."}</li>
+                      </ul>
+                    </details>
+
+                    {purchaseState.kind === "error" ? (
+                      <div className="portal-giftmall__error" role="alert">
+                        <span>{purchaseErrorCopy(purchaseState.code, zh)}</span>
+                        {purchaseState.code === "insufficient_paid_coins" && props.onOpenWallet ? (
+                          <button type="button" className="is-secondary"
+                            onClick={() => { closeDrawer(); props.onOpenWallet?.(); }}>
+                            {zh ? "去充值" : "Top up"}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+
+              <div className="portal-giftmall__drawer-foot">
+                <div className="portal-giftmall__pay-amount">
+                  <span>{zh ? "应付金额" : "Amount due"}</span>
+                  <strong>{selected.priceCoins} Coins</strong>
+                </div>
+                <div className="portal-giftmall__drawer-actions">
+                  {purchaseState.kind === "success" ? (
+                    <>
+                      <button type="button" className="is-secondary"
+                        onClick={() => { closeDrawer(); setTab("mine"); }}>
+                        {zh ? "查看我的赠礼" : "View my gifts"}
+                      </button>
+                      <button type="button" className="is-primary" onClick={closeDrawer}>
+                        {zh ? "完成" : "Done"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
                       <button type="button" className="is-secondary"
                         disabled={purchaseState.kind === "submitting"}
-                        onClick={() => {
-                          setPurchaseState({ kind: "idle" });
-                          setStep((step - 1) as 1 | 2);
-                        }}>
-                        {zh ? "上一步" : "Back"}
+                        onClick={closeDrawer}>
+                        {zh ? "取消" : "Cancel"}
                       </button>
-                    ) : null}
-                    {step < 3 ? (
-                      <button type="button" className="is-primary"
-                        disabled={step === 2 && delivery === "email"
-                          && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmailAddr.trim())}
-                        onClick={() => setStep((step + 1) as 2 | 3)}>
-                        {zh ? "下一步" : "Next"}
-                      </button>
-                    ) : (
                       <button type="button" className="is-primary"
                         disabled={!appearance.snapshotThemeId
                           || !giftcardClient?.purchase || !sessionRef
-                          || purchaseState.kind === "submitting"}
+                          || purchaseState.kind === "submitting"
+                          || (delivery === "email"
+                            && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmailAddr.trim()))}
                         onClick={() => void confirmPurchase()}>
                         {purchaseState.kind === "submitting"
-                          ? (zh ? "正在购买…" : "Purchasing…")
-                          : !appearance.snapshotThemeId
-                            ? (zh ? "此外观待接入，不能购买" : "Appearance pending — cannot buy")
-                            : (zh
-                              ? `确认订单 · 扣 ${selected.priceCoins} 已购 Coins`
-                              : `Confirm · ${selected.priceCoins} purchased Coins`)}
+                          ? (zh ? "支付处理中…" : "Processing payment…")
+                          : (zh ? "确认支付" : "Confirm payment")}
                       </button>
-                    )}
-                  </>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>

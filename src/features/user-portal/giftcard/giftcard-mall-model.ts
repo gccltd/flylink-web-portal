@@ -153,14 +153,14 @@ export const GIFTCARD_MALL_APPEARANCES: readonly GiftcardMallAppearance[] = [
     accent: "#2a9d8f",
   },
   {
-    id: "cute-animal", nameZh: "萌系动物", nameEn: "Cute Animal",
+    id: "cute-animal", nameZh: "萌趣猫咪", nameEn: "Cute Cat",
     snapshotThemeId: "cute-flink", art: "/assets/giftcard-themes/card-pink-mall.webp",
     scrim: "rgba(255,241,247,", ink: "#27356b",
     gradient: "linear-gradient(135deg,#7b2d8b 0%,#e0459e 55%,#ffc2f2 100%)",
     accent: "#e0459e",
   },
   {
-    id: "black-business", nameZh: "黑金商务", nameEn: "Black Business",
+    id: "black-business", nameZh: "经典礼盒", nameEn: "Classic Gift Box",
     snapshotThemeId: "black-gold", art: "/assets/giftcard-themes/card-gold-mall.webp",
     scrim: "rgba(8,7,5,", ink: "#f5e7c8",
     gradient: "linear-gradient(135deg,#101114 0%,#2b2b30 55%,#8a6d3b 100%)",
