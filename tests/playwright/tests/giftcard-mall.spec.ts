@@ -92,7 +92,7 @@ async function mockMall(page: Page) {
   }));
 }
 
-test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins confirm', async ({ page }, testInfo) => {
+test('mall default tab, compact banner/cards, themes, single-page editor, paid-coins confirm', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await mockMall(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -103,9 +103,7 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   await expect(page.getByRole('tab', { name: '礼品卡商城' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('购买礼品卡 · 赠好友 · 赢奖励')).toBeVisible();
   await expect(page.getByText(/仅限赠送其他账户，本人不可兑换/)).toBeVisible();
-  for (const step of ['选择套餐', '选择包装', '购买并赠送']) {
-    await expect(page.locator('.portal-giftmall__flow li', { hasText: step })).toBeVisible();
-  }
+  await expect(page.locator('.portal-giftmall__flow')).toHaveCount(0);
   const body = await page.locator('body').innerText();
   expect(body).not.toContain('100%');
   expect(body).not.toContain('8折');
