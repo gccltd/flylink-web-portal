@@ -120,7 +120,10 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
     expect(banner!.height).toBeLessThanOrEqual(105);
   }
 
-  await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: /选择包装并购买 100GB 月度礼品卡/ })).toBeVisible({ timeout: 15000 });
+  // No duplicate title/benefit copy under the card face.
+  await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toHaveCount(0);
+  await expect(page.getByText('好友获得')).toHaveCount(0);
 
   // Card geometry: wide face 2.4-2.8:1, capsule button 40-44px,
   // three first-row buttons on one baseline, compact card height.
@@ -257,7 +260,10 @@ test('mall responsive: no overflow 1920-320, single column, drawer fits', async 
   for (const width of [1920, 1600, 1440, 1366, 1280, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: width <= 480 ? 844 : 900 });
     await page.goto('/#portal=redeem', { waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /选择包装并购买 100GB 月度礼品卡/ })).toBeVisible({ timeout: 15000 });
+  // No duplicate title/benefit copy under the card face.
+  await expect(page.getByRole('heading', { name: '100GB 月度礼品卡' })).toHaveCount(0);
+  await expect(page.getByText('好友获得')).toHaveCount(0);
     const overflow = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       mall: (() => {
