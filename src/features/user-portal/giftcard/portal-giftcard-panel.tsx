@@ -20,10 +20,7 @@ type Props = {
   sessionGeneration?: number;
   /** Code captured from a `#portal=redeem&code=…` link, if any. */
   initialCode?: string | null;
-  /** Same-code handoff from the landing. This can only skip animation. */
-  alreadyOpened?: boolean;
   preview?: PortalGiftcardPreview | null;
-  onOpened?: () => void;
   /** Masked by the account shell before display. */
   accountLabel?: string;
   /** Called once the prefilled code has been consumed (success). */
@@ -105,9 +102,7 @@ function PortalGiftcardContent({
   giftcardClient = null,
   sessionRef = null,
   initialCode = null,
-  alreadyOpened = false,
   preview = null,
-  onOpened,
   accountLabel,
   onCodeConsumed,
   onSessionInvalid,
@@ -124,12 +119,14 @@ function PortalGiftcardContent({
   // Two-step claim: the first click only asks for confirmation, so a
   // stray tap (or a link opened while signed in as someone else) never
   // spends the card. Only the confirm button calls the redeem endpoint.
-  const [stage, setStage] = useState<"unbox" | "form" | "confirm">(
-    !code ? "form" : alreadyOpened ? "confirm" : "unbox");
+  // No pre-redemption unbox stage (Yi 2026-12-15): a captured code
+  // lands straight on confirm; the celebration after a fresh credit
+  // is the only claim animation.
+  const [stage, setStage] = useState<"form" | "confirm">(code ? "confirm" : "form");
   const confirming = stage === "confirm";
   const [result, setResult] = useState<PortalGiftcardRedemption | null>(null);
   const [previewFace, setPreviewFace] = useState<PortalGiftcardPreview | null>(code ? preview : null);
-  // Keep a single request alive across unbox → confirm, even when skipped.
+  // Keep a single preview request alive into the confirm step.
   // Manual edits drop the previous face and wait for explicit confirmation.
   const previewCode = stage === "form" ? "" : code.trim();
   useEffect(() => {
@@ -339,20 +336,6 @@ function PortalGiftcardContent({
             onOpened={() => {}}
             onExit={() => setCelebrating(false)}
           />
-        ) : stage === "unbox" ? (
-          <PortalGiftcardUnbox
-            locale={locale}
-            theme={cardTheme}
-            face={{
-              brand: zh ? "Flink · 礼品卡" : "Flink · Gift Card",
-              ...face,
-              badge: zh ? "待确认兑换" : "Confirm to redeem",
-            }}
-            onOpened={() => {
-              onOpened?.();
-              beginConfirm();
-            }}
-          />
         ) : (
           <PortalGiftcardThemeCard
             locale={locale}
@@ -365,14 +348,7 @@ function PortalGiftcardContent({
           />
         )}
 
-        {stage === "unbox" ? (
-          <p className="portal-giftcard-note" role="status">
-            <Gift aria-hidden="true" />
-            {zh
-              ? "开启礼盒后确认使用，确认前不会入账。"
-              : "Open the gift box, then confirm to use it. Nothing is credited before you confirm."}
-          </p>
-        ) : unavailable ? (
+        {unavailable ? (
           <p className="portal-giftcard-notice" role="status">
             {zh ? "兑换暂未开放，敬请期待。" : "Gift card redemption is not open yet."}
           </p>

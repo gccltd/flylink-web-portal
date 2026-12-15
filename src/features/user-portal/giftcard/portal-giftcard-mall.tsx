@@ -78,9 +78,7 @@ type Props = {
   sessionRef?: string | null;
   sessionGeneration?: number;
   initialCode?: string | null;
-  alreadyOpened?: boolean;
   preview?: PortalGiftcardPreview | null;
-  onOpened?: () => void;
   accountLabel?: string;
   onCodeConsumed?: () => void;
   onSessionInvalid?: () => void;
@@ -528,9 +526,7 @@ export function PortalGiftcardMall(props: Props) {
           sessionRef={sessionRef}
           sessionGeneration={props.sessionGeneration}
           initialCode={props.initialCode ?? null}
-          alreadyOpened={props.alreadyOpened}
           preview={props.preview}
-          onOpened={props.onOpened}
           accountLabel={props.accountLabel}
           onCodeConsumed={props.onCodeConsumed}
           onSessionInvalid={props.onSessionInvalid}

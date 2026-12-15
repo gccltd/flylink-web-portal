@@ -68,9 +68,9 @@ describe("portal entry boundaries", () => {
       .toBe("https://mobile.flinkvpn.com/portal/register");
   });
 
-  test.each([false, true])("registration preserves only the original claim progress (opened=%s)", (opened) => {
-    const hash = `#portal=redeem&code=${"G".repeat(32)}${opened ? "&opened=1" : ""}`;
-    window.history.replaceState(null, "", "/web/register/" + hash);
+  test.each([false, true])("registration preserves the claim code; legacy opened hint is dropped (opened=%s)", (opened) => {
+    const hash = `#portal=redeem&code=${"G".repeat(32)}`;
+    window.history.replaceState(null, "", "/web/register/" + hash + (opened ? "&opened=1" : ""));
     render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
     expect(screen.getByRole("link", { name: /登录|Sign in/ }).getAttribute("href")).toBe("/web/" + hash);
   });

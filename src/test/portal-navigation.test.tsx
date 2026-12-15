@@ -51,24 +51,19 @@ test("restores allowlisted navigation and writes URL state only for an authentic
   expect(window.location.hash).toBe("#portal=profile");
 });
 
-test("claim progress survives login and guest refresh, while sign-in strips the code and hint", () => {
+test("claim code survives login in memory, while sign-in strips it from the URL", () => {
   const code = "A".repeat(32);
-  window.history.replaceState(null, "", "/web/?display=auto" + giftcardReturnHash(code, false));
+  window.history.replaceState(null, "", "/web/?display=auto" + giftcardReturnHash(code));
   const { result, rerender } = renderHook(
     ({ currentSession }) => usePortalNavigation(currentSession),
     { initialProps: { currentSession: null as PortalSession | null } }
   );
-  expect(result.current.redeemOpened).toBe(false);
-  act(() => result.current.markRedeemOpened());
+  expect(result.current.redeemCode).toBe(code);
   expect(window.location.search).toBe("?display=auto");
-  expect(redeemReturnHash()).toBe(`#portal=redeem&code=${code}&opened=1`);
-  const refreshed = renderHook(() => usePortalNavigation(null));
-  expect(refreshed.result.current.redeemOpened).toBe(true);
-  refreshed.unmount();
+  expect(redeemReturnHash()).toBe(`#portal=redeem&code=${code}`);
   rerender({ currentSession: session });
   expect(window.location.hash).toBe("#portal=redeem");
   expect(result.current.redeemCode).toBe(code);
-  expect(result.current.redeemOpened).toBe(true);
   rerender({ currentSession: null });
   expect(window.location.hash).toBe("#portal=redeem");
 });
@@ -84,38 +79,33 @@ test("typed codes and previews stay in memory, follow the same card and reset on
   act(() => result.current.captureRedeemCode("A".repeat(32)));
   const first = result.current;
   act(() => {
-    first.markRedeemOpened();
     first.setRedeemPreview(preview);
     first.captureRedeemCode("A".repeat(32));
   });
-  expect(result.current.redeemOpened).toBe(true);
   expect(result.current.redeemPreview).toBe(preview);
   expect(window.location.hash).toBe("#portal=redeem");
   act(() => {
     result.current.captureRedeemCode("B".repeat(32));
-    first.markRedeemOpened();
     first.setRedeemPreview(preview);
   });
-  expect(result.current.redeemOpened).toBe(false);
   expect(result.current.redeemPreview).toBeNull();
   act(() => {
-    result.current.markRedeemOpened();
     result.current.setRedeemPreview(preview);
     result.current.clearRedeemCode();
   });
   expect(result.current.redeemCode).toBeNull();
-  expect(result.current.redeemOpened).toBe(false);
   expect(result.current.redeemPreview).toBeNull();
 });
 
-test("opened is a presentation hint only for a well-formed gift link", () => {
-  const hash = giftcardReturnHash("A".repeat(32), false);
-  expect(giftcardReturnHash("short", true)).toBe("#portal=redeem");
+test("legacy opened hint is accepted and ignored; malformed links still drop", () => {
+  const code = "A".repeat(32);
+  const hash = giftcardReturnHash(code);
+  expect(giftcardReturnHash("short")).toBe("#portal=redeem");
   expect(parsePortalHash("#portal=wallet&opened=1").view).toBe("start");
-  for (const candidate of ["#portal=redeem&opened=1", "#portal=redeem&code=short&opened=1",
-    hash + "&opened=true", hash + "&opened=1&opened=0"]) {
-    expect(parsePortalHash(candidate).redeemOpened).toBeUndefined();
-  }
+  // Old claim links carrying opened=1 still land on redeem with the code.
+  expect(parsePortalHash(hash + "&opened=1")).toMatchObject({ view: "redeem", redeemCode: code });
+  expect(parsePortalHash("#portal=redeem&opened=1").redeemCode).toBeUndefined();
+  expect(parsePortalHash("#portal=redeem&code=short&opened=1").redeemCode).toBeUndefined();
 });
 
 test("view changes reset the scroll position to the top", () => {
