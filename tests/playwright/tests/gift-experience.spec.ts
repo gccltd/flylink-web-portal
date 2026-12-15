@@ -97,10 +97,9 @@ for (const theme of THEMES) {
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOT_DIR}/gift-experience-${theme.nova}-opened.png` });
 
-    // Replay restarts the cycle and settles on its own (no skip).
-    await page.getByRole('button', { name: '重新播放' }).click();
-    await expect(stage).toHaveAttribute('data-phase', 'opening');
-    await expect(stage).toHaveAttribute('data-phase', 'opened', { timeout: 20000 });
+    // No replay/back dock buttons after opening.
+    await expect(page.getByRole('button', { name: '重新播放' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '返回' })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }
