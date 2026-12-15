@@ -146,10 +146,11 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   expect(geometry.cardCount).toBe(4);
   expect(geometry.faceRatio).toBeGreaterThanOrEqual(1.7);
   expect(geometry.faceRatio).toBeLessThanOrEqual(1.9);
-  // P1 card at 1440 measured ~450px tall; R2 must be >=25% shorter.
+  // Actual landscape card face (1.78) is taller than the old 2.6
+  // crop banner; desktop card stays compact under 410px.
   // (Mobile single-column cards are wider, hence taller faces.)
   if (isDesktop) {
-    expect(geometry.firstCard.height).toBeLessThanOrEqual(338);
+    expect(geometry.firstCard.height).toBeLessThanOrEqual(410);
   }
   for (const height of geometry.buttonHeights) {
     expect(height).toBeGreaterThanOrEqual(40);
