@@ -1089,6 +1089,7 @@ export function PortalGiftcardMall(props: Props) {
               badge: zh ? "赠礼预览" : "Gift preview",
             }}
             onExit={() => setNovaPreview(null)}
+            artOnlyFace
             showExit
           />
         </Suspense>

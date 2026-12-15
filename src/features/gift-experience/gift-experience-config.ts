@@ -56,7 +56,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
     packagingId: "tech-hologram",
     novaTheme: "tech",
     engineIndex: 0,
-    titleZh: "你有一份星际礼物",
+    titleZh: "你收到一份神秘礼盒",
     titleEn: "A stellar gift for you",
     cssVars: {
       "--gift-a": "#66e6ff", "--gift-b": "#a684ff",
@@ -75,7 +75,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
     packagingId: "cute-robot",
     novaTheme: "pink",
     engineIndex: 1,
-    titleZh: "你有一份樱花礼物",
+    titleZh: "你收到一份神秘礼盒",
     titleEn: "A blossom gift for you",
     cssVars: {
       "--gift-a": "#ffc2f2", "--gift-b": "#bd9aff",
@@ -94,7 +94,7 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
     packagingId: "blackgold-box",
     novaTheme: "gold",
     engineIndex: 2,
-    titleZh: "你有一份鎏金礼物",
+    titleZh: "你收到一份神秘礼盒",
     titleEn: "A gilded gift for you",
     cssVars: {
       "--gift-a": "#fff0b7", "--gift-b": "#edab61",

@@ -7081,7 +7081,7 @@
 .portal-giftcard-unbox {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 2000;
   height: 100dvh;
   isolation: isolate;
   overflow: hidden;
@@ -7384,7 +7384,7 @@
 .gift-experience__copy {
   position: absolute;
   z-index: 4;
-  top: clamp(64px, 10vh, 104px);
+  top: clamp(15px, 8vh, 72px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -7413,7 +7413,8 @@
 .gift-experience__eyebrow i:last-child { transform: scaleX(-1); }
 .gift-experience .gift-experience__title {
   margin: clamp(9px, 1.65vh, 22px) 0 0;
-  font-size: clamp(30px, min(6.3vh, 8.9vw), 72px);
+  font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: clamp(30px, min(6.3vh, 8.9vw), 78px);
   font-weight: 700;
   letter-spacing: 0.072em;
   text-indent: 0.072em;
@@ -7798,4 +7799,13 @@
   .portal-v2-shell .portal-giftmall__drawer-body,
   .portal-v2-shell .portal-giftmall__drawer-foot { padding-left: 16px; padding-right: 16px; }
   .portal-v2-shell .portal-giftmall__drawer-actions button { flex: 1 1 0; padding: 12px 10px; }
+}
+
+/* Preview fallback: original Nova art untouched, no scrim/text cover. */
+.gift-experience__fallback-art {
+  width: min(880px, 92vw);
+  aspect-ratio: 1456 / 864;
+  object-fit: cover;
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
 }

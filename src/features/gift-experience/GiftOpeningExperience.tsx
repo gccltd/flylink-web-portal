@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Gift, Maximize, Minimize, Volume2, VolumeX, X } from "lucide-react";
 import {
   resolveGiftExperience,
@@ -47,6 +48,8 @@ export type GiftOpeningExperienceProps = {
   onExit?: () => void;
   /** Functional claim actions inside the fullscreen stage (e.g. sign in). */
   openedActions?: ReactNode;
+  /** Mall appearance preview: original Nova art only, no scrim/dynamic text over its icons/copy. */
+  artOnlyFace?: boolean;
   showExit?: boolean;
 };
 
@@ -88,6 +91,7 @@ export function GiftOpeningExperience({
   onComplete,
   onExit,
   openedActions,
+  artOnlyFace = false,
   showExit,
 }: GiftOpeningExperienceProps) {
   const zh = locale === "zh";
@@ -103,6 +107,7 @@ export function GiftOpeningExperience({
     headline: reward.headline,
     detail: reward.detail ?? null,
     badge: reward.badge ?? null,
+    artOnly: artOnlyFace,
   };
 
   const [phase, setPhase] = useState<Phase>("idle");
@@ -199,9 +204,16 @@ export function GiftOpeningExperience({
         });
       return enginePromise.current;
     };
-    const idle = typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(() => { void load(); }, { timeout: 1500 })
-      : window.setTimeout(() => { void load(); }, 350);
+    // Preload immediately (not idle): engine chunk, shaders, sky and
+    // card art must be warm before the tap, or the opening freezes
+    // on first-frame compile/paint (Yi 实测开盒瞬间卡住).
+    for (const src of [config.cardFaceArt, config.fallbackWebp.base, config.fallbackWebp.lid]) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+      void img.decode?.().catch(() => {});
+    }
+    void load();
     const canvas = canvasRef.current;
     const onContextLost = (event: Event) => {
       event.preventDefault();
@@ -223,11 +235,6 @@ export function GiftOpeningExperience({
     if (stage && observer) observer.observe(stage);
     return () => {
       cancelled = true;
-      if (typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idle as number);
-      } else {
-        window.clearTimeout(idle as number);
-      }
       observer?.disconnect();
       canvas?.removeEventListener("webglcontextlost", onContextLost);
       const hadEngine = Boolean(engineRef.current);
@@ -241,7 +248,7 @@ export function GiftOpeningExperience({
     };
     // snapshot.themeId identifies the packaging; canvasGen forces a
     // fresh canvas after disposal.
-  }, [snapshot.themeId, canvasGen, dismissed, fallback]);
+  }, [snapshot.themeId, canvasGen, dismissed, fallback, config.cardFaceArt, config.fallbackWebp.base, config.fallbackWebp.lid]);
 
   // Release the scroll lock before the next screen focuses its form.
   useLayoutEffect(() => {
@@ -465,7 +472,7 @@ export function GiftOpeningExperience({
   };
 
   if (fallback) {
-    return (
+    return createPortal(
       <div
         {...stageProps}
         className="portal-giftcard-unbox gift-experience gift-experience--fallback"
@@ -492,21 +499,31 @@ export function GiftOpeningExperience({
             draggable={false}
           />
         </button>
-        <PortalGiftcardThemeCard
-          locale={locale}
-          theme={snapshot}
-          headline={face.headline}
-          detail={face.detail}
-          badge={face.badge}
-          unboxing={phase !== "idle"}
-          unboxingKey={cssKey}
-        />
+        {artOnlyFace ? (
+          <img
+            className="gift-experience__fallback-art"
+            src={config.cardFaceArt}
+            alt={zh ? "礼品卡外观预览" : "Gift card appearance preview"}
+            draggable={false}
+          />
+        ) : (
+          <PortalGiftcardThemeCard
+            locale={locale}
+            theme={snapshot}
+            headline={face.headline}
+            detail={face.detail}
+            badge={face.badge}
+            unboxing={phase !== "idle"}
+            unboxingKey={cssKey}
+          />
+        )}
         {dock}
-      </div>
+      </div>,
+      document.body,
     );
   }
 
-  return (
+  return createPortal(
     <div
       {...stageProps}
       className="portal-giftcard-unbox portal-giftcard-unbox--gl gift-experience"
@@ -535,6 +552,7 @@ export function GiftOpeningExperience({
       ) : null}
       {chrome}
       {dock}
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -134,11 +134,12 @@ test("panel: preview themes confirm, credited result celebrates with Nova then d
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect((await screen.findAllByText(/500 Coins 已到账/)).length).toBeGreaterThan(0);
   // Fresh credit: Nova claim-success stage, not the plain CSS card.
-  const stage = container.querySelector(".gift-experience");
+  const stage = document.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-nova-theme", "gold");
   expect(screen.queryByRole("button", { name: "跳过动画" })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "继续" }, { timeout: 5000 }));
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(screen.queryByRole("button", { name: "继续" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(document.querySelector(".gift-experience")).toBeNull();
   expect(screen.getAllByText(/500 Coins 已到账/).length).toBeGreaterThan(0);
   expect(redeem).toHaveBeenCalledTimes(1);
 });
@@ -173,15 +174,15 @@ test("panel: preview failure keeps default theme and redemption still works", as
   expect(container.querySelector(".portal-giftcard-theme-card"))
     .toHaveAttribute("data-theme", "tech-future");
   // Pending is not a credit: no celebration stage.
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
 });
 
 test("claim landing: unbox stage themes from snapshot prop; alreadyOpened keeps summary card", () => {
-  const { container, rerender } = render(
+  const { rerender } = render(
     <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
       registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()} />,
   );
-  expect(container.querySelector(".gift-experience"))
+  expect(document.querySelector(".gift-experience"))
     .toHaveAttribute("data-theme", "tech-future");
   rerender(
     <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
@@ -189,7 +190,7 @@ test("claim landing: unbox stage themes from snapshot prop; alreadyOpened keeps 
       theme={{ themeId: "cute-flink", themeVersion: "v1",
         packagingId: "cute-robot", isFallback: false }} />,
   );
-  expect(container.querySelector(".gift-experience"))
+  expect(document.querySelector(".gift-experience"))
     .toHaveAttribute("data-theme", "cute-flink");
   // Returning after opening: no second unbox, card summary retained.
   rerender(
@@ -197,7 +198,7 @@ test("claim landing: unbox stage themes from snapshot prop; alreadyOpened keeps 
       registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()}
       alreadyOpened />,
   );
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
   expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
@@ -236,13 +237,13 @@ test("card face: no theme name in visible text or aria-label, any theme/locale",
 
 test("unbox stage: opened actions live inside stage; sign-in removes stage first", () => {
   const onSignIn = vi.fn();
-  const { container } = render(
+  render(
     <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
       registerHref={`/register#portal=redeem&code=${CODE}`}
       onCodeCaptured={vi.fn()} onSignIn={onSignIn}
       theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }} />,
   );
-  const stage = container.querySelector(".gift-experience");
+  const stage = document.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-theme", "cute-flink");
   expect(stage).toHaveAttribute("data-packaging", "cute-robot");
   openGiftBox();
@@ -251,7 +252,7 @@ test("unbox stage: opened actions live inside stage; sign-in removes stage first
   fireEvent.click(signIn);
   // Stage (and its scroll lock / fullscreen layer) is gone before the
   // login form is focused, so nothing occludes it.
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
   expect(onSignIn).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });

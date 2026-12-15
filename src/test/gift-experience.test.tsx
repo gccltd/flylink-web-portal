@@ -56,7 +56,7 @@ test("preview mode: box click opens, no capsule/skip/replay/back buttons, exit v
   vi.useFakeTimers();
   const onComplete = vi.fn();
   const onExit = vi.fn();
-  const { container } = render(
+  render(
     <GiftOpeningExperience
       locale="zh"
       theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }}
@@ -66,7 +66,7 @@ test("preview mode: box click opens, no capsule/skip/replay/back buttons, exit v
       onExit={onExit}
     />,
   );
-  const stage = container.querySelector(".gift-experience");
+  const stage = document.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-theme", "cute-flink");
   expect(stage).toHaveAttribute("data-packaging", "cute-robot");
   expect(stage).toHaveAttribute("data-nova-theme", "pink");
@@ -74,14 +74,14 @@ test("preview mode: box click opens, no capsule/skip/replay/back buttons, exit v
   expect(stage).toHaveAttribute("data-fallback", "webp");
   expect(stage).toHaveAttribute("data-sound", "off"); // default muted
   // WebP packaging frames for the snapshot theme.
-  const imgs = [...container.querySelectorAll(".gift-experience__fallback-box img")]
+  const imgs = [...document.querySelectorAll(".gift-experience__fallback-box img")]
     .map((img) => img.getAttribute("src"));
   expect(imgs).toEqual([
     "/assets/gift-experience/snap-pink-base.webp",
     "/assets/gift-experience/snap-pink-lid.webp",
   ]);
   // Dynamic face value, brand line only, no baked 50GB, no theme name on card.
-  const card = container.querySelector(".portal-giftcard-theme-card");
+  const card = document.querySelector(".portal-giftcard-theme-card");
   expect(card?.textContent).toContain("500 Coins");
   expect(card?.textContent).not.toContain("50GB");
   expect(card?.getAttribute("aria-label")).toBe("Flink 礼品卡");
@@ -105,7 +105,7 @@ test("preview mode: box click opens, no capsule/skip/replay/back buttons, exit v
 
   fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(onExit).toHaveBeenCalledTimes(1);
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
 });
 
 test("mall preview: no back/replay dock buttons, exit via X", () => {
@@ -117,6 +117,7 @@ test("mall preview: no back/replay dock buttons, exit via X", () => {
       reward={{ headline: "黑金商务" }}
       mode="preview"
       onExit={onExit}
+      artOnlyFace
       showExit
     />,
   );
@@ -124,6 +125,9 @@ test("mall preview: no back/replay dock buttons, exit via X", () => {
   act(() => vi.advanceTimersByTime(1600));
   expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
   expect(screen.queryByRole("button", { name: "重新播放" })).toBeNull();
+  // Art-only preview: original Nova face, no dynamic text cover.
+  expect(document.querySelector(".gift-experience__fallback-art")).not.toBeNull();
+  expect(screen.queryByText("黑金商务")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(onExit).toHaveBeenCalledTimes(1);
 });
@@ -224,7 +228,7 @@ test("WebGL loss during opening reveals a static card and finishes exactly once"
 test("claim-success/replay auto-play with no continue/back/replay buttons; exit via X", () => {
   vi.useFakeTimers();
   const onComplete = vi.fn();
-  const { container, unmount } = render(
+  const { unmount } = render(
     <GiftOpeningExperience
       locale="en"
       theme="black-gold"
@@ -234,7 +238,7 @@ test("claim-success/replay auto-play with no continue/back/replay buttons; exit 
       onExit={vi.fn()}
     />,
   );
-  const stage = container.querySelector(".gift-experience");
+  const stage = document.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-nova-theme", "gold");
   expect(stage).toHaveAttribute("data-phase", "opening"); // auto-play
   expect(screen.queryByRole("button", { name: "Skip animation" })).toBeNull();
@@ -260,7 +264,7 @@ test("claim-success/replay auto-play with no continue/back/replay buttons; exit 
 });
 
 test("sound toggle: default muted, enable is best-effort without WebAudio", async () => {
-  const { container } = render(
+  render(
     <GiftOpeningExperience locale="zh" reward={{ headline: "100 Coins" }} mode="preview" />,
   );
   const toggle = screen.getByRole("button", { name: "音效" });
@@ -269,16 +273,16 @@ test("sound toggle: default muted, enable is best-effort without WebAudio", asyn
   // jsdom has no AudioContext: enable() returns false, stays muted,
   // and the opening is never blocked by sound.
   await vi.waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
-  expect(container.querySelector(".gift-experience")).toHaveAttribute("data-sound", "off");
+  expect(document.querySelector(".gift-experience")).toHaveAttribute("data-sound", "off");
   vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
   act(() => vi.advanceTimersByTime(1600));
-  expect(container.querySelector(".gift-experience")).toHaveAttribute("data-phase", "opened");
+  expect(document.querySelector(".gift-experience")).toHaveAttribute("data-phase", "opened");
 });
 
 test("lifecycle: StrictMode double-mount completes once; unmount restores scroll", () => {
   const onComplete = vi.fn();
-  const { container, unmount } = render(
+  const { unmount } = render(
     <StrictMode>
       <GiftOpeningExperience
         locale="zh"
@@ -288,7 +292,7 @@ test("lifecycle: StrictMode double-mount completes once; unmount restores scroll
       />
     </StrictMode>,
   );
-  expect(container.querySelectorAll(".gift-experience")).toHaveLength(1);
+  expect(document.querySelectorAll(".gift-experience")).toHaveLength(1);
   expect(document.body.style.overflow).toBe("hidden");
   vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
@@ -296,7 +300,7 @@ test("lifecycle: StrictMode double-mount completes once; unmount restores scroll
   expect(onComplete).toHaveBeenCalledTimes(1);
   unmount();
   expect(document.body.style.overflow).toBe("");
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
 });
 
 test("reduced motion: opening settles immediately on the dynamic card", () => {
@@ -313,7 +317,7 @@ test("reduced motion: opening settles immediately on the dynamic card", () => {
   })) as never;
   try {
     const onComplete = vi.fn();
-    const { container } = render(
+    render(
       <GiftOpeningExperience
         locale="zh"
         theme="tech-future"
@@ -322,10 +326,10 @@ test("reduced motion: opening settles immediately on the dynamic card", () => {
         onComplete={onComplete}
       />,
     );
-    expect(container.querySelector(".gift-experience"))
+    expect(document.querySelector(".gift-experience"))
       .toHaveAttribute("data-fallback", "reduced");
     fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-    expect(container.querySelector(".gift-experience"))
+    expect(document.querySelector(".gift-experience"))
       .toHaveAttribute("data-phase", "opened");
     expect(onComplete).toHaveBeenCalledTimes(1);
   } finally {
