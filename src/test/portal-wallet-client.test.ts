@@ -120,6 +120,21 @@ const VALID_LEDGER_ENTRIES: PortalWalletLedgerEntry[] = [
     totalDeltaUnits: -5,
     relatedOrderRef: null,
     occurredAt: "2026-07-27T12:01:00.000Z"
+  },
+  {
+    // Giftcard mall purchase debit (backend #1135/#1137): paid Coins
+    // leave available directly, no hold, no related order. A buyer
+    // whose first page contains this row must still load the ledger.
+    entryRef: "entry_giftcard_purchase_000",
+    category: "giftcard_purchase_debit",
+    coinType: "paid_coins",
+    amountUnits: 20,
+    availableDeltaUnits: -20,
+    pendingDeltaUnits: 0,
+    heldDeltaUnits: 0,
+    totalDeltaUnits: -20,
+    relatedOrderRef: null,
+    occurredAt: "2026-07-27T12:00:00.000Z"
   }
 ];
 
@@ -174,6 +189,13 @@ const FORMULA_CASES: Array<{
     invalid: {
       ...VALID_LEDGER_ENTRIES[6],
       availableDeltaUnits: 5
+    }
+  },
+  {
+    valid: VALID_LEDGER_ENTRIES[7],
+    invalid: {
+      ...VALID_LEDGER_ENTRIES[7],
+      totalDeltaUnits: 0
     }
   }
 ];

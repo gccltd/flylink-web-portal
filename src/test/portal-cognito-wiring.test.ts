@@ -210,6 +210,12 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
       }] },
       "/api/read/v1/me/wallet/ledger?limit=25": {
         entries: [{
+          entryRef: "led-2", operation: "giftcard_purchase_debit",
+          coinType: "paid_coins",
+          amountUnits: 20, orderRef: null, sourceType: "giftcard_purchase",
+          resultingWalletVersion: 3, resultingWalletStatus: "active",
+          occurredAt: "2026-12-09T01:00:00.000Z",
+        }, {
           entryRef: "led-1", operation: "credit", coinType: "paid_coins",
           amountUnits: 10, orderRef: "ord-1", sourceType: "recharge",
           resultingWalletVersion: 2, resultingWalletStatus: "active",
@@ -229,7 +235,16 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     expect(orders).toHaveLength(1);
     expect(orders[0]).toMatchObject({ orderRef: "pay-1", status: "credited" });
     const ledger = await client.wallet.listLedger({ sessionRef: session.sessionRef!, limit: 25 });
+    // Giftcard purchase debit (2026-12-14 wallet retry): the Worker
+    // passes the operation through; the adapt + strict parser must
+    // accept it or the whole ledger page fails closed.
     expect(ledger.entries[0]).toMatchObject({
+      entryRef: "led-2", category: "giftcard_purchase_debit",
+      coinType: "paid_coins", amountUnits: 20,
+      availableDeltaUnits: -20, pendingDeltaUnits: 0, heldDeltaUnits: 0,
+      totalDeltaUnits: -20, relatedOrderRef: null,
+    });
+    expect(ledger.entries[1]).toMatchObject({
       entryRef: "led-1", category: "credit", coinType: "paid_coins",
       amountUnits: 10, totalDeltaUnits: 10, relatedOrderRef: "ord-1",
     });

@@ -46,7 +46,8 @@ export function portalLedgerCategoryLabel(
         held_to_available: "预留释放",
         held_to_consumed: "消费完成",
         held_to_expired: "预留到期",
-        available_to_expired: "可用余额到期"
+        available_to_expired: "可用余额到期",
+        giftcard_purchase_debit: "礼品卡购买"
       }
     : {
         credit: "Coins credited",
@@ -57,7 +58,8 @@ export function portalLedgerCategoryLabel(
         held_to_available: "Reservation released",
         held_to_consumed: "Purchase completed",
         held_to_expired: "Reservation expired",
-        available_to_expired: "Available balance expired"
+        available_to_expired: "Available balance expired",
+        giftcard_purchase_debit: "Gift card purchase"
       };
   return labels[category];
 }

@@ -300,7 +300,18 @@ describe("PortalWalletPanel", () => {
     renderPanel(walletModel({
       ledger: {
         phase: "ready",
-        value: [CREDIT_ENTRY, HELD_ENTRY, CONSUMED_ENTRY, EXPIRED_ENTRY]
+        value: [CREDIT_ENTRY, HELD_ENTRY, CONSUMED_ENTRY, EXPIRED_ENTRY, {
+          entryRef: "entry_giftcard_purchase_005",
+          category: "giftcard_purchase_debit",
+          coinType: "paid_coins",
+          amountUnits: 20,
+          availableDeltaUnits: -20,
+          pendingDeltaUnits: 0,
+          heldDeltaUnits: 0,
+          totalDeltaUnits: -20,
+          relatedOrderRef: null,
+          occurredAt: "2026-07-27T08:00:00.000Z"
+        }]
       }
     }));
 
@@ -317,6 +328,8 @@ describe("PortalWalletPanel", () => {
       .getAllByRole("cell").at(-1)).toHaveTextContent("-7");
     expect(within(within(table).getByText(/Available balance expired$/).closest("tr") as HTMLElement)
       .getAllByRole("cell").at(-1)).toHaveTextContent("-3");
+    expect(within(within(table).getByText(/Gift card purchase$/).closest("tr") as HTMLElement)
+      .getAllByRole("cell").at(-1)).toHaveTextContent("-20");
   });
 
   test.each([

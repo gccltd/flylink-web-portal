@@ -28,7 +28,8 @@ export type PortalWalletLedgerCategory =
   | "held_to_available"
   | "held_to_consumed"
   | "held_to_expired"
-  | "available_to_expired";
+  | "available_to_expired"
+  | "giftcard_purchase_debit";
 
 type PortalWalletLedgerCommon = {
   entryRef: string;

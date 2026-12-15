@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Clock,
   Coins,
+  Gift,
   Headset,
   Info,
   Lock,
@@ -80,7 +81,7 @@ const LEDGER_FILTER_CATEGORIES: Record<
   PortalWalletLedgerCategory[]
 > = {
   credit: ["credit", "pending_to_available"],
-  consumed: ["held_to_consumed"],
+  consumed: ["held_to_consumed", "giftcard_purchase_debit"],
   held: ["available_to_held", "held_to_available", "held_to_expired"],
   expired: [
     "available_to_expired",
@@ -117,7 +118,8 @@ const LEDGER_CATEGORY_ICONS: Record<PortalWalletLedgerCategory, typeof Coins> = 
   held_to_expired: Clock,
   available_to_expired: Clock,
   pending_to_reversed: Undo2,
-  available_to_reversed: Undo2
+  available_to_reversed: Undo2,
+  giftcard_purchase_debit: Gift
 };
 
 function signedDelta(value: number) {
