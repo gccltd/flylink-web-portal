@@ -515,6 +515,13 @@
   .portal-v2-shell.portal-v2-shell--web .portal-v2-main:has(.portal-v2-dashboard-column) {
     grid-column: 2;
     grid-row: 1;
+    /* Column flex so the footer links row (margin-top: auto) sticks
+       to the bottom of the viewport on short pages instead of
+       floating right under the content; on long pages it follows
+       the content as before. Fixed children (topbar, consent
+       panel, robot button) are out of flow and unaffected. */
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     width: 100%;
     height: 100vh;
@@ -530,6 +537,15 @@
     background-color: var(--portal-bg-secondary);
     background-image: none;
     background-attachment: scroll;
+  }
+
+  /* Flex items with margin-inline:auto shrink to fit-content on the
+     cross axis, collapsing centered max-width views to one column;
+     restore the block-layout full width (max-width still caps and
+     auto margins still center). Fixed chrome keeps its own width. */
+  .portal-v2-shell.portal-v2-shell--web > .portal-v2-main > *:not(.portal-v2-topbar):not(.ads-consent-panel):not(.portal-support-robot) {
+    width: 100%;
+    min-width: 0;
   }
 
   .portal-v2-shell.portal-v2-shell--web[data-portal-theme="dark"] > .portal-v2-main,

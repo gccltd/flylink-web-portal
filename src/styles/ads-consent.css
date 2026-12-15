@@ -225,13 +225,17 @@
   outline-offset: 2px;
 }
 
-/* Footer entry row at the bottom of the user center: plain small
-   gray text links, no button chrome. */
+/* Footer entry row pinned to the bottom area of the user center:
+   plain small gray text links, no button chrome. margin-top: auto
+   pushes it to the bottom of the column-flex main scroller on
+   short pages (Yi, 2026-12-14: links belong in the bottom area,
+   not floating under short content). */
 .portal-consent-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 32px;
+  margin-top: auto;
   padding: 20px 4px 10px;
   font-size: 12px;
   /* The footer bar itself must never intercept clicks meant for
