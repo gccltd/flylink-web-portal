@@ -52,7 +52,7 @@ test("timeline: celebration fully fades before the card settles", () => {
   expect(GIFT_EXPERIENCE_TIMELINE.completeAt).toBeGreaterThan(GIFT_EXPERIENCE_TIMELINE.cardSettle);
 });
 
-test("preview mode: box click opens, no capsule/skip buttons, replay + continue", () => {
+test("preview mode: box click opens, no capsule/skip/replay buttons, continue", () => {
   vi.useFakeTimers();
   const onComplete = vi.fn();
   const onExit = vi.fn();
@@ -97,18 +97,37 @@ test("preview mode: box click opens, no capsule/skip buttons, replay + continue"
   expect(onComplete).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("button", { name: "跳过动画" })).not.toBeInTheDocument();
 
-  // Replay runs a fresh cycle and completes again.
-  fireEvent.click(screen.getByRole("button", { name: "重新播放" }));
-  expect(stage).toHaveAttribute("data-phase", "opening");
-  act(() => vi.advanceTimersByTime(1600));
-  expect(onComplete).toHaveBeenCalledTimes(2);
+  // No replay button: opened state offers only continue.
+  expect(screen.queryByRole("button", { name: "重新播放" })).toBeNull();
+  expect(onComplete).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
   expect(onExit).toHaveBeenCalledTimes(1);
   expect(container.querySelector(".gift-experience")).toBeNull();
 });
 
-test("opened actions stay in the stage; replaying never triggers claim or exit", () => {
+test("mall preview: no back/replay dock buttons, exit via X", () => {
+  vi.useFakeTimers();
+  const onExit = vi.fn();
+  render(
+    <GiftOpeningExperience
+      locale="zh"
+      reward={{ headline: "黑金商务" }}
+      mode="preview"
+      onExit={onExit}
+      showContinue={false}
+      showExit
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
+  act(() => vi.advanceTimersByTime(1600));
+  expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "重新播放" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+  expect(onExit).toHaveBeenCalledTimes(1);
+});
+
+test("opened actions stay in the stage; no replay button", () => {
   vi.useFakeTimers();
   const claim = vi.fn();
   const onExit = vi.fn();
@@ -128,11 +147,9 @@ test("opened actions stay in the stage; replaying never triggers claim or exit",
   act(() => vi.advanceTimersByTime(1600));
   expect(stage).toContainElement(screen.getByText("登录领取"));
   expect(screen.queryByText("继续领取")).toBeNull();
-  fireEvent.click(screen.getByText("重新播放"));
-  act(() => vi.advanceTimersByTime(700));
-  expect(stage).toHaveAttribute("data-phase", "opening");
+  expect(screen.queryByText("重新播放")).toBeNull();
+  expect(stage).toHaveAttribute("data-phase", "opened");
   expect(onComplete).toHaveBeenCalledTimes(1);
-  act(() => vi.advanceTimersByTime(900));
   expect(claim).not.toHaveBeenCalled();
   expect(onExit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("登录领取"));
@@ -222,7 +239,7 @@ test("claim-success mode auto-plays and offers continue; replay mode shows exit"
   act(() => vi.advanceTimersByTime(1600));
   expect(onComplete).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Replay" })).toBeNull();
   unmount();
 
   const onExit = vi.fn();

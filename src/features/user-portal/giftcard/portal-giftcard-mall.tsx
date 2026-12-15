@@ -1207,7 +1207,7 @@ export function PortalGiftcardMall(props: Props) {
               badge: zh ? "赠礼预览" : "Gift preview",
             }}
             onExit={() => setNovaPreview(null)}
-            continueLabel={zh ? "返回" : "Back"}
+            showContinue={false}
             showExit
           />
         </Suspense>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Gift, Maximize, Minimize, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
+import { Gift, Maximize, Minimize, Volume2, VolumeX, X } from "lucide-react";
 import {
   resolveGiftExperience,
   type GiftExperienceMode,
@@ -36,7 +36,7 @@ export type GiftOpeningExperienceProps = {
   /**
    * preview: manual open, then onComplete (claim landing / panel).
    * claim-success: auto-plays, continue exits via onExit.
-   * replay: auto-plays, replay + exit controls shown.
+   * replay: auto-plays, exit control shown.
    */
   mode?: GiftExperienceMode;
   autoPlay?: boolean;
@@ -47,6 +47,8 @@ export type GiftOpeningExperienceProps = {
   /** Render claim actions inside the fullscreen stage instead of Continue. */
   openedActions?: ReactNode;
   continueLabel?: string;
+  /** Hide the dock continue/back button (mall appearance preview exits via X). */
+  showContinue?: boolean;
   showExit?: boolean;
 };
 
@@ -89,6 +91,7 @@ export function GiftOpeningExperience({
   onExit,
   openedActions,
   continueLabel,
+  showContinue = true,
   showExit,
 }: GiftOpeningExperienceProps) {
   const zh = locale === "zh";
@@ -319,27 +322,6 @@ export function GiftOpeningExperience({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAutoPlay, engineReady, fallback, dismissed]);
 
-  function replay() {
-    if (phaseRef.current === "opening") return;
-    completedRef.current = false;
-    setPhase("idle");
-    phaseRef.current = "idle";
-    soundRef.current?.play(config.soundTheme);
-    if (fallback === "reduced") {
-      fireComplete();
-      return;
-    }
-    if (fallback === "webp" || !engineRef.current) {
-      setPhase("opening");
-      setCssKey((key) => key + 1);
-      finishTimer.current = setTimeout(fireComplete, 1600);
-      return;
-    }
-    setPhase("opening");
-    engineRef.current.setFace(faceRef.current);
-    engineRef.current.replay(fireComplete);
-  }
-
   function dismiss() {
     soundRef.current?.stop();
     setDismissed(true);
@@ -433,15 +415,7 @@ export function GiftOpeningExperience({
       ) : null}
       {phase === "opened" ? (
         <>
-          <button
-            type="button"
-            className="gift-experience__replay"
-            onClick={replay}
-          >
-            <RotateCcw aria-hidden="true" />
-            {zh ? "重新播放" : "Replay"}
-          </button>
-          {openedActions ?? (onExit ? (
+          {openedActions ?? (showContinue && onExit ? (
             <button type="button" className="portal-giftcard-unbox__action" onClick={dismiss}>
               <Gift aria-hidden="true" />
               {continueText}

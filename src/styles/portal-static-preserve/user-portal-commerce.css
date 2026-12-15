@@ -7483,24 +7483,6 @@
   font-size: clamp(16px, 2.2vh, 22px);
   letter-spacing: 0.13em;
 }
-.gift-experience__replay {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 999px;
-  background: rgba(7, 9, 40, 0.55);
-  color: #ffffff;
-  padding: 10px 22px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.gift-experience__replay svg { width: 18px; height: 18px; }
-.gift-experience__replay:hover { filter: brightness(1.2); }
 .gift-experience[data-phase="idle"] .portal-giftcard-unbox__canvas { cursor: grab; }
 .gift-experience[data-phase="idle"]:active .portal-giftcard-unbox__canvas { cursor: grabbing; }
 /* WebP fallback packaging (no WebGL): Nova snap frames, lid flies
