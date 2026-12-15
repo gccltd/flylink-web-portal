@@ -175,35 +175,10 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
     await page.waitForTimeout(300);
   }
 
-  // Six appearances with honest status; pending one previews the
-  // full face with dynamic preview disabled, scroll preserved.
-  for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
-    await expect(page.getByRole('button', { name: new RegExp(`${name}外观预览`) })).toBeVisible();
-  }
-  const festivalButton = page.getByRole('button', { name: /节日限定外观预览/ });
-  await festivalButton.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(200);
-  const scrollProbe = () => page.evaluate(() => ({
-    windowY: window.scrollY,
-    maxScroller: Math.max(0, ...[...document.querySelectorAll('*')]
-      .map((el) => el.scrollTop)),
-  }));
-  const scrollBefore = await scrollProbe();
-  await festivalButton.click();
-  const themeDialog = page.getByRole('dialog', { name: '节日限定完整卡面预览' });
-  await expect(themeDialog).toBeVisible();
-  await expect(themeDialog.getByText(/后端快照尚未注册/)).toBeVisible();
-  await expect(themeDialog.getByRole('button', { name: /动态开箱预览（待接入）/ })).toBeDisabled();
-  if (testInfo.project.name === 'desktop') {
-    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-theme-1440.png` });
-  }
-  await themeDialog.getByRole('button', { name: '使用此外观' }).click();
-  await expect(themeDialog).toBeHidden();
-  await page.waitForTimeout(200);
-  const scrollAfter = await scrollProbe();
-  expect(Math.abs(scrollAfter.windowY - scrollBefore.windowY)).toBeLessThanOrEqual(2);
-  expect(Math.abs(scrollAfter.maxScroller - scrollBefore.maxScroller)).toBeLessThanOrEqual(2);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // No duplicate appearance section on the mall page: appearance
+  // choice lives only in the purchase drawer (step 1).
+  await expect(page.getByRole('heading', { name: '礼品卡外观' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /外观预览/ })).toHaveCount(0);
 
   // Drawer: 520px, product info on top, packaging grid, fixed
   // summary bar, honest disabled confirm.
@@ -221,7 +196,8 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
     await expect(drawer.getByRole('button', { name: new RegExp(`^${name}（`) })).toBeVisible();
   }
-  // Festival appearance was selected above: dynamic preview pending.
+  // Pending appearance chosen in the drawer: dynamic preview pending.
+  await drawer.getByRole('button', { name: /^节日限定（待接入）$/ }).click();
   await expect(drawer.getByRole('button', { name: /动态开箱预览（此外观待接入）/ })).toBeDisabled();
   await drawer.getByRole('button', { name: /^全息科技（待接入）$/ }).click();
   await drawer.getByRole('button', { name: /^黑金商务（已接入）$/ }).click();

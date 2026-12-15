@@ -51,8 +51,10 @@ import { PortalGiftcardPanel } from "./portal-giftcard-panel";
 // - Redemption is the existing panel, untouched: the 兑换 tab renders
 //   PortalGiftcardPanel with the same props the page always passed,
 //   and a captured claim code still lands straight on that tab.
-// - Drawer/theme dialogs portal to document.body (with the shell
+// - The purchase drawer portals to document.body (with the shell
 //   theme layer) so the portal topbar cannot cover the drawer head.
+// - Appearance choice lives only in the purchase drawer (step 1);
+//   the mall page itself has no duplicate appearance section.
 // - The Nova opening preview is lazy-loaded on demand; three.js
 //   never enters the first-screen bundle.
 
@@ -291,7 +293,6 @@ export function PortalGiftcardMall(props: Props) {
   const [delivery, setDelivery] = useState<"link" | "qr" | "email">("link");
   const [giftEmailAddr, setGiftEmailAddr] = useState("");
   const [giftMessage, setGiftMessage] = useState("");
-  const [themePreviewId, setThemePreviewId] = useState<GiftcardMallAppearanceId | null>(null);
   const [novaPreview, setNovaPreview] = useState<{
     appearanceId: GiftcardMallAppearanceId;
     product: GiftcardMallProduct | null;
@@ -307,10 +308,6 @@ export function PortalGiftcardMall(props: Props) {
   const reissueKeysRef = useRef<Record<string, string>>({});
   const reissueInFlightRef = useRef<Set<string>>(new Set());
   const drawerRef = useRef<HTMLDivElement | null>(null);
-  const scrollBeforePreviewRef = useRef<{
-    windowY: number;
-    scrollers: { element: Element; top: number }[];
-  } | null>(null);
 
   useEffect(() => {
     if (!commerceClient || !sessionRef) {
@@ -359,11 +356,10 @@ export function PortalGiftcardMall(props: Props) {
   }, [selected]);
 
   useEffect(() => {
-    if (!selected && !themePreviewId) return;
+    if (!selected) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || novaPreview) return;
-      if (themePreviewId) closeThemePreview();
-      else if (!purchaseInFlightRef.current) closeDrawer();
+      if (!purchaseInFlightRef.current) closeDrawer();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -377,7 +373,6 @@ export function PortalGiftcardMall(props: Props) {
   }, [catalog, category]);
 
   const appearance = giftcardMallAppearanceOf(appearanceId);
-  const themePreview = themePreviewId ? giftcardMallAppearanceOf(themePreviewId) : null;
   const novaAppearance = novaPreview
     ? giftcardMallAppearanceOf(novaPreview.appearanceId)
     : null;
@@ -477,40 +472,6 @@ export function PortalGiftcardMall(props: Props) {
       setReissueStates((prev) => ({ ...prev, [item.purchaseRef]: { kind: "error", code } }));
     } finally {
       reissueInFlightRef.current.delete(item.purchaseRef);
-    }
-  }
-
-  function openThemePreview(id: GiftcardMallAppearanceId, anchor?: Element | null) {
-    // Appearance choice is decoupled from products: selecting a theme
-    // never touches the catalog filter or a chosen product.
-    // Remember every scrollable ancestor (the portal shell scrolls an
-    // inner region on mobile) so closing restores the exact position.
-    const scrollers: { element: Element; top: number }[] = [];
-    let node = anchor?.parentElement ?? null;
-    while (node) {
-      if (node.scrollHeight > node.clientHeight && node.scrollTop > 0) {
-        scrollers.push({ element: node, top: node.scrollTop });
-      }
-      node = node.parentElement;
-    }
-    scrollBeforePreviewRef.current = { windowY: window.scrollY, scrollers };
-    setAppearanceId(id);
-    setThemePreviewId(id);
-  }
-
-  function closeThemePreview() {
-    setThemePreviewId(null);
-    const saved = scrollBeforePreviewRef.current;
-    scrollBeforePreviewRef.current = null;
-    if (saved) {
-      // The overlay never unmounts the page; restoring explicitly
-      // keeps the reader exactly where they opened the preview.
-      requestAnimationFrame(() => {
-        try {
-          window.scrollTo(0, saved.windowY);
-          for (const { element, top } of saved.scrollers) element.scrollTop = top;
-        } catch { /* non-browser env */ }
-      });
     }
   }
 
@@ -841,88 +802,9 @@ export function PortalGiftcardMall(props: Props) {
             </div>
           )}
 
-          <div className="portal-giftmall__themes">
-            <div className="portal-giftmall__themes-head">
-              <h3>{zh ? "礼品卡外观" : "Card appearances"}</h3>
-              <p>{zh
-                ? "六种包装外观与商品独立选择，点击查看完整卡面；待接入外观的动态预览暂不可用。"
-                : "Six appearances, chosen independently of the product. Tap for the full card face; dynamic preview is unavailable for pending appearances."}</p>
-            </div>
-            <div className="portal-giftmall__themes-grid">
-              {GIFTCARD_MALL_APPEARANCES.map((item) => {
-                const name = zh ? item.nameZh : item.nameEn;
-                const status = appearanceStatus(item, zh);
-                return (
-                  <button key={item.id} type="button"
-                    aria-pressed={appearanceId === item.id}
-                    aria-label={zh ? `${name}外观预览（${status}）` : `${name} appearance preview (${status})`}
-                    className={appearanceId === item.id ? "is-active" : undefined}
-                    onClick={(event) => openThemePreview(item.id, event.currentTarget)}>
-                    <span className="portal-giftmall__theme-thumb"
-                      style={{ background: item.gradient }}>
-                      <img src={item.art} alt="" aria-hidden="true"
-                        loading="lazy" decoding="async" width={320} height={200} />
-                      <em aria-hidden="true">{zh ? "点击预览" : "Preview"}</em>
-                    </span>
-                    <span className="portal-giftmall__theme-meta">
-                      <strong>{name}</strong>
-                      <em className={item.snapshotThemeId ? "is-ready" : "is-pending"}>{status}</em>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </>
       ) : null}
 
-      {themePreview ? createPortal(
-        <div className="portal-v2-shell portal-giftmall-portal">
-        <div className="portal-giftmall__scrim portal-giftmall__scrim--center"
-          onClick={closeThemePreview}>
-          <div role="dialog" aria-modal="true"
-            aria-label={zh
-              ? `${themePreview.nameZh}完整卡面预览`
-              : `${themePreview.nameEn} full card preview`}
-            className="portal-giftmall__theme-dialog"
-            onClick={(event) => event.stopPropagation()}>
-            <div className="portal-giftmall__drawer-head">
-              <h3>{zh ? themePreview.nameZh : themePreview.nameEn}</h3>
-              <button type="button" aria-label={zh ? "关闭" : "Close"}
-                onClick={closeThemePreview}>
-                <X aria-hidden="true" />
-              </button>
-            </div>
-            <CardFace appearance={themePreview} zh={zh}
-              headline={zh ? themePreview.nameZh : themePreview.nameEn}
-              tag={appearanceStatus(themePreview, zh)} />
-            <p className="portal-giftmall__theme-note">
-              {themePreview.snapshotThemeId
-                ? (zh
-                  ? "此外观已接入，可预览动态开箱效果；外观与商品独立选择，任意套餐都可搭配。"
-                  : "This appearance is connected and can preview the dynamic opening; it pairs with any plan.")
-                : (zh
-                  ? "此外观的后端快照尚未注册，动态开箱预览待接入；当前仅展示卡面效果，不会生成礼品卡。"
-                  : "This appearance has no backend snapshot yet, so the dynamic opening preview is pending; this only shows the card face.")}
-            </p>
-            <div className="portal-giftmall__theme-actions">
-              <button type="button" className="is-secondary"
-                disabled={!themePreview.snapshotThemeId}
-                onClick={() => setNovaPreview({
-                  appearanceId: themePreview.id, product: null,
-                })}>
-                <Sparkles aria-hidden="true" />
-                {themePreview.snapshotThemeId
-                  ? (zh ? "动态开箱预览" : "Dynamic opening preview")
-                  : (zh ? "动态开箱预览（待接入）" : "Dynamic preview (pending)")}
-              </button>
-              <button type="button" className="is-primary" onClick={closeThemePreview}>
-                {zh ? "使用此外观" : "Use this appearance"}
-              </button>
-            </div>
-          </div>
-        </div>
-        </div>, document.body) : null}
 
       {selected ? createPortal(
         <div className="portal-v2-shell portal-giftmall-portal">

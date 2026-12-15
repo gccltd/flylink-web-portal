@@ -91,19 +91,10 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, wir
   expect(screen.getByText(/服务端配置接入后在此展示/)).toBeInTheDocument();
   expect(screen.getByText(/仅限赠送其他账户，本人不可兑换/)).toBeInTheDocument();
 
-  // Six-appearance theme section with honest availability status.
-  for (const name of ["科技未来", "场景氛围", "萌系动物", "黑金商务", "全息科技", "节日限定"]) {
-    expect(screen.getByRole("button", { name: new RegExp(`${name}外观预览`) })).toBeInTheDocument();
-  }
-  expect(screen.getAllByText("已接入")).toHaveLength(3);
-  expect(screen.getAllByText("待接入").length).toBeGreaterThanOrEqual(5);
-  // Pending appearance: full face preview, dynamic preview disabled.
-  fireEvent.click(screen.getByRole("button", { name: /节日限定外观预览/ }));
-  const themeDialog = screen.getByRole("dialog", { name: "节日限定完整卡面预览" });
-  expect(within(themeDialog).getByText(/后端快照尚未注册/)).toBeInTheDocument();
-  expect(within(themeDialog).getByRole("button", { name: /动态开箱预览（待接入）/ })).toBeDisabled();
-  fireEvent.click(within(themeDialog).getByRole("button", { name: "使用此外观" }));
-  expect(screen.queryByRole("dialog", { name: "节日限定完整卡面预览" })).not.toBeInTheDocument();
+  // No duplicate appearance section on the mall page: appearance
+  // choice lives only in the purchase drawer (step 1).
+  expect(screen.queryByRole("heading", { name: "礼品卡外观" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /外观预览/ })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getAllByRole("button", { name: /选择包装并购买/ })[0]);
   const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
@@ -115,8 +106,9 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, wir
   for (const name of ["科技未来", "场景氛围", "萌系动物", "黑金商务", "全息科技", "节日限定"]) {
     expect(within(drawer).getByRole("button", { name: new RegExp(`^${name}（`) })).toBeInTheDocument();
   }
-  // Festival was chosen in the theme section: its dynamic preview is
+  // Pending appearance chosen in the drawer: its dynamic preview is
   // pending, so the drawer preview button is disabled, not faked.
+  fireEvent.click(within(drawer).getByRole("button", { name: /^节日限定（待接入）$/ }));
   expect(within(drawer).getByRole("button", { name: /动态开箱预览（此外观待接入）/ })).toBeDisabled();
   fireEvent.click(within(drawer).getByRole("button", { name: /^黑金商务（已接入）$/ }));
   expect(within(drawer).getByRole("button", { name: "预览动态开箱效果" })).toBeEnabled();
