@@ -181,44 +181,34 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   await expect(page.getByRole('heading', { name: '礼品卡外观' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /外观预览/ })).toHaveCount(0);
 
-  // Drawer: 520px, product info on top, packaging grid, fixed
-  // summary bar, honest disabled confirm.
-  await page.getByRole('button', { name: /选择包装并购买 100GB 月度礼品卡/ }).click();
-  const drawer = page.getByRole('dialog', { name: '购买礼品卡' });
+  // Single-page editor: centered two-column modal, no steps.
+  await page.getByRole('button', { name: /赠送礼品卡 100GB 月度礼品卡/ }).click();
+  const drawer = page.getByRole('dialog', { name: '赠送礼品卡' });
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
   expect(box).not.toBeNull();
-  // 520px on desktop, full-width on small screens.
   const viewportWidth = page.viewportSize()!.width;
-  expect(Math.round(box!.width)).toBe(Math.min(520, viewportWidth));
-  await expect(drawer.getByText('预计支付')).toBeVisible();
+  expect(box!.width).toBeLessThanOrEqual(Math.min(1280, viewportWidth));
+  await expect(drawer.getByText('填写赠送信息并确认支付')).toBeVisible();
+  await expect(drawer.getByText('应付金额')).toBeVisible();
   await expect(drawer.getByText('30 Coins')).toBeVisible();
-  await expect(drawer.getByText('预计奖励')).toBeVisible();
-  for (const name of ['科技未来', '场景氛围', '萌系动物', '黑金商务', '全息科技', '节日限定']) {
-    await expect(drawer.getByRole('button', { name: new RegExp(`^${name}（`) })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '下一步' })).toHaveCount(0);
+  for (const name of ['科技未来', '萌趣猫咪', '经典礼盒']) {
+    await expect(drawer.getByRole('button', { name, exact: true })).toBeVisible();
   }
-  // Pending appearance chosen in the drawer: dynamic preview pending.
-  await drawer.getByRole('button', { name: /^节日限定（待接入）$/ }).click();
-  await expect(drawer.getByRole('button', { name: /动态开箱预览（此外观待接入）/ })).toBeDisabled();
-  await drawer.getByRole('button', { name: /^全息科技（待接入）$/ }).click();
-  await drawer.getByRole('button', { name: /^黑金商务（已接入）$/ }).click();
+  await drawer.getByRole('button', { name: '经典礼盒', exact: true }).click();
   await expect(drawer.getByRole('button', { name: '预览动态开箱效果' })).toBeEnabled();
   if (testInfo.project.name === 'desktop') {
-    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-drawer-1440.png` });
+    await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-editor-1440.png` });
   }
-  await drawer.getByRole('button', { name: '下一步' }).click();
-  await drawer.getByRole('button', { name: /二维码赠送/ }).click();
-  await drawer.getByRole('button', { name: '下一步' }).click();
-  await expect(drawer.getByText(/确认后将从你的已购 Coins（paid）中扣除 30 Coins/)).toBeVisible();
-  await expect(drawer.getByText(/本人不可兑换；好友须在 90 天内领取/)).toBeVisible();
-  const confirm = drawer.getByRole('button', { name: /确认订单 · 扣 30 已购 Coins/ });
+  await expect(drawer.getByText(/已购 Coins（Paid）余额中扣除/)).toBeHidden();
+  await drawer.getByText('购买须知').click();
+  await expect(drawer.getByText(/已购 Coins（Paid）余额中扣除/)).toBeVisible();
+  const confirm = drawer.getByRole('button', { name: '确认支付' });
   await expect(confirm).toBeEnabled();
   await confirm.click();
   await expect(drawer.getByText(/购买成功，已扣除 30 已购 Coins/)).toBeVisible({ timeout: 15000 });
   await expect(drawer.getByLabel('领取链接')).toHaveValue(/#portal=redeem&code=/);
-  // No folded/overlapped rows in the success state: the aspect-ratio
-  // card face must not overflow its drawer-body grid row over the
-  // preview button or the success copy (2026-12-15 Yi screenshot).
   const successGeometry = await page.evaluate(() => {
     const rect = (selector: string) => {
       const el = document.querySelector(selector);
@@ -229,14 +219,11 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
     return {
       face: rect('.portal-giftmall__drawer .portal-giftmall__face'),
       preview: rect('.portal-giftmall__preview-btn'),
-      successHead: rect('.portal-giftmall__success-head'),
     };
   });
   expect(successGeometry.face).not.toBeNull();
   expect(successGeometry.preview).not.toBeNull();
-  expect(successGeometry.successHead).not.toBeNull();
   expect(successGeometry.face!.bottom).toBeLessThanOrEqual(successGeometry.preview!.top);
-  expect(successGeometry.preview!.bottom).toBeLessThanOrEqual(successGeometry.successHead!.top);
   await drawer.getByRole('button', { name: '关闭' }).click();
   await expect(drawer).toBeHidden();
 
@@ -271,8 +258,8 @@ test('mall responsive: no overflow 1920-320, single column, drawer fits', async 
       await page.screenshot({ path: `${SHOT_DIR}/giftcard-mall-${width}.png` });
     }
   }
-  await page.getByRole('button', { name: /选择包装并购买/ }).first().click();
-  const drawer = page.getByRole('dialog', { name: '购买礼品卡' });
+  await page.getByRole('button', { name: /赠送礼品卡/ }).first().click();
+  const drawer = page.getByRole('dialog', { name: '赠送礼品卡' });
   await expect(drawer).toBeVisible();
   const box = await drawer.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(320);

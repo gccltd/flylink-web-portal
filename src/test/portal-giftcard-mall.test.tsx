@@ -52,7 +52,7 @@ test("model: categories and projection come from the catalog offer", () => {
     .map((item) => item.snapshotThemeId))
     .toEqual(["tech-future", "cute-flink", "black-gold"]);
   expect(GIFTCARD_MALL_APPEARANCES.map((item) => item.nameZh)).toEqual([
-    "科技未来", "场景氛围", "萌系动物", "黑金商务", "全息科技", "节日限定",
+    "科技未来", "场景氛围", "萌趣猫咪", "经典礼盒", "全息科技", "节日限定",
   ]);
   for (const item of GIFTCARD_MALL_APPEARANCES) {
     // Actual full card faces (landscape), never a zoomed crop.
@@ -67,7 +67,7 @@ test("model: categories and projection come from the catalog offer", () => {
   ]);
 });
 
-test("mall: catalog products, no invented reward ratios, drawer three steps, wired confirm", async () => {
+test("mall: catalog products, no invented reward ratios, single-page editor, wired confirm", async () => {
   const listOffers = vi.fn(async () => [planOffer(30, 100, 30), planOffer(365, 200, 200)]);
   const purchase = vi.fn(async () => ({
     purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
@@ -85,9 +85,7 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, wir
   expect(screen.getByText("赠礼折扣")).toBeInTheDocument();
   expect(screen.getByText("购买者奖励")).toBeInTheDocument();
   expect(screen.getAllByText("待接入").length).toBeGreaterThanOrEqual(2);
-  for (const step of ["选择套餐", "选择包装", "购买并赠送"]) {
-    expect(screen.getByText(step)).toBeInTheDocument();
-  }
+  expect(screen.queryByText("选择包装")).not.toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "100GB 月度礼品卡" })).toBeInTheDocument();
   // Each product card shows its own actual card face, not one shared
   // appearance for the whole grid.
@@ -113,30 +111,31 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, wir
   expect(screen.queryByRole("heading", { name: "礼品卡外观" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /外观预览/ })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getAllByRole("button", { name: /选择包装并购买/ })[0]);
-  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
+  fireEvent.click(screen.getAllByRole("button", { name: /赠送礼品卡/ })[0]);
+  const drawer = screen.getByRole("dialog", { name: "赠送礼品卡" });
   expect(drawer).toBeInTheDocument();
-  // Drawer top product info + fixed summary bar.
-  expect(within(drawer).getByText("预计支付")).toBeInTheDocument();
+  expect(within(drawer).getByText("填写赠送信息并确认支付")).toBeInTheDocument();
+  expect(within(drawer).getByText("应付金额")).toBeInTheDocument();
   expect(within(drawer).getByText("30 Coins")).toBeInTheDocument();
-  expect(within(drawer).getByText("预计奖励")).toBeInTheDocument();
-  for (const name of ["科技未来", "场景氛围", "萌系动物", "黑金商务", "全息科技", "节日限定"]) {
-    expect(within(drawer).getByRole("button", { name: new RegExp(`^${name}（`) })).toBeInTheDocument();
+  expect(within(drawer).queryByRole("button", { name: "下一步" })).not.toBeInTheDocument();
+  expect(within(drawer).queryByRole("button", { name: "上一步" })).not.toBeInTheDocument();
+  // Only backend-registered themes are offered in the editor.
+  for (const name of ["科技未来", "萌趣猫咪", "经典礼盒"]) {
+    expect(within(drawer).getByRole("button", { name })).toBeInTheDocument();
   }
-  // Pending appearance chosen in the drawer: its dynamic preview is
-  // pending, so the drawer preview button is disabled, not faked.
-  fireEvent.click(within(drawer).getByRole("button", { name: /^节日限定（待接入）$/ }));
-  expect(within(drawer).getByRole("button", { name: /动态开箱预览（此外观待接入）/ })).toBeDisabled();
-  fireEvent.click(within(drawer).getByRole("button", { name: /^黑金商务（已接入）$/ }));
+  expect(within(drawer).queryByRole("button", { name: /节日限定/ })).not.toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole("button", { name: "经典礼盒" }));
   expect(within(drawer).getByRole("button", { name: "预览动态开箱效果" })).toBeEnabled();
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  fireEvent.click(within(drawer).getByRole("button", { name: /二维码赠送/ }));
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  // Confirm states the paid-only rule plainly before any charge.
-  expect(within(drawer).getByText(/已购 Coins（paid）中扣除 30 Coins/)).toBeInTheDocument();
-  expect(within(drawer).getByText(/赠送币和奖励币不能购买礼品卡/)).toBeInTheDocument();
-  expect(within(drawer).getByText(/本人不可兑换；好友须在 90 天内领取/)).toBeInTheDocument();
-  expect(within(drawer).getByRole("button", { name: /确认订单 · 扣 30 已购 Coins/ })).toBeEnabled();
+  // Plan pills switch product + amount on the same page.
+  fireEvent.click(within(drawer).getByRole("button", { name: "200GB/月" }));
+  expect(within(drawer).getByText("200 Coins")).toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole("button", { name: "100GB/月" }));
+  expect(within(drawer).getByText("30 Coins")).toBeInTheDocument();
+  // Terms carry the paid-only / other-account / 90-day rules.
+  expect(within(drawer).getByText(/已购 Coins（Paid）余额中扣除/)).toBeInTheDocument();
+  expect(within(drawer).getByText(/赠送 Coins 和奖励 Coins 不可用于购买礼品卡/)).toBeInTheDocument();
+  expect(within(drawer).getByText(/当前账户不可领取/)).toBeInTheDocument();
+  expect(within(drawer).getByRole("button", { name: "确认支付" })).toBeEnabled();
   expect(purchase).not.toHaveBeenCalled();
 });
 
@@ -171,7 +170,7 @@ test("mall: no catalog -> honest empty state, no sample products", async () => {
       commerceClient={null} sessionRef="cognito_read_only" />,
   );
   expect(await screen.findByText(/暂无可赠送的商品/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /选择包装并购买/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /赠送礼品卡/ })).not.toBeInTheDocument();
 });
 
 test("redeem tab keeps the existing redemption panel; captured code lands there", async () => {
@@ -200,11 +199,8 @@ test("my gifts: unwired client keeps the explicit not-connected note, no numbers
 });
 
 async function openConfirmDrawer() {
-  fireEvent.click(await screen.findByRole("button", { name: /选择包装并购买/ }));
-  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  return drawer;
+  fireEvent.click(await screen.findByRole("button", { name: /赠送礼品卡/ }));
+  return screen.getByRole("dialog", { name: "赠送礼品卡" });
 }
 
 test("purchase success shows claim link + copy, charges once under double click", async () => {
@@ -220,7 +216,7 @@ test("purchase success shows claim link + copy, charges once under double click"
       sessionRef="cognito_read_only" onWalletMutation={onWalletMutation} />,
   );
   const drawer = await openConfirmDrawer();
-  const confirm = within(drawer).getByRole("button", { name: /确认订单/ });
+  const confirm = within(drawer).getByRole("button", { name: /确认支付/ });
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   expect(purchase).toHaveBeenCalledTimes(1);
@@ -230,7 +226,7 @@ test("purchase success shows claim link + copy, charges once under double click"
     themeId: "tech-future",
     idempotencyKey: expect.stringMatching(/^giftcard-purchase-/),
   }));
-  expect(within(drawer).getByRole("button", { name: /正在购买/ })).toBeDisabled();
+  expect(within(drawer).getByRole("button", { name: /支付处理中/ })).toBeDisabled();
   resolvePurchase({
     purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
     code: "A".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
@@ -244,7 +240,7 @@ test("purchase success shows claim link + copy, charges once under double click"
   expect(onWalletMutation).toHaveBeenCalledTimes(1);
 });
 
-test("pending appearance cannot buy; confirm explains and stays disabled", async () => {
+test("editor offers only registered themes; no self-gift or schedule fakes", async () => {
   const purchase = vi.fn();
   render(
     <PortalGiftcardMall locale="zh"
@@ -252,13 +248,12 @@ test("pending appearance cannot buy; confirm explains and stays disabled", async
       commerceClient={{ listOffers: vi.fn(async () => [planOffer(30, 100, 30)]) }}
       sessionRef="cognito_read_only" />,
   );
-  fireEvent.click(await screen.findByRole("button", { name: /选择包装并购买/ }));
-  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
-  fireEvent.click(within(drawer).getByRole("button", { name: /^节日限定（待接入）$/ }));
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  expect(within(drawer).getByText(/外观待接入，暂不能用此外观购买/)).toBeInTheDocument();
-  expect(within(drawer).getByRole("button", { name: /此外观待接入，不能购买/ })).toBeDisabled();
+  fireEvent.click(await screen.findByRole("button", { name: /赠送礼品卡/ }));
+  const drawer = screen.getByRole("dialog", { name: "赠送礼品卡" });
+  expect(within(drawer).queryByText(/待接入/)).not.toBeInTheDocument();
+  expect(within(drawer).queryByRole("button", { name: /赠送自己/ })).not.toBeInTheDocument();
+  expect(within(drawer).queryByRole("button", { name: /预约发送/ })).not.toBeInTheDocument();
+  expect(within(drawer).getByRole("button", { name: /立即发送/ })).toBeInTheDocument();
   expect(purchase).not.toHaveBeenCalled();
 });
 
@@ -274,9 +269,9 @@ test("insufficient paid coins errors honestly, offers top-up, retry reuses the k
       sessionRef="cognito_read_only" onOpenWallet={onOpenWallet} />,
   );
   const drawer = await openConfirmDrawer();
-  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  fireEvent.click(within(drawer).getByRole("button", { name: /确认支付/ }));
   expect(await within(drawer).findByText(/已购 Coins 余额不足，未扣费/)).toBeInTheDocument();
-  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  fireEvent.click(within(drawer).getByRole("button", { name: /确认支付/ }));
   await waitFor(() => expect(purchase).toHaveBeenCalledTimes(2));
   const keys = purchase.mock.calls.map((call) => call[0].idempotencyKey);
   expect(keys[0]).toBe(keys[1]);
@@ -335,17 +330,17 @@ test("mall: email delivery sends claim mail after purchase, failure keeps succes
     <PortalGiftcardMall locale="zh" giftcardClient={{ redeem: vi.fn(), purchase, giftEmail }}
       commerceClient={{ listOffers }} sessionRef="cognito_read_only" />,
   );
-  await screen.findAllByRole("button", { name: /选择包装并购买/ });
-  fireEvent.click(screen.getAllByRole("button", { name: /选择包装并购买/ })[0]);
-  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  fireEvent.click(within(drawer).getByRole("button", { name: /邮箱赠送/ }));
-  expect(within(drawer).getByRole("button", { name: "下一步" })).toBeDisabled();
-  fireEvent.change(within(drawer).getByLabelText(/朋友邮箱/), { target: { value: "friend@example.com" } });
-  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
-  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  await screen.findAllByRole("button", { name: /赠送礼品卡/ });
+  fireEvent.click(screen.getAllByRole("button", { name: /赠送礼品卡/ })[0]);
+  const drawer = screen.getByRole("dialog", { name: "赠送礼品卡" });
+  fireEvent.click(within(drawer).getByRole("button", { name: /发送至邮箱/ }));
+  expect(within(drawer).getByRole("button", { name: "确认支付" })).toBeDisabled();
+  fireEvent.change(within(drawer).getByLabelText(/收件人邮箱/), { target: { value: "friend@example.com" } });
+  fireEvent.change(within(drawer).getByPlaceholderText(/写下你的祝福/), { target: { value: "生日快乐" } });
+  expect(within(drawer).getByText("4/180")).toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole("button", { name: "确认支付" }));
   await waitFor(() => expect(giftEmail).toHaveBeenCalledWith(expect.objectContaining({
-    email: "friend@example.com", code: "B".repeat(32),
+    email: "friend@example.com", code: "B".repeat(32), message: "生日快乐",
   })));
   expect(await within(drawer).findByText(/领取邮件已发送/)).toBeInTheDocument();
 });
