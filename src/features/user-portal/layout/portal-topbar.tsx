@@ -88,7 +88,7 @@ export function PortalTopbar({
         <h1 className="sr-only">{pageTitle}</h1>
         <div className="portal-v2-brand portal-v2-topbar-brand" aria-label="飞连VPN">
           <span className="portal-v2-logo">
-            {webBrand ? <img className="portal-v2-brand-robot" src={portalAssetPath("portal-brand-robot.webp")} alt="" width="40" height="40" decoding="async" /> : <Globe2 aria-hidden="true" />}
+            {webBrand ? <img className="portal-v2-brand-mark" src={portalAssetPath("portal-brand-f.webp")} alt="" width="40" height="40" decoding="async" /> : <Globe2 aria-hidden="true" />}
           </span>
           <div>
             <strong>飞连VPN</strong>
