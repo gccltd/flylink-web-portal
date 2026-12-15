@@ -7468,12 +7468,35 @@
   bottom: max(28px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  width: max-content;
+  max-width: 92vw;
+  text-align: center;
+}
+.gift-experience__dock .portal-giftcard-terms {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+.gift-experience__dock .portal-giftcard-unbox__register {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
 }
 /* Dock owns positioning; the shared action/skip buttons sit inline. */
 .gift-experience__dock .portal-giftcard-unbox__action,
 .gift-experience__dock .gift-experience__dock .portal-giftcard-unbox__action {
+  position: static;
+  transform: none;
   background: linear-gradient(160deg, rgba(255,255,255,0.27), transparent 36%),
     linear-gradient(108deg, var(--gift-button-a, #157eef), var(--gift-button-b, #6846e9));
   box-shadow: 0 0 26px var(--gift-shine, #4369ff), 0 9px 42px rgba(0, 0, 0, 0.35);
