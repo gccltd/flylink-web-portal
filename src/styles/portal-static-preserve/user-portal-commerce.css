@@ -7784,7 +7784,10 @@
 .portal-v2-shell .portal-giftmall__preview-btn:disabled { color: #9db1cc; cursor: not-allowed; }
 .portal-v2-shell .portal-giftmall__preview-btn svg { width: 16px; height: 16px; }
 .portal-v2-shell .portal-giftmall__appearances { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.portal-v2-shell .portal-giftmall__delivery { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.portal-v2-shell .portal-giftmall__delivery { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.portal-v2-shell .portal-giftmall__email-fields { grid-column: 1 / -1; display: grid; gap: 10px; }
+.portal-v2-shell .portal-giftmall__email-fields label { display: grid; gap: 6px; font-weight: 600; color: #172b50; }
+.portal-v2-shell .portal-giftmall__email-fields input { border: 1px solid #dce5f2; border-radius: 10px; padding: 10px 12px; font: inherit; }
 .portal-v2-shell .portal-giftmall__delivery button { display: grid; gap: 8px; justify-items: center; border: 1px solid #dce5f2; border-radius: 12px; background: #ffffff; padding: 18px 10px; font-weight: 600; color: #172b50; cursor: pointer; }
 .portal-v2-shell .portal-giftmall__delivery button svg { width: 24px; height: 24px; color: #2878f0; }
 .portal-v2-shell .portal-giftmall__delivery button.is-active { border-color: #2878f0; background: #eaf2ff; }

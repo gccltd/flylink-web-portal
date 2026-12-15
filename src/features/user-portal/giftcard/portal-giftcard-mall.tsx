@@ -3,7 +3,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  Check, ChevronRight, Copy, Gift, Link2, QrCode, RefreshCw, ShieldCheck, Sparkles, X,
+  Check, ChevronRight, Copy, Gift, Link2, Mail, QrCode, RefreshCw, ShieldCheck, Sparkles, X,
 } from "lucide-react";
 import type { PortalCoinCommerceClient } from "../commerce/api-contract";
 import {
@@ -171,7 +171,7 @@ function purchaseErrorCopy(code: PortalGiftcardErrorCode, zh: boolean): string {
 type PurchaseState =
   | { kind: "idle" }
   | { kind: "submitting" }
-  | { kind: "success"; purchase: PortalGiftcardPurchase }
+  | { kind: "success"; purchase: PortalGiftcardPurchase; emailStatus?: "sent" | "failed" }
   | { kind: "error"; code: PortalGiftcardErrorCode };
 
 type MyGiftsState =
@@ -288,7 +288,9 @@ export function PortalGiftcardMall(props: Props) {
   const [selected, setSelected] = useState<GiftcardMallProduct | null>(null);
   const [appearanceId, setAppearanceId] = useState<GiftcardMallAppearanceId>("tech-future");
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [delivery, setDelivery] = useState<"link" | "qr">("link");
+  const [delivery, setDelivery] = useState<"link" | "qr" | "email">("link");
+  const [giftEmailAddr, setGiftEmailAddr] = useState("");
+  const [giftMessage, setGiftMessage] = useState("");
   const [themePreviewId, setThemePreviewId] = useState<GiftcardMallAppearanceId | null>(null);
   const [novaPreview, setNovaPreview] = useState<{
     appearanceId: GiftcardMallAppearanceId;
@@ -396,6 +398,8 @@ export function PortalGiftcardMall(props: Props) {
     setSelected(product);
     setStep(1);
     setDelivery("link");
+    setGiftEmailAddr("");
+    setGiftMessage("");
     setPurchaseState({ kind: "idle" });
     setCopiedKey(null);
   }
@@ -427,7 +431,17 @@ export function PortalGiftcardMall(props: Props) {
         idempotencyKey: purchaseKeyRef.current.key,
       });
       purchaseKeyRef.current = null;
-      setPurchaseState({ kind: "success", purchase });
+      let emailStatus: "sent" | "failed" | undefined;
+      if (delivery === "email" && giftcardClient.giftEmail) {
+        try {
+          await giftcardClient.giftEmail({
+            sessionRef, code: purchase.code,
+            email: giftEmailAddr.trim(), message: giftMessage.trim(),
+          });
+          emailStatus = "sent";
+        } catch { emailStatus = "failed"; }
+      }
+      setPurchaseState({ kind: "success", purchase, emailStatus });
       props.onWalletMutation?.();
       // The sent list changed; refetch next time 我的赠礼 opens.
       setMyGiftsState({ kind: "idle" });
@@ -1009,6 +1023,27 @@ export function PortalGiftcardMall(props: Props) {
                     <QrCode aria-hidden="true" />
                     {zh ? "二维码赠送" : "QR code"}
                   </button>
+                  <button type="button" aria-pressed={delivery === "email"}
+                    className={delivery === "email" ? "is-active" : undefined}
+                    onClick={() => setDelivery("email")}>
+                    <Mail aria-hidden="true" />
+                    {zh ? "邮箱赠送" : "Email"}
+                  </button>
+                  {delivery === "email" ? (
+                    <div className="portal-giftmall__email-fields">
+                      <label>{zh ? "朋友邮箱" : "Friend's email"}
+                        <input type="email" value={giftEmailAddr}
+                          placeholder="friend@example.com"
+                          onChange={(e) => setGiftEmailAddr(e.target.value)} />
+                      </label>
+                      <label>{zh ? "留言（可选，最多 200 字）" : "Message (optional, max 200)"}
+                        <input value={giftMessage} maxLength={200}
+                          placeholder={zh ? "例如：生日快乐！" : "e.g. Happy birthday!"}
+                          onChange={(e) => setGiftMessage(e.target.value)} />
+                      </label>
+                      <p>{zh ? "购买成功后自动把领取链接发到该邮箱；邮箱只是投递方式，对方不必用该邮箱注册，谁拿到链接谁领取。" : "After purchase the claim link is emailed there; the address does not restrict claiming."}</p>
+                    </div>
+                  ) : null}
                   <p>
                     {zh
                       ? "好友打开链接或扫码即可领取；仅限赠送其他账户，本人不可兑换。"
@@ -1026,7 +1061,7 @@ export function PortalGiftcardMall(props: Props) {
                       <dd>{zh ? appearance.nameZh : appearance.nameEn}
                         {`（${appearanceStatus(appearance, zh)}）`}</dd></div>
                     <div><dt>{zh ? "赠送方式" : "Delivery"}</dt>
-                      <dd>{delivery === "link" ? (zh ? "链接" : "Link") : (zh ? "二维码" : "QR code")}</dd></div>
+                      <dd>{delivery === "link" ? (zh ? "链接" : "Link") : delivery === "qr" ? (zh ? "二维码" : "QR code") : `${zh ? "邮箱" : "Email"} ${giftEmailAddr.trim()}`}</dd></div>
                     <div><dt>{zh ? "好友权益" : "Friend benefit"}</dt>
                       <dd>{giftcardMallFriendBenefit(selected, zh)}</dd></div>
                     <div><dt>{zh ? "你的预计奖励" : "Your est. reward"}</dt>
@@ -1069,6 +1104,13 @@ export function PortalGiftcardMall(props: Props) {
                       ? `购买成功，已扣除 ${purchaseState.purchase.priceCoins} 已购 Coins。把领取链接或二维码发给朋友即可。`
                       : `Purchased — ${purchaseState.purchase.priceCoins} purchased Coins deducted. Send the claim link or QR code to your friend.`}
                   </p>
+                  {purchaseState.emailStatus ? (
+                    <p className="portal-giftmall__notice" role="status">
+                      {purchaseState.emailStatus === "sent"
+                        ? (zh ? `领取邮件已发送到 ${giftEmailAddr.trim()}。` : `Claim email sent to ${giftEmailAddr.trim()}.`)
+                        : (zh ? "邮件发送失败，购买已成功不回滚；请复制下方领取链接手动发给朋友。" : "Email failed; purchase succeeded. Copy the claim link below instead.")}
+                    </p>
+                  ) : null}
                   <ClaimLinkBlock code={purchaseState.purchase.code} zh={zh}
                     copyKey="purchase" copiedKey={copiedKey} onCopied={setCopiedKey} />
                   <p className="portal-giftmall__notice" role="status">
@@ -1121,6 +1163,8 @@ export function PortalGiftcardMall(props: Props) {
                     ) : null}
                     {step < 3 ? (
                       <button type="button" className="is-primary"
+                        disabled={step === 2 && delivery === "email"
+                          && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmailAddr.trim())}
                         onClick={() => setStep((step + 1) as 2 | 3)}>
                         {zh ? "下一步" : "Next"}
                       </button>
