@@ -7684,7 +7684,11 @@
 .portal-v2-shell .portal-giftmall__drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 0; }
 .portal-v2-shell .portal-giftmall__drawer-head h3 { margin: 0; font-size: 16px; }
 .portal-v2-shell .portal-giftmall__drawer-head button { border: 0; background: transparent; cursor: pointer; color: #7586a2; padding: 6px; }
-.portal-v2-shell .portal-giftmall__drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 22px 18px; display: grid; align-content: start; gap: 14px; }
+/* grid-auto-rows:max-content keeps every row at its content height
+   (the aspect-ratio card face has no in-flow content, so auto rows
+   compressed to fit the drawer height and the face overflowed over
+   the preview button and the success copy); overflow scrolls. */
+.portal-v2-shell .portal-giftmall__drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 22px 18px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 14px; }
 .portal-v2-shell .portal-giftmall__drawer-product { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid #e4ebf5; border-radius: 12px; padding: 12px 14px; background: #f8fbff; }
 .portal-v2-shell .portal-giftmall__drawer-product > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .portal-v2-shell .portal-giftmall__drawer-product strong { font-size: 16px; }

@@ -216,6 +216,27 @@ test('mall default tab, compact banner/cards, themes, drawer steps, paid-coins c
   await confirm.click();
   await expect(drawer.getByText(/购买成功，已扣除 30 已购 Coins/)).toBeVisible({ timeout: 15000 });
   await expect(drawer.getByLabel('领取链接')).toHaveValue(/#portal=redeem&code=/);
+  // No folded/overlapped rows in the success state: the aspect-ratio
+  // card face must not overflow its drawer-body grid row over the
+  // preview button or the success copy (2026-12-15 Yi screenshot).
+  const successGeometry = await page.evaluate(() => {
+    const rect = (selector: string) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom };
+    };
+    return {
+      face: rect('.portal-giftmall__drawer .portal-giftmall__face'),
+      preview: rect('.portal-giftmall__preview-btn'),
+      successHead: rect('.portal-giftmall__success-head'),
+    };
+  });
+  expect(successGeometry.face).not.toBeNull();
+  expect(successGeometry.preview).not.toBeNull();
+  expect(successGeometry.successHead).not.toBeNull();
+  expect(successGeometry.face!.bottom).toBeLessThanOrEqual(successGeometry.preview!.top);
+  expect(successGeometry.preview!.bottom).toBeLessThanOrEqual(successGeometry.successHead!.top);
   await drawer.getByRole('button', { name: '关闭' }).click();
   await expect(drawer).toBeHidden();
 
