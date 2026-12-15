@@ -7,6 +7,7 @@ import {
   giftcardMallCategoryOf,
   giftcardMallDisplayName,
   giftcardMallFriendBenefit,
+  giftcardMallProductAppearance,
   giftcardMallProductOf,
 } from "../features/user-portal/giftcard/giftcard-mall-model";
 import type { PortalCoinOffer } from "../features/user-portal/commerce/api-contract";
@@ -54,8 +55,16 @@ test("model: categories and projection come from the catalog offer", () => {
     "科技未来", "场景氛围", "萌系动物", "黑金商务", "全息科技", "节日限定",
   ]);
   for (const item of GIFTCARD_MALL_APPEARANCES) {
-    expect(item.art).toMatch(/^\/assets\/giftcard-themes\/.+\.webp$/);
+    // Actual full card faces (landscape), never a zoomed crop.
+    expect(item.art).toMatch(/^\/assets\/(gift-experience|giftcard-themes)\/card-.+\.webp$|^\/assets\/giftcard-themes\/scene-city-card\.webp$/);
   }
+  // Mall grid faces cycle the four actual design cards, distinct.
+  expect([0, 1, 2, 3].map((i) => giftcardMallProductAppearance(i).art)).toEqual([
+    "/assets/giftcard-themes/card-tech-mall.webp",
+    "/assets/giftcard-themes/card-pink-mall.webp",
+    "/assets/giftcard-themes/card-gold-mall.webp",
+    "/assets/giftcard-themes/card-scene-mall.webp",
+  ]);
 });
 
 test("mall: catalog products, no invented reward ratios, drawer three steps, wired confirm", async () => {
@@ -80,6 +89,14 @@ test("mall: catalog products, no invented reward ratios, drawer three steps, wir
     expect(screen.getByText(step)).toBeInTheDocument();
   }
   expect(await screen.findByRole("heading", { name: "100GB 月度礼品卡" })).toBeInTheDocument();
+  // Each product card shows its own actual card face, not one shared
+  // appearance for the whole grid.
+  const faceSrcs = [...document.querySelectorAll(".portal-giftmall__card .portal-giftmall__face img")]
+    .map((img) => img.getAttribute("src"));
+  expect(faceSrcs).toEqual([
+    "/assets/giftcard-themes/card-tech-mall.webp",
+    "/assets/giftcard-themes/card-pink-mall.webp",
+  ]);
   expect(screen.getByText("30", { selector: ".portal-giftmall__price strong" })).toBeInTheDocument();
   // Dual benefit lines; reward estimate is 待接入, never a number.
   expect(screen.getAllByText("好友获得")).toHaveLength(2);

@@ -12,9 +12,14 @@
 // theme ids (tech-future / cute-flink / black-gold), so only the
 // three matching mall appearances carry a snapshotThemeId and can
 // run the Nova dynamic preview. The other three (scene / hologram /
-// festival) are shown with an explicit 待接入 status and reuse the
-// nearest formal theme art for their thumbnail — no snapshot id is
-// invented for them (P1-R2 honesty boundary).
+// festival) are shown with an explicit 待接入 status — no snapshot
+// id is invented for them (P1-R2 honesty boundary). Card faces use
+// the actual full card art (the same landscape faces the Nova
+// opening shows), never a zoomed right-side crop: tech / cute /
+// black-gold derive from the gift-experience card faces, scene
+// from the fourth design card, hologram / festival reuse the
+// nearest face. Mall assets have the baked sample headline zone
+// painted out so dynamic traffic text never doubles it.
 
 import type { PortalCoinOffer } from "../commerce/api-contract";
 import type { PortalGiftcardThemeId } from "./giftcard-theme";
@@ -118,9 +123,15 @@ export type GiftcardMallAppearance = {
    * Only non-null appearances may run the Nova dynamic preview or be
    * purchased; pending appearances disable buying. */
   snapshotThemeId: PortalGiftcardThemeId | null;
-  /** Formal theme art (WebP). Business text is rendered dynamically
-   * on top — no price/traffic/QR is baked into the image. */
+  /** Actual full card face art (landscape WebP, same face as the
+   * Nova opening, baked sample headline zone painted out). A soft
+   * `scrim` blend sits under the real traffic headline rendered on
+   * top — no price/traffic/QR is baked into the rendered card. */
   art: string;
+  /** Scrim colour (rgba prefix) covering the baked headline zone. */
+  scrim: string;
+  /** Dynamic headline ink colour on this face. */
+  ink: string;
   /** Card-face overlay gradient (presentation only). */
   gradient: string;
   accent: string;
@@ -129,37 +140,43 @@ export type GiftcardMallAppearance = {
 export const GIFTCARD_MALL_APPEARANCES: readonly GiftcardMallAppearance[] = [
   {
     id: "tech-future", nameZh: "科技未来", nameEn: "Tech Future",
-    snapshotThemeId: "tech-future", art: "/assets/giftcard-themes/tech-future.webp",
+    snapshotThemeId: "tech-future", art: "/assets/giftcard-themes/card-tech-mall.webp",
+    scrim: "rgba(3,16,52,", ink: "#ffffff",
     gradient: "linear-gradient(135deg,#0b2a6b 0%,#2878f0 55%,#66e6ff 100%)",
     accent: "#2878f0",
   },
   {
     id: "scene", nameZh: "场景氛围", nameEn: "Scene Mood",
-    snapshotThemeId: null, art: "/assets/giftcard-themes/cute-flink.webp",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/card-scene-mall.webp",
+    scrim: "rgba(10,14,44,", ink: "#ffffff",
     gradient: "linear-gradient(135deg,#123a5c 0%,#2a9d8f 55%,#a7e8bd 100%)",
     accent: "#2a9d8f",
   },
   {
     id: "cute-animal", nameZh: "萌系动物", nameEn: "Cute Animal",
-    snapshotThemeId: "cute-flink", art: "/assets/giftcard-themes/cute-flink.webp",
+    snapshotThemeId: "cute-flink", art: "/assets/giftcard-themes/card-pink-mall.webp",
+    scrim: "rgba(255,241,247,", ink: "#27356b",
     gradient: "linear-gradient(135deg,#7b2d8b 0%,#e0459e 55%,#ffc2f2 100%)",
     accent: "#e0459e",
   },
   {
     id: "black-business", nameZh: "黑金商务", nameEn: "Black Business",
-    snapshotThemeId: "black-gold", art: "/assets/giftcard-themes/black-gold.webp",
+    snapshotThemeId: "black-gold", art: "/assets/giftcard-themes/card-gold-mall.webp",
+    scrim: "rgba(8,7,5,", ink: "#f5e7c8",
     gradient: "linear-gradient(135deg,#101114 0%,#2b2b30 55%,#8a6d3b 100%)",
     accent: "#b08d57",
   },
   {
     id: "hologram", nameZh: "全息科技", nameEn: "Hologram Tech",
-    snapshotThemeId: null, art: "/assets/giftcard-themes/tech-future.webp",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/card-tech-mall.webp",
+    scrim: "rgba(3,16,52,", ink: "#ffffff",
     gradient: "linear-gradient(135deg,#1b1055 0%,#6846e9 55%,#66e6ff 100%)",
     accent: "#6846e9",
   },
   {
     id: "festival", nameZh: "节日限定", nameEn: "Festival Limited",
-    snapshotThemeId: null, art: "/assets/giftcard-themes/black-gold.webp",
+    snapshotThemeId: null, art: "/assets/giftcard-themes/card-gold-mall.webp",
+    scrim: "rgba(8,7,5,", ink: "#f5e7c8",
     gradient: "linear-gradient(135deg,#5c0e14 0%,#c0392b 55%,#f5b041 100%)",
     accent: "#c0392b",
   },
@@ -170,4 +187,19 @@ export function giftcardMallAppearanceOf(
 ): GiftcardMallAppearance {
   return GIFTCARD_MALL_APPEARANCES.find((item) => item.id === id)
     ?? GIFTCARD_MALL_APPEARANCES[0];
+}
+
+/** Mall grid faces cycle the four actual design cards so every
+ * product shows a real, distinct card face instead of whichever
+ * appearance was last picked in the purchase drawer. Opening the
+ * drawer presets that product's face as the chosen appearance. */
+const PRODUCT_FACE_IDS: readonly GiftcardMallAppearanceId[] = [
+  "tech-future", "cute-animal", "black-business", "scene",
+];
+
+export function giftcardMallProductAppearance(
+  index: number,
+): GiftcardMallAppearance {
+  const id = PRODUCT_FACE_IDS[Math.abs(index) % PRODUCT_FACE_IDS.length];
+  return giftcardMallAppearanceOf(id);
 }

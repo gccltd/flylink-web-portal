@@ -7642,13 +7642,12 @@
 /* Product grid + compact cards. */
 .portal-v2-shell .portal-giftmall__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .portal-v2-shell .portal-giftmall__card { display: flex; flex-direction: column; gap: 7px; border: 1px solid #e4ebf5; border-radius: 16px; background: #ffffff; padding: 12px; min-width: 0; box-sizing: border-box; }
-.portal-v2-shell .portal-giftmall__face { position: relative; overflow: hidden; border-radius: 12px; aspect-ratio: 2.6; color: #ffffff; flex: 0 0 auto; }
-.portal-v2-shell .portal-giftmall__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 38%; }
-.portal-v2-shell .portal-giftmall__face-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8, 24, 54, 0.62) 0%, rgba(8, 24, 54, 0.28) 52%, rgba(8, 24, 54, 0) 78%); }
-.portal-v2-shell .portal-giftmall__face-text { position: absolute; left: 16px; bottom: 12px; display: grid; gap: 2px; }
-.portal-v2-shell .portal-giftmall__face-text span { font-size: 12px; opacity: 0.92; }
-.portal-v2-shell .portal-giftmall__face-text strong { font-size: 24px; line-height: 1.2; }
-.portal-v2-shell .portal-giftmall__face em { position: absolute; top: 10px; right: 12px; font-style: normal; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: rgba(8, 24, 54, 0.42); }
+.portal-v2-shell .portal-giftmall__face { position: relative; overflow: hidden; border-radius: 12px; aspect-ratio: 1.78; color: #ffffff; flex: 0 0 auto; }
+.portal-v2-shell .portal-giftmall__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.portal-v2-shell .portal-giftmall__face-shade { position: absolute; left: 0; top: 19%; width: 74%; height: 35%; }
+.portal-v2-shell .portal-giftmall__face-text { position: absolute; left: 5.5%; top: 27%; display: grid; gap: 4px; max-width: 58%; }
+.portal-v2-shell .portal-giftmall__face-text span { font-size: 13px; font-weight: 600; opacity: 0.92; }
+.portal-v2-shell .portal-giftmall__face-text strong { font-size: clamp(22px, 2.2vw, 32px); font-weight: 800; line-height: 1.15; white-space: nowrap; }
 .portal-v2-shell .portal-giftmall__card h3 { margin: 2px 0 0; font-size: 16px; line-height: 1.4; }
 .portal-v2-shell .portal-giftmall__price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .portal-v2-shell .portal-giftmall__price strong { font-size: 24px; line-height: 1.2; color: #2878f0; }
@@ -7686,8 +7685,8 @@
 .portal-v2-shell .portal-giftmall__appearances button { display: grid; gap: 8px; border: 1px solid #dce5f2; border-radius: 12px; background: #ffffff; padding: 10px; cursor: pointer; text-align: left; min-width: 0; box-sizing: border-box; }
 .portal-v2-shell .portal-giftmall__appearances button:hover .portal-giftmall__theme-thumb img { transform: scale(1.05); }
 .portal-v2-shell .portal-giftmall__appearances button.is-active { border-color: #2878f0; background: #eaf2ff; box-shadow: 0 0 0 1px #2878f0 inset; }
-.portal-v2-shell .portal-giftmall__theme-thumb { position: relative; display: block; overflow: hidden; border-radius: 8px; aspect-ratio: 1.6; }
-.portal-v2-shell .portal-giftmall__theme-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 38%; transition: transform 0.25s ease; }
+.portal-v2-shell .portal-giftmall__theme-thumb { position: relative; display: block; overflow: hidden; border-radius: 8px; aspect-ratio: 1.78; }
+.portal-v2-shell .portal-giftmall__theme-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; transition: transform 0.25s ease; }
 .portal-v2-shell .portal-giftmall__theme-thumb em { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 600; color: #ffffff; background: rgba(8, 24, 54, 0.55); border-radius: 999px; padding: 2px 10px; opacity: 0; transition: opacity 0.2s ease; white-space: nowrap; }
 .portal-v2-shell .portal-giftmall__theme-thumb .portal-giftmall__check { left: auto; right: 8px; top: 8px; bottom: auto; transform: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 999px; background: #2878f0; opacity: 1; }
 .portal-v2-shell .portal-giftmall__check svg { width: 14px; height: 14px; }

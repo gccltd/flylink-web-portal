@@ -21,6 +21,7 @@ import {
   giftcardMallAppearanceOf,
   giftcardMallDisplayName,
   giftcardMallFriendBenefit,
+  giftcardMallProductAppearance,
   giftcardMallProductOf,
   giftcardMallTrafficLabel,
   type GiftcardMallAppearance,
@@ -256,7 +257,12 @@ function listOffersDeduped(
   return promise;
 }
 
-/** Wide (2.6:1) card face: formal theme art + dynamic business text. */
+/** Actual card face: the full landscape design card (same face as
+ * the Nova opening; mall asset has the baked sample headline zone
+ * painted out) with a soft scrim blend and the real traffic
+ * headline rendered
+ * dynamically in its place. Brand line, gift-card badge, chips and
+ * illustration stay exactly as designed. */
 function CardFace(props: {
   appearance: GiftcardMallAppearance;
   headline: string;
@@ -264,18 +270,20 @@ function CardFace(props: {
   zh: boolean;
   className?: string;
 }) {
-  const { appearance, headline, tag, zh } = props;
+  const { appearance, headline, tag } = props;
   return (
     <div className={`portal-giftmall__face ${props.className ?? ""}`}
-      style={{ background: appearance.gradient }}>
+      style={{ background: appearance.gradient, color: appearance.ink }}>
       <img src={appearance.art} alt="" aria-hidden="true"
-        loading="lazy" decoding="async" width={640} height={246} />
-      <div className="portal-giftmall__face-shade" aria-hidden="true" />
+        loading="lazy" decoding="async" width={1456} height={822} />
+      <div className="portal-giftmall__face-shade" aria-hidden="true"
+        style={{
+          background: `linear-gradient(90deg, ${appearance.scrim}0.45) 0%, ${appearance.scrim}0.30) 70%, ${appearance.scrim}0) 100%)`,
+        }} />
       <div className="portal-giftmall__face-text">
-        <span>Flink · {zh ? "礼品卡" : "Gift Card"}</span>
         <strong>{headline}</strong>
+        <span>{tag}</span>
       </div>
-      <em>{tag}</em>
     </div>
   );
 }
@@ -389,7 +397,11 @@ export function PortalGiftcardMall(props: Props) {
     ? (zh ? `预计 ${rewardConfig.buyerRewardPercent}%` : `Est. ${rewardConfig.buyerRewardPercent}%`)
     : (zh ? "待接入" : "Pending");
 
-  function openDrawer(product: GiftcardMallProduct) {
+  function openDrawer(
+    product: GiftcardMallProduct,
+    faceId?: GiftcardMallAppearanceId,
+  ) {
+    if (faceId) setAppearanceId(faceId);
     setSelected(product);
     setStep(1);
     setDelivery("link");
@@ -763,11 +775,12 @@ export function PortalGiftcardMall(props: Props) {
             </p>
           ) : (
             <div className="portal-giftmall__grid">
-              {products.map((product) => {
+              {products.map((product, index) => {
                 const name = giftcardMallDisplayName(product, zh);
+                const face = giftcardMallProductAppearance(index);
                 return (
                   <article key={product.offerRef} className="portal-giftmall__card">
-                    <CardFace appearance={appearance} zh={zh}
+                    <CardFace appearance={face} zh={zh}
                       headline={giftcardMallTrafficLabel(product, zh)}
                       tag={categoryLabel(product.category, zh)} />
                     <h3>{name}</h3>
@@ -792,7 +805,7 @@ export function PortalGiftcardMall(props: Props) {
                     </dl>
                     <button type="button" className="portal-giftmall__buy"
                       aria-label={zh ? `选择包装并购买 ${name}` : `Choose packaging and buy ${name}`}
-                      onClick={() => openDrawer(product)}>
+                      onClick={() => openDrawer(product, face.id)}>
                       <Gift aria-hidden="true" />
                       {zh ? "选择包装并购买" : "Choose packaging & buy"}
                     </button>
