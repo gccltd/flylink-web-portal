@@ -135,7 +135,7 @@ test('signed-in claim needs confirm, then success clears the code', async ({ pag
   await expect(page.getByText(/500 Coins 已到账/).first()).toBeVisible({ timeout: 15000 });
   expect(redeemCalls).toBe(1);
   // Nova credit celebration: skip/continue dismisses without re-redeem.
-  await page.getByRole('button', { name: '继续', exact: true }).click({ timeout: 15000 });
+  await page.getByRole('button', { name: '关闭', exact: true }).click({ timeout: 15000 });
   expect(redeemCalls).toBe(1);
   await expect(input).toHaveValue('');
   expect(page.url()).not.toContain(CODE);

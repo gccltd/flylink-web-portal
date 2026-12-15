@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Gift, Maximize, Minimize, Volume2, VolumeX, X } from "lucide-react";
 import {
   resolveGiftExperience,
@@ -35,20 +36,20 @@ export type GiftOpeningExperienceProps = {
   reward: GiftOpeningReward;
   /**
    * preview: manual open, then onComplete (claim landing / panel).
-   * claim-success: auto-plays, continue exits via onExit.
+   * claim-success: auto-plays; exit via the X control (onExit).
    * replay: auto-plays, exit control shown.
+   * No mode renders a dock back/continue/replay button.
    */
   mode?: GiftExperienceMode;
   autoPlay?: boolean;
   /** Fired once per play cycle when the card settles (or is skipped). */
   onComplete?: () => void;
-  /** Continue/exit action. When set, a continue button shows once opened. */
+  /** Exit action, wired to the X control only (no dock button). */
   onExit?: () => void;
-  /** Render claim actions inside the fullscreen stage instead of Continue. */
+  /** Functional claim actions inside the fullscreen stage (e.g. sign in). */
   openedActions?: ReactNode;
-  continueLabel?: string;
-  /** Hide the dock continue/back button (mall appearance preview exits via X). */
-  showContinue?: boolean;
+  /** Mall appearance preview: original Nova art only, no scrim/dynamic text over its icons/copy. */
+  artOnlyFace?: boolean;
   showExit?: boolean;
 };
 
@@ -90,8 +91,7 @@ export function GiftOpeningExperience({
   onComplete,
   onExit,
   openedActions,
-  continueLabel,
-  showContinue = true,
+  artOnlyFace = false,
   showExit,
 }: GiftOpeningExperienceProps) {
   const zh = locale === "zh";
@@ -107,6 +107,7 @@ export function GiftOpeningExperience({
     headline: reward.headline,
     detail: reward.detail ?? null,
     badge: reward.badge ?? null,
+    artOnly: artOnlyFace,
   };
 
   const [phase, setPhase] = useState<Phase>("idle");
@@ -138,7 +139,7 @@ export function GiftOpeningExperience({
   const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef<() => Promise<void>>(async () => {});
   const shouldAutoPlay = autoPlay ?? mode !== "preview";
-  const exitVisible = showExit ?? mode === "replay";
+  const exitVisible = showExit ?? Boolean(onExit);
 
   function fireComplete() {
     if (!stageRef.current || completedRef.current) return;
@@ -203,9 +204,16 @@ export function GiftOpeningExperience({
         });
       return enginePromise.current;
     };
-    const idle = typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(() => { void load(); }, { timeout: 1500 })
-      : window.setTimeout(() => { void load(); }, 350);
+    // Preload immediately (not idle): engine chunk, shaders, sky and
+    // card art must be warm before the tap, or the opening freezes
+    // on first-frame compile/paint (Yi 实测开盒瞬间卡住).
+    for (const src of [config.cardFaceArt, config.fallbackWebp.base, config.fallbackWebp.lid]) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+      void img.decode?.().catch(() => {});
+    }
+    void load();
     const canvas = canvasRef.current;
     const onContextLost = (event: Event) => {
       event.preventDefault();
@@ -227,11 +235,6 @@ export function GiftOpeningExperience({
     if (stage && observer) observer.observe(stage);
     return () => {
       cancelled = true;
-      if (typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idle as number);
-      } else {
-        window.clearTimeout(idle as number);
-      }
       observer?.disconnect();
       canvas?.removeEventListener("webglcontextlost", onContextLost);
       const hadEngine = Boolean(engineRef.current);
@@ -245,7 +248,7 @@ export function GiftOpeningExperience({
     };
     // snapshot.themeId identifies the packaging; canvasGen forces a
     // fresh canvas after disposal.
-  }, [snapshot.themeId, canvasGen, dismissed, fallback]);
+  }, [snapshot.themeId, canvasGen, dismissed, fallback, config.cardFaceArt, config.fallbackWebp.base, config.fallbackWebp.lid]);
 
   // Release the scroll lock before the next screen focuses its form.
   useLayoutEffect(() => {
@@ -352,11 +355,6 @@ export function GiftOpeningExperience({
   const title = phase === "opened"
     ? (zh ? "你的礼物已开启" : "Your gift is open")
     : (zh ? config.titleZh : config.titleEn);
-  const continueText = continueLabel
-    ?? (mode === "claim-success"
-      ? (zh ? "继续" : "Continue")
-      : (zh ? "继续领取" : "Continue to claim"));
-
   const chrome = (
     <>
       <div className="gift-experience__header" aria-hidden="true">
@@ -413,16 +411,7 @@ export function GiftOpeningExperience({
       {phase === "idle" && !shouldAutoPlay ? (
         <p className="gift-experience__hint">{zh ? "点击礼盒开启" : "Tap the gift box to open"}</p>
       ) : null}
-      {phase === "opened" ? (
-        <>
-          {openedActions ?? (showContinue && onExit ? (
-            <button type="button" className="portal-giftcard-unbox__action" onClick={dismiss}>
-              <Gift aria-hidden="true" />
-              {continueText}
-            </button>
-          ) : null)}
-        </>
-      ) : null}
+      {phase === "opened" ? openedActions ?? null : null}
     </div>
   );
 
@@ -483,7 +472,7 @@ export function GiftOpeningExperience({
   };
 
   if (fallback) {
-    return (
+    return createPortal(
       <div
         {...stageProps}
         className="portal-giftcard-unbox gift-experience gift-experience--fallback"
@@ -510,21 +499,31 @@ export function GiftOpeningExperience({
             draggable={false}
           />
         </button>
-        <PortalGiftcardThemeCard
-          locale={locale}
-          theme={snapshot}
-          headline={face.headline}
-          detail={face.detail}
-          badge={face.badge}
-          unboxing={phase !== "idle"}
-          unboxingKey={cssKey}
-        />
+        {artOnlyFace ? (
+          <img
+            className="gift-experience__fallback-art"
+            src={config.cardFaceArt}
+            alt={zh ? "礼品卡外观预览" : "Gift card appearance preview"}
+            draggable={false}
+          />
+        ) : (
+          <PortalGiftcardThemeCard
+            locale={locale}
+            theme={snapshot}
+            headline={face.headline}
+            detail={face.detail}
+            badge={face.badge}
+            unboxing={phase !== "idle"}
+            unboxingKey={cssKey}
+          />
+        )}
         {dock}
-      </div>
+      </div>,
+      document.body,
     );
   }
 
-  return (
+  return createPortal(
     <div
       {...stageProps}
       className="portal-giftcard-unbox portal-giftcard-unbox--gl gift-experience"
@@ -553,6 +552,7 @@ export function GiftOpeningExperience({
       ) : null}
       {chrome}
       {dock}
-    </div>
+    </div>,
+    document.body,
   );
 }

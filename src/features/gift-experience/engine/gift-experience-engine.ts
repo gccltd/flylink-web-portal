@@ -59,6 +59,8 @@ export type GiftExperienceFace = {
   headline: string;
   detail: string | null;
   badge: string | null;
+  /** Preview: draw the original Nova art untouched (no scrim/text cover). */
+  artOnly?: boolean;
 };
 
 export type GiftExperienceStats = {
@@ -132,7 +134,7 @@ const FACE_PALETTES = [
 const OPENED_AT = GIFT_EXPERIENCE_TIMELINE.completeAt; // settle 2.68s, complete 3.4s
 // Slow-frame steps below the base DPR; the extra floor tier lets
 // weak GPUs shed the higher clarity budget without losing effects.
-const DPR_TIERS = [1, 0.85, 0.7, 0.55, 0.42];
+const DPR_TIERS = [1, 0.85, 0.7]; // quality floor: never degrade below 0.7× base DPR
 
 function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperienceFace, art?: HTMLImageElement | null) {
   const c = canvas.getContext("2d");
@@ -152,12 +154,13 @@ function drawCardFace(canvas: HTMLCanvasElement, theme: number, face: GiftExperi
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = "high";
     c.drawImage(art, 0, 0, w, h);
+    if (face.artOnly) return; // original icons/copy stay uncovered
     const scrim = c.createLinearGradient(0, 0, w * 0.68, 0);
     scrim.addColorStop(0, `${FACE_SCRIMS[theme]}0.985)`);
     scrim.addColorStop(0.72, `${FACE_SCRIMS[theme]}0.96)`);
     scrim.addColorStop(1, `${FACE_SCRIMS[theme]}0)`);
     c.fillStyle = scrim;
-    c.fillRect(0, h * 0.19, w * 0.68, h * 0.42);
+    c.fillRect(0, h * 0.19, w * 0.68, h * 0.35);
     c.fillStyle = p.text;
     c.textBaseline = "alphabetic";
     const pad = w * 0.055;
@@ -923,7 +926,7 @@ export function createGiftExperienceEngine(
     skyTimer = window.setTimeout(() => {
       skyTimer = 0;
       if (disposed || state !== "idle" || !skyPainter) return;
-      stepSky(16);
+      stepSky(32);
       if (skyPainter) scheduleSky();
     }, 0);
   }
@@ -1156,7 +1159,8 @@ export function createGiftExperienceEngine(
     // Idle sky precompute slices (never during the opening flight).
     // On slow frames, spend more of the idle budget finishing the
     // sky than on idle smoothness.
-    if (state === "idle") stepSky(frameMs > 34 ? 24 : 8);
+    if (state === "idle") stepSky(frameMs > 34 ? 24 : 16);
+    else if (state === "opening" && skyPainter) stepSky(8);
     if (state !== "opening") adaptDpr(frameMs);
     const k = 1 - Math.exp(-11 * dt);
     hoverX += (wantX - hoverX) * k;
@@ -1273,10 +1277,9 @@ export function createGiftExperienceEngine(
     },
     play(onOpened) {
       if (disposed || state !== "idle") return;
-      // Sky must be complete before the flight; if idle slices are
-      // still running (very fast click), finish before the clock
-      // starts rather than mid-animation.
-      if (skyPainter) stepSky(Number.POSITIVE_INFINITY);
+      // Never finish the sky synchronously here: that blocked the
+      // main thread on the opening tap (freeze). Remaining slices
+      // run in the render loop during the charge phase instead.
       state = "opening";
       openedCallback = onOpened;
       beganAt = performance.now();

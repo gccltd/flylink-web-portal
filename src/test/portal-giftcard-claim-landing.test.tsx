@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 test("captured link code unboxes first; sign-in actions inside stage, no code echoed", () => {
   const onSignIn = vi.fn();
-  const { container } = render(
+  render(
     <PortalGiftcardClaimLanding
       locale="zh"
       capturedCode={CODE}
@@ -23,13 +23,13 @@ test("captured link code unboxes first; sign-in actions inside stage, no code ec
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
   act(() => vi.advanceTimersByTime(1600));
   vi.useRealTimers();
-  const stage = container.querySelector(".gift-experience");
+  const stage = document.querySelector(".gift-experience");
   const signIn = screen.getByRole("button", { name: "登录领取" });
   expect(stage?.contains(signIn)).toBe(true);
   expect(screen.getByRole("link", { name: "注册新账号领取" }))
     .toHaveAttribute("href", `/register#portal=redeem&code=${CODE}`);
   fireEvent.click(signIn);
-  expect(container.querySelector(".gift-experience")).toBeNull();
+  expect(document.querySelector(".gift-experience")).toBeNull();
   expect(onSignIn).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });

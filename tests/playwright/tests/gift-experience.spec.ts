@@ -100,6 +100,7 @@ for (const theme of THEMES) {
     // No replay/back dock buttons after opening.
     await expect(page.getByRole('button', { name: '重新播放' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '返回' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '继续领取' })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }
