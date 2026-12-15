@@ -278,7 +278,7 @@ function CardFace(props: {
         loading="lazy" decoding="async" width={1456} height={822} />
       <div className="portal-giftmall__face-shade" aria-hidden="true"
         style={{
-          background: `linear-gradient(90deg, ${appearance.scrim}0.45) 0%, ${appearance.scrim}0.30) 70%, ${appearance.scrim}0) 100%)`,
+          background: `radial-gradient(ellipse 72% 62% at 30% 38%, ${appearance.scrim}0.34) 0%, ${appearance.scrim}0.18) 52%, ${appearance.scrim}0) 78%)`,
         }} />
       <div className="portal-giftmall__face-text">
         <strong>{headline}</strong>
