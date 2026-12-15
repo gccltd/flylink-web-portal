@@ -7,7 +7,8 @@ const UPSTREAM_ORIGIN = "https://portal.gccwebos.com";
 // requests*; this proxy forwards Bearer (+ Idempotency-Key on writes)
 // to the relay and never forwards cookies on that surface.
 //
-// Relay-bound surfaces (support + assistant chat below) bypass the
+// Relay-bound surfaces (support, assistant chat, giftcard and
+// ads-consent writes below) bypass the
 // BWH portal read/write proxies, which inject x-flylink-ingress-key
 // from their server env. This BFF must therefore inject the same
 // header itself, server-side only, from the Vercel project env vars
@@ -48,6 +49,15 @@ const GIFT_EMAIL_BFF_PATH = "/api/write/v1/me/giftcard/gift-email";
 const GIFT_PURCHASE_BFF_PATH = "/api/write/v1/me/giftcard/purchase";
 const GIFT_MY_GIFTS_BFF_PATH = "/api/write/v1/me/giftcard/my-gifts";
 const GIFT_REISSUE_BFF_PATH = /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u;
+// Ads consent decision write (2026-12-14): exact BFF write path
+// forwarded straight to the relay user surface (gift-email
+// precedent). The BWH portal write proxy does not carry this route:
+// forwarding there returned 401 Unauthorized for signed-in users
+// while the relay route (Worker POST /v1/me/ads-consent) accepts
+// the same Bearer + Idempotency-Key. Body is only {decision}; the
+// account is resolved server-side from the token binding. The
+// read surface stays on the portal upstream, which serves it.
+const ADS_CONSENT_BFF_PATH = "/api/write/v1/me/ads-consent";
 const ASSISTANT_UPSTREAM_TIMEOUT_MS = 60_000;
 const PORTAL_COOKIE_NAME = "__Host-PortalSession";
 const PORTAL_CONTEXT_PATTERN = /^portalctx_[0-9a-f]{64}$/u;
@@ -129,10 +139,6 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
-  // Ads consent decision write (2026-12-14): Bearer + Idempotency-Key
-  // forward to the Portal BFF, whose whitelist carries this route to
-  // the Worker POST /v1/me/ads-consent. Body is only {decision}; the
-  // account is resolved server-side from the token binding.
   "/api/write/v1/me/ads-consent",
   ASSISTANT_BFF_PATH,
 ]);
@@ -467,8 +473,9 @@ export function createPortalApiProxyHandler({
     const isSupportBff = Boolean(bff)
       && (SUPPORT_READ_PATH.test(resolved.pathname)
         || SUPPORT_WRITE_PATH.test(resolved.pathname));
+    const isAdsConsentBff = Boolean(bff) && resolved.pathname === ADS_CONSENT_BFF_PATH;
     const effectiveUpstreamOrigin = isSupportBff || isAssistantBff || isGiftEmailBff
-      || isGiftcardPurchaseBff
+      || isGiftcardPurchaseBff || isAdsConsentBff
       ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
     const upstreamPathname = isAssistantBff
       ? "/api/me/support-assistant/respond"
@@ -485,7 +492,8 @@ export function createPortalApiProxyHandler({
     // value is missing or blank; never fall back to any
     // browser-supplied header.
     let relayIngressKey;
-    if (isSupportBff || isAssistantBff || isGiftEmailBff || isGiftcardPurchaseBff) {
+    if (isSupportBff || isAssistantBff || isGiftEmailBff || isGiftcardPurchaseBff
+      || isAdsConsentBff) {
       relayIngressKey = SUPPORT_READ_PATH.test(resolved.pathname)
         ? env.PORTAL_READ_RELAY_INGRESS_KEY
         : env.PORTAL_WRITE_RELAY_INGRESS_KEY;
