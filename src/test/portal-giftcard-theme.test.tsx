@@ -1,11 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 
 // Captured-code flow: unboxing first (CSS fallback under jsdom).
 function openGiftBox() {
+  vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
+  vi.useRealTimers();
 }
 import { resolveGiftcardTheme } from "../features/user-portal/giftcard/giftcard-theme";
 import { createPortalGiftcardClient } from "../features/user-portal/giftcard/giftcard-client";
@@ -134,8 +136,7 @@ test("panel: preview themes confirm, credited result celebrates with Nova then d
   // Fresh credit: Nova claim-success stage, not the plain CSS card.
   const stage = container.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-nova-theme", "gold");
-  const skip = screen.queryByRole("button", { name: "跳过动画" });
-  if (skip) fireEvent.click(skip);
+  expect(screen.queryByRole("button", { name: "跳过动画" })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "继续" }, { timeout: 5000 }));
   expect(container.querySelector(".gift-experience")).toBeNull();
   expect(screen.getAllByText(/500 Coins 已到账/).length).toBeGreaterThan(0);

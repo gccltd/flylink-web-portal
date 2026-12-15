@@ -18,14 +18,11 @@ type Props = {
   badge?: string | null;
   /**
    * Unboxing controller: increment `unboxingKey` with `unboxing` true
-   * to play the one-shot CSS opening animation. It is skippable,
-   * silent (no audio is ever played), and collapses to the final
+   * to play the one-shot CSS opening animation. Silent (no audio is ever played), and collapses to the final
    * state under prefers-reduced-motion.
    */
   unboxing?: boolean;
   unboxingKey?: number;
-  /** Parent owns the skip control (unbox wrapper fallback mode). */
-  hideSkip?: boolean;
 };
 
 const UNBOXING_MS = 1500;
@@ -44,7 +41,6 @@ export function PortalGiftcardThemeCard({
   badge = null,
   unboxing = false,
   unboxingKey = 0,
-  hideSkip = false,
 }: Props) {
   const zh = locale === "zh";
   const snapshot = resolveGiftcardTheme(theme);
@@ -64,11 +60,6 @@ export function PortalGiftcardThemeCard({
       if (timer.current) clearTimeout(timer.current);
     };
   }, [unboxing, unboxingKey]);
-
-  function skip() {
-    if (timer.current) clearTimeout(timer.current);
-    setPhase("opened");
-  }
 
   return (
     <div
@@ -138,15 +129,6 @@ export function PortalGiftcardThemeCard({
           {zh ? meta.taglineZh : meta.taglineEn}
         </p>
       </div>
-      {phase === "opening" && !hideSkip ? (
-        <button
-          type="button"
-          className="portal-giftcard-theme-card__skip"
-          onClick={skip}
-        >
-          {zh ? "跳过动画" : "Skip animation"}
-        </button>
-      ) : null}
     </div>
   );
 }

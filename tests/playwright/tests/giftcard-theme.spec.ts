@@ -110,7 +110,6 @@ for (const theme of THEMES) {
     const stage = page.locator('.gift-experience');
     await expect(stage).toBeVisible({ timeout: 15000 });
     await expect(stage).toHaveAttribute('data-theme', theme.themeId);
-    await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 5000 }).catch(() => {});
     await page.getByRole('button', { name: '继续', exact: true }).click({ timeout: 20000 });
     await expect(page.getByText(/500 Coins 已到账/).first()).toBeVisible({ timeout: 15000 });
     expect(net.redeemCalls()).toBe(1);
@@ -140,7 +139,6 @@ test('unknown theme snapshot falls back to tech-future without error', async ({ 
   }, { timeout: 30000, intervals: [500, 1000, 2000] }).toBe(true);
   await submit.click();
   await page.getByRole('button', { name: '确认兑换' }).click();
-  await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 5000 }).catch(() => {});
   await page.getByRole('button', { name: '继续', exact: true }).click({ timeout: 20000 });
   await expect(page.getByText(/500 Coins 已到账/).first()).toBeVisible({ timeout: 15000 });
   await expect(card).toHaveAttribute('data-theme', 'tech-future');

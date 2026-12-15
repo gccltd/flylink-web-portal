@@ -52,7 +52,8 @@ test("timeline: celebration fully fades before the card settles", () => {
   expect(GIFT_EXPERIENCE_TIMELINE.completeAt).toBeGreaterThan(GIFT_EXPERIENCE_TIMELINE.cardSettle);
 });
 
-test("preview mode: dynamic reward, skip completes once, replay + continue", () => {
+test("preview mode: box click opens, no capsule/skip buttons, replay + continue", () => {
+  vi.useFakeTimers();
   const onComplete = vi.fn();
   const onExit = vi.fn();
   const { container } = render(
@@ -85,9 +86,13 @@ test("preview mode: dynamic reward, skip completes once, replay + continue", () 
   expect(card?.textContent).not.toContain("50GB");
   expect(card?.getAttribute("aria-label")).toBe("Flink 礼品卡");
 
+  // No capsule open button and no skip button: the box itself opens.
+  expect(screen.queryByText("开启礼盒")).toBeNull();
+  expect(screen.getByText("点击礼盒开启")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
   expect(stage).toHaveAttribute("data-phase", "opening");
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  expect(screen.queryByRole("button", { name: "跳过动画" })).toBeNull();
+  act(() => vi.advanceTimersByTime(1600));
   expect(stage).toHaveAttribute("data-phase", "opened");
   expect(onComplete).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("button", { name: "跳过动画" })).not.toBeInTheDocument();
@@ -95,7 +100,7 @@ test("preview mode: dynamic reward, skip completes once, replay + continue", () 
   // Replay runs a fresh cycle and completes again.
   fireEvent.click(screen.getByRole("button", { name: "重新播放" }));
   expect(stage).toHaveAttribute("data-phase", "opening");
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
   expect(onComplete).toHaveBeenCalledTimes(2);
 
   fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
@@ -103,7 +108,7 @@ test("preview mode: dynamic reward, skip completes once, replay + continue", () 
   expect(container.querySelector(".gift-experience")).toBeNull();
 });
 
-test("opened actions stay in the stage; skipping then replaying never triggers claim or exit", () => {
+test("opened actions stay in the stage; replaying never triggers claim or exit", () => {
   vi.useFakeTimers();
   const claim = vi.fn();
   const onExit = vi.fn();
@@ -119,9 +124,8 @@ test("opened actions stay in the stage; skipping then replaying never triggers c
   );
   const stage = screen.getByRole("group", { name: "Flink 礼品卡" });
   expect(screen.queryByText("登录领取")).toBeNull();
-  fireEvent.click(screen.getByText("开启礼盒"));
-  act(() => vi.advanceTimersByTime(1000));
-  fireEvent.click(screen.getByText("跳过动画"));
+  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
+  act(() => vi.advanceTimersByTime(1600));
   expect(stage).toContainElement(screen.getByText("登录领取"));
   expect(screen.queryByText("继续领取")).toBeNull();
   fireEvent.click(screen.getByText("重新播放"));
@@ -180,7 +184,9 @@ test("WebGL loss during opening reveals a static card and finishes exactly once"
     );
     const stage = screen.getByRole("group", { name: "Flink 礼品卡" });
     await waitFor(() => expect(stage).toHaveAttribute("data-engine-ready", "true"));
-    fireEvent.click(screen.getByText("开启礼盒"));
+    // GL mode: no capsule button; keyboard on the stage opens the box.
+    expect(screen.queryByRole("button", { name: "开启礼盒" })).toBeNull();
+    fireEvent.keyDown(stage, { key: "Enter" });
     expect(play).toHaveBeenCalledTimes(1);
     const canvas = stage.querySelector(".portal-giftcard-unbox__canvas")!;
     fireEvent(canvas, new Event("webglcontextlost", { cancelable: true }));
@@ -197,6 +203,7 @@ test("WebGL loss during opening reveals a static card and finishes exactly once"
 });
 
 test("claim-success mode auto-plays and offers continue; replay mode shows exit", () => {
+  vi.useFakeTimers();
   const onComplete = vi.fn();
   const { container, unmount } = render(
     <GiftOpeningExperience
@@ -211,7 +218,8 @@ test("claim-success mode auto-plays and offers continue; replay mode shows exit"
   const stage = container.querySelector(".gift-experience");
   expect(stage).toHaveAttribute("data-nova-theme", "gold");
   expect(stage).toHaveAttribute("data-phase", "opening"); // auto-play
-  fireEvent.click(screen.getByRole("button", { name: "Skip animation" }));
+  expect(screen.queryByRole("button", { name: "Skip animation" })).toBeNull();
+  act(() => vi.advanceTimersByTime(1600));
   expect(onComplete).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Replay" })).toBeInTheDocument();
@@ -241,8 +249,9 @@ test("sound toggle: default muted, enable is best-effort without WebAudio", asyn
   // and the opening is never blocked by sound.
   await vi.waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
   expect(container.querySelector(".gift-experience")).toHaveAttribute("data-sound", "off");
+  vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
   expect(container.querySelector(".gift-experience")).toHaveAttribute("data-phase", "opened");
 });
 
@@ -260,8 +269,9 @@ test("lifecycle: StrictMode double-mount completes once; unmount restores scroll
   );
   expect(container.querySelectorAll(".gift-experience")).toHaveLength(1);
   expect(document.body.style.overflow).toBe("hidden");
+  vi.useFakeTimers();
   fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  fireEvent.click(screen.getByRole("button", { name: "跳过动画" }));
+  act(() => vi.advanceTimersByTime(1600));
   expect(onComplete).toHaveBeenCalledTimes(1);
   unmount();
   expect(document.body.style.overflow).toBe("");

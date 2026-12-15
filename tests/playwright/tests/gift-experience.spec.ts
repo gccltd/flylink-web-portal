@@ -82,7 +82,11 @@ for (const theme of THEMES) {
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
 
-    await page.getByRole('button', { name: '开启礼盒' }).click();
+    // No capsule/skip buttons: tap the gift box itself (stage center).
+    await expect(page.getByText('点击礼盒开启')).toBeVisible();
+    await expect(page.getByRole('button', { name: '跳过动画' })).toHaveCount(0);
+    const box = await stage.boundingBox();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height * 0.47);
     await expect(stage).toHaveAttribute('data-phase', 'opening');
     // Let it settle naturally — sign-in actions live inside the stage
     // (no occluding dialog, including in native fullscreen).
@@ -93,10 +97,9 @@ for (const theme of THEMES) {
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOT_DIR}/gift-experience-${theme.nova}-opened.png` });
 
-    // Replay restarts the cycle; skip settles it again.
+    // Replay restarts the cycle and settles on its own (no skip).
     await page.getByRole('button', { name: '重新播放' }).click();
     await expect(stage).toHaveAttribute('data-phase', 'opening');
-    await page.getByRole('button', { name: '跳过动画' }).click({ timeout: 5000 }).catch(() => {});
     await expect(stage).toHaveAttribute('data-phase', 'opened', { timeout: 20000 });
     expect(errors).toEqual([]);
   });

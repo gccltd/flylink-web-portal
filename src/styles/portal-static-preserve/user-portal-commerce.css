@@ -1763,27 +1763,7 @@
 }
 .portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__burst i { background: #f472b6; }
 .portal-giftcard-theme-card[data-theme="black-gold"] .portal-giftcard-theme-card__burst i { background: #e8cf8f; }
-.portal-giftcard-theme-card__skip {
-  position: absolute;
-  z-index: 4;
-  right: 14px;
-  bottom: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.32);
-  color: #ffffff;
-  padding: 5px 12px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.portal-giftcard-theme-card[data-theme="cute-flink"] .portal-giftcard-theme-card__skip {
-  border-color: rgba(39, 53, 107, 0.35);
-  background: rgba(255, 255, 255, 0.65);
-  color: #27356b;
-}
-/* Unboxing: one controller for all themes (glow bloom + art lift +
+.portal-giftcard-theme-card[data-theme="cute-flink"] /* Unboxing: one controller for all themes (glow bloom + art lift +
    shine sweep + particle burst), ~1.5s, then settles opened. */
 .portal-giftcard-theme-card[data-phase="opening"] {
   animation: portal-giftcard-unbox-card 1.5s ease both;
@@ -7210,6 +7190,7 @@
 .portal-giftcard-unbox__placeholder {
   position: absolute;
   inset: 0;
+  pointer-events: none;
   display: grid;
   place-items: center;
   color: rgba(255, 255, 255, 0.75);
@@ -7255,21 +7236,6 @@
 }
 .portal-giftcard-unbox__action svg { width: 19px; height: 19px; }
 .portal-giftcard-unbox__action:hover { filter: brightness(1.08); }
-.portal-giftcard-unbox__skip {
-  position: absolute;
-  z-index: 3;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #ffffff;
-  padding: 6px 14px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
 .portal-giftcard-unbox:not(.portal-giftcard-unbox--gl) .portal-giftcard-theme-card {
   width: min(880px, 92vw);
   min-height: min(56dvh, 480px);
@@ -7405,17 +7371,7 @@
   .portal-giftcard-unbox__placeholder svg { animation: none; }
 }
 /* The unbox wrapper owns the skip control in fallback mode. */
-.portal-giftcard-unbox .portal-giftcard-theme-card__skip { display: none; }
-
-.portal-giftcard-unbox__sr-face {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.portal-giftcard-theme-card__robot {
+.portal-giftcard-unbox .portal-giftcard-theme-card__robot {
   width: 44%;
   object-fit: contain;
   -webkit-mask-image: none;
@@ -7512,6 +7468,16 @@
   color: transparent;
   filter: drop-shadow(0 4px 22px var(--gift-shine, #4369ff));
 }
+.gift-experience__hint {
+  margin: clamp(8px, 1.6vh, 18px) 0 0;
+  font-size: clamp(13px, 1.9vh, 17px);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+  animation: portal-giftcard-unbox-pulse 2.2s ease-in-out infinite;
+}
 .gift-experience__controls {
   position: absolute;
   z-index: 5;
@@ -7551,11 +7517,7 @@
 }
 /* Dock owns positioning; the shared action/skip buttons sit inline. */
 .gift-experience__dock .portal-giftcard-unbox__action,
-.gift-experience__dock .portal-giftcard-unbox__skip {
-  position: static;
-  transform: none;
-}
-.gift-experience__dock .portal-giftcard-unbox__action {
+.gift-experience__dock .gift-experience__dock .portal-giftcard-unbox__action {
   background: linear-gradient(160deg, rgba(255,255,255,0.27), transparent 36%),
     linear-gradient(108deg, var(--gift-button-a, #157eef), var(--gift-button-b, #6846e9));
   box-shadow: 0 0 26px var(--gift-shine, #4369ff), 0 9px 42px rgba(0, 0, 0, 0.35);
@@ -7599,8 +7561,30 @@
   position: relative;
   width: min(240px, 46vw);
   aspect-ratio: 1;
-  pointer-events: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
 }
+.gift-experience__fallback-box:disabled { cursor: default; }
+/* Fallback card = original Nova illustrated face, full bleed, with
+   a left scrim over the baked headline zone; dynamic text sits on
+   top in the original layout. */
+.gift-experience--fallback .portal-giftcard-theme-card {
+  background-size: cover;
+  background-position: center;
+}
+.gift-experience--fallback .portal-giftcard-theme-card[data-theme="tech-future"] {
+  background-image: linear-gradient(90deg, rgba(3,16,52,0.985) 0%, rgba(3,16,52,0.96) 46%, rgba(3,16,52,0) 68%), url("/assets/gift-experience/card-tech.webp");
+}
+.gift-experience--fallback .portal-giftcard-theme-card[data-theme="cute-flink"] {
+  background-image: linear-gradient(90deg, rgba(255,241,247,0.985) 0%, rgba(255,241,247,0.96) 46%, rgba(255,241,247,0) 68%), url("/assets/gift-experience/card-pink.webp");
+}
+.gift-experience--fallback .portal-giftcard-theme-card[data-theme="black-gold"] {
+  background-image: linear-gradient(90deg, rgba(8,7,5,0.985) 0%, rgba(8,7,5,0.96) 46%, rgba(8,7,5,0) 68%), url("/assets/gift-experience/card-gold.webp");
+}
+.gift-experience--fallback .portal-giftcard-theme-card__art,
+.gift-experience--fallback .portal-giftcard-theme-card__glow { display: none; }
 .gift-experience__fallback-box img {
   position: absolute;
   inset: 0;
@@ -7631,7 +7615,17 @@
 }
 @media (max-width: 660px), (max-height: 690px) {
   .gift-experience__header { left: 5%; top: max(17px, env(safe-area-inset-top)); }
-  .gift-experience__controls { right: 5%; top: max(17px, env(safe-area-inset-top)); gap: 9px; }
+  .gift-experience__hint {
+  margin: clamp(8px, 1.6vh, 18px) 0 0;
+  font-size: clamp(13px, 1.9vh, 17px);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+  animation: portal-giftcard-unbox-pulse 2.2s ease-in-out infinite;
+}
+.gift-experience__controls { right: 5%; top: max(17px, env(safe-area-inset-top)); gap: 9px; }
   .gift-experience__controls button { width: 37px; height: 37px; }
   .gift-experience__brand strong { font-size: 27px; }
   .gift-experience__brand svg { width: 28px; height: 28px; }
