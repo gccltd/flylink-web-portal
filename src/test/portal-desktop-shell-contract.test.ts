@@ -132,6 +132,12 @@ describe("portal desktop shell contract (Yi light theme 2026-12-12)", () => {
     expect(declaration(shellStyles, main, "background-attachment", "(min-width: 721px)")).toBe("scroll");
     expect(declaration(shellStyles, main, "scrollbar-color", "(min-width: 721px)")).toBe("#c3d2e4 transparent");
     expect(declaration(shellStyles, `${main}::-webkit-scrollbar`, "width", "(min-width: 721px)")).toBe("8px");
+    // Column flex + footer margin-top:auto keeps the footer links in
+    // the bottom area on short pages (Yi, 2026-12-14).
+    expect(declaration(shellStyles, main, "display", "(min-width: 721px)")).toBe("flex");
+    expect(declaration(shellStyles, main, "flex-direction", "(min-width: 721px)")).toBe("column");
+    const consentStyles = readFileSync(resolve("src/styles/ads-consent.css"), "utf8");
+    expect(declaration(consentStyles, ".portal-consent-footer", "margin-top")).toBe("auto");
   });
 
   test("renders the overview hero white with a brand primary action", () => {
