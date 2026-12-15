@@ -129,6 +129,11 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
+  // Ads consent decision write (2026-12-14): Bearer + Idempotency-Key
+  // forward to the Portal BFF, whose whitelist carries this route to
+  // the Worker POST /v1/me/ads-consent. Body is only {decision}; the
+  // account is resolved server-side from the token binding.
+  "/api/write/v1/me/ads-consent",
   ASSISTANT_BFF_PATH,
 ]);
 

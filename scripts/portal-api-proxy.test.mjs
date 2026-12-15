@@ -939,3 +939,50 @@ test("giftcard reissue forwards to the relay; unlisted giftcard writes fail clos
   assert.equal(blocked.statusCode, 403);
   assert.equal(captured.length, 1);
 });
+
+test("BFF ads-consent write proxies with Bearer and Idempotency-Key; missing key fails closed", async () => {
+  let captured;
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured = { url: String(url), options };
+      return upstreamResponse({
+        body: {
+          consent: {
+            decision: "granted", adUserData: true,
+            adPersonalization: false, updatedAt: 1798000000000,
+          },
+        },
+      });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/ads-consent",
+    method: "POST",
+    body: { decision: "granted" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "ads-consent-1234567890abcdef",
+    },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(captured.url, "https://portal.gccwebos.com/api/write/v1/me/ads-consent");
+  assert.match(captured.options.headers.get("authorization"), /^Bearer \S+$/u);
+  assert.equal(captured.options.headers.get("idempotency-key"), "ads-consent-1234567890abcdef");
+  assert.deepEqual(JSON.parse(captured.options.body), { decision: "granted" });
+  // No relay ingress key on the Portal BFF surface, no cookie forwarded.
+  assert.equal(captured.options.headers.get("x-flylink-ingress-key"), null);
+  assert.equal(captured.options.headers.get("cookie"), null);
+
+  const noKey = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/ads-consent",
+    method: "POST",
+    body: { decision: "denied" },
+    headers: { "content-type": "application/json" },
+  }), noKey);
+  assert.equal(noKey.statusCode, 400);
+});

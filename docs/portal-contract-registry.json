@@ -43,13 +43,13 @@
     "/api/write/v1/giftcard/preview",
     "/api/write/v1/me/giftcard/preview",
     "/api/write/v1/me/support-requests",
-    "/api/write/v1/me/support-requests/{ref}/messages"
+    "/api/write/v1/me/support-requests/{ref}/messages",
+    "/api/write/v1/me/ads-consent"
   ],
   "writeSurfaceReads": [
     "/api/write/v1/me/giftcard/my-gifts"
   ],
   "degraded": [
-    { "surface": "ads-consent write", "state": "read-only in Cognito mode; no BFF write route; attribution stays off" },
     { "surface": "support list status filter", "state": "relay user list forwards limit/cursor only; Web list shows status per ticket without a status query; support reads/writes forward via the Vercel portal proxy to the relay user surface /api/me/support-requests* (Worker write gate on in production)" },
     { "surface": "subscription disable/refresh", "state": "no BFF route; reset is the rotation path; no disable entry" },
     { "surface": "passkey export/enable", "state": "no server surface; entry removed" },

@@ -1586,8 +1586,9 @@ export function UserPortalPage({
     locale?: "zh" | "en" | "auto";
     surface?: "site" | "portal";
     sessionRef?: string;
+    accountKey?: string;
     adsConsentClient?: NonNullable<UserPortalClient["adsConsent"]>;
-    readOnly?: boolean;
+    openSignal?: number;
   }>;
   onBackToAdmin?: () => void;
 }) {
@@ -1739,6 +1740,10 @@ export function UserPortalPage({
   // mounted so the conversation history and drafts survive
   // close/reopen. Summoning never navigates: the drawer pushes in
   // from the right and the main column shrinks beside it.
+  // Footer "隐私与 Cookie 设置" entry reopens the consent prompt;
+  // each click bumps the signal and the panel re-reads the server
+  // decision before showing it.
+  const [consentOpenSignal, setConsentOpenSignal] = useState(0);
   const [supportDrawerOpen, setSupportDrawerOpen] = useState(false);
   const [supportDrawerMounted, setSupportDrawerMounted] = useState(false);
   const [supportPrefill, setSupportPrefill] = useState<PortalSupportPrefill | null>(null);
@@ -3119,8 +3124,9 @@ export function UserPortalPage({
               locale={locale}
               surface="portal"
               sessionRef={portalSession.sessionRef}
+              accountKey={portalSession.userRef}
               adsConsentClient={portalClient.adsConsent}
-              readOnly={portalClient.cognitoMode === true}
+              openSignal={consentOpenSignal}
             />
           ) : null}
           {!paymentFlowActive ? (
@@ -3531,6 +3537,28 @@ export function UserPortalPage({
             />
             </Suspense>
           ) : null}
+          <footer
+            className="portal-consent-footer"
+            aria-label={uiText(locale, "页脚链接", "Footer links")}
+          >
+            <a href="https://flinkvpn.com/#/site/info/about" target="_blank" rel="noreferrer">
+              {uiText(locale, "关于我们", "About us")}
+            </a>
+            <a href="https://flinkvpn.com/#/site/info/terms" target="_blank" rel="noreferrer">
+              {uiText(locale, "服务条款", "Terms of service")}
+            </a>
+            <a href="https://flinkvpn.com/#/site/info/privacy" target="_blank" rel="noreferrer">
+              {uiText(locale, "隐私政策", "Privacy policy")}
+            </a>
+            {portalClient.adsConsent && AdsConsentPanel ? (
+              <button
+                type="button"
+                onClick={() => setConsentOpenSignal((signal) => signal + 1)}
+              >
+                {uiText(locale, "隐私与 Cookie 设置", "Privacy & cookie settings")}
+              </button>
+            ) : null}
+          </footer>
           <PortalSupportRobotButton
             locale={locale}
             active={supportDrawerOpen}

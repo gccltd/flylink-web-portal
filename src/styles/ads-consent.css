@@ -1,107 +1,223 @@
+/* Lightweight privacy & cookie prompt: a small glass card floating at
+   the bottom-right, no overlay, no modal blocking. On the portal
+   surface it sits above the AI support robot button (56px at
+   right/bottom 24px) so the two never overlap. */
 .ads-consent-panel {
   position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 12000;
-  width: min(440px, calc(100vw - 32px));
+  right: calc(24px + env(safe-area-inset-right, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  /* Below modal/celebration overlays (80+) and the support robot
+     (1100): the prompt never blocks a primary flow. */
+  z-index: 75;
+  width: min(360px, calc(100vw - 32px));
   box-sizing: border-box;
-  border: 1px solid rgba(148, 163, 184, 0.42);
-  border-radius: 16px;
-  padding: 16px;
-  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(147, 197, 253, 0.65);
+  border-radius: 15px;
+  padding: 14px 16px;
+  background: rgba(248, 251, 255, 0.88);
   color: #172033;
-  box-shadow: 0 18px 55px rgba(15, 23, 42, 0.22);
-  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 36px rgba(37, 99, 235, 0.14), 0 2px 10px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
   font: inherit;
+  animation: ads-consent-in 260ms ease-out;
 }
 
-.ads-consent-panel__content {
-  display: grid;
+.ads-consent-panel--portal {
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.ads-consent-panel--closing {
+  animation: ads-consent-out 200ms ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes ads-consent-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ads-consent-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+.ads-consent-panel__row {
+  display: flex;
+  align-items: center;
   gap: 10px;
 }
 
-.ads-consent-panel__heading,
-.ads-consent-panel__collapsed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.ads-consent-panel__icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: #2563eb;
 }
 
-.ads-consent-panel__heading strong {
-  flex: 1;
-  font-size: 15px;
+.ads-consent-panel__icon--allowed {
+  color: #16a34a;
+}
+
+.ads-consent-panel__icon--denied,
+.ads-consent-panel__icon--unavailable,
+.ads-consent-panel__icon--unsupported {
+  color: #94a3b8;
+}
+
+.ads-consent-panel__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ads-consent-panel__title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
   line-height: 1.35;
 }
 
-.ads-consent-panel__heading span {
-  flex: none;
-  border-radius: 999px;
-  padding: 3px 8px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.ads-consent-panel__content p {
-  margin: 0;
-  color: #475569;
+.ads-consent-panel__description {
+  margin: 2px 0 0;
+  color: #64748b;
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.45;
 }
 
-.ads-consent-panel__content .ads-consent-panel__status {
-  color: #334155;
-  font-weight: 700;
+.ads-consent-panel__more {
+  margin-top: 2px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.ads-consent-panel__content .ads-consent-panel__message {
-  color: #b45309;
+.ads-consent-panel__more:hover {
+  text-decoration: underline;
 }
 
 .ads-consent-panel__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
   gap: 8px;
 }
 
-.ads-consent-panel__actions button,
-.ads-consent-panel__collapsed button {
+.ads-consent-panel__actions button {
   min-height: 36px;
-  border: 1px solid #cbd5e1;
-  border-radius: 9px;
-  padding: 7px 11px;
-  background: #ffffff;
-  color: #334155;
+  border-radius: 999px;
+  padding: 7px 16px;
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+
+.ads-consent-panel__actions button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ads-consent-panel__actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .ads-consent-panel__actions .ads-consent-panel__allow {
-  border-color: #1d4ed8;
-  background: #1d4ed8;
+  border: 1px solid #2563eb;
+  background: #2563eb;
   color: #ffffff;
 }
 
+.ads-consent-panel__actions .ads-consent-panel__allow:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
 .ads-consent-panel__actions .ads-consent-panel__reject {
-  border-color: #94a3b8;
-  background: #f8fafc;
-  color: #334155;
-}
-
-.ads-consent-panel__actions .ads-consent-panel__quiet {
-  border-color: transparent;
-  background: transparent;
-  color: #64748b;
-}
-
-.ads-consent-panel__collapsed {
-  font-size: 12px;
+  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.9);
   color: #475569;
+}
+
+.ads-consent-panel__actions .ads-consent-panel__reject:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.ads-consent-panel__actions .ads-consent-panel__modify {
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.ads-consent-panel__actions .ads-consent-panel__modify:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.ads-consent-panel__close {
+  flex: none;
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ads-consent-panel__close:hover {
+  color: #475569;
+}
+
+.ads-consent-panel__details {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms ease-out;
+}
+
+.ads-consent-panel__details--open {
+  grid-template-rows: 1fr;
+}
+
+.ads-consent-panel__details-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ads-consent-panel__details p {
+  margin: 10px 0 2px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.ads-consent-panel__message {
+  margin: 8px 0 0;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .ads-consent-panel button:focus-visible {
@@ -109,29 +225,74 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 560px) {
+/* Footer entry row at the bottom of the user center: plain small
+   gray text links, no button chrome. */
+.portal-consent-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding: 20px 4px 10px;
+  font-size: 12px;
+  /* The footer bar itself must never intercept clicks meant for
+     overlays above it; only its links/buttons are interactive. */
+  pointer-events: none;
+}
+
+.portal-consent-footer a,
+.portal-consent-footer button {
+  pointer-events: auto;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.portal-consent-footer a:hover,
+.portal-consent-footer button:hover,
+.portal-consent-footer a:focus-visible,
+.portal-consent-footer button:focus-visible {
+  color: #2563eb;
+}
+
+@media (max-width: 720px) {
   .ads-consent-panel {
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    width: calc(100vw - 24px);
-    padding: 14px;
+    right: max(12px, env(safe-area-inset-right, 0px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    width: auto;
+    padding: 13px 14px;
+  }
+
+  /* Above the mobile robot button (52px at bottom 92px). */
+  .ads-consent-panel--portal {
+    bottom: calc(156px + env(safe-area-inset-bottom, 0px));
   }
 
   .ads-consent-panel__actions button {
-    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 15px;
+  }
+
+  .portal-consent-footer {
+    gap: 8px 22px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 }
 
-.ads-consent-panel__close {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
+@media (prefers-reduced-motion: reduce) {
+  .ads-consent-panel,
+  .ads-consent-panel--closing {
+    animation: none;
+  }
+
+  .ads-consent-panel__details,
+  .ads-consent-panel__actions button,
+  .portal-consent-footer a,
+  .portal-consent-footer button {
+    transition: none;
+  }
 }
