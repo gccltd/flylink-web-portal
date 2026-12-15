@@ -39,6 +39,11 @@
 
 .portal-v2-shell .portal-wallet-overview__main {
   display: grid;
+  /* Explicit shrinkable column: without it the implicit column is sized by
+     the widest child's min-content (the 540px ledger table), so when the
+     AI drawer squeezes the shell the whole left column overflows into the
+     rail instead of letting the table scroll inside its wrap. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0;
   min-width: 0;
