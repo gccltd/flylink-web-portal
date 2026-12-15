@@ -68,10 +68,9 @@ test('desktop split layout, FAQ, gate-off 503, network counts', async ({ page },
   await expect(page.getByText('兑换说明')).toBeVisible();
   await expect(page.getByText('常见问题')).toBeVisible();
   await expect(page.getByRole('button', { name: /前往支持中心/ })).toBeVisible();
-  // Gift-by-email (optional delivery channel) entry is present.
-  await expect(page.getByText('赠送给朋友（可选邮箱）')).toBeVisible();
-  await expect(page.getByText(/邮箱只是投递方式/)).toBeVisible();
-  await expect(page.getByRole('button', { name: '发送领取邮件' })).toBeVisible();
+  // No re-gifting on the redeem page: no friend-email transfer block.
+  await expect(page.getByText('赠送给朋友（可选邮箱）')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '发送领取邮件' })).toHaveCount(0);
 
   // 60/40 split: main wider than side, side right of main, divider present.
   const main = await page.locator('.portal-giftcard-main').boundingBox();

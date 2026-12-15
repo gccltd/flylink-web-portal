@@ -246,35 +246,7 @@ test("credited claim reports arrival summary and offers overview jump", async ()
   expect(onOpenOverview).toHaveBeenCalledTimes(1);
 });
 
-test("gift-by-email: optional email sends claim link, unconfigured is honest", async () => {
-  const redeem = vi.fn(async () => coinsResult);
-  const giftEmail = vi.fn(async () => {
-    throw new PortalGiftcardClientError("email_not_configured", false);
-  });
-  render(
-    <PortalGiftcardPanel
-      locale="zh"
-      giftcardClient={{ redeem, giftEmail }}
-      sessionRef="cognito_read_only"
-    />,
-  );
-  // Optional-delivery semantics are stated up front.
-  expect(screen.getByText(/邮箱只是投递方式/)).toBeInTheDocument();
-  expect(screen.getByText(/不必用该邮箱注册/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: CODE } });
-  fireEvent.change(screen.getByLabelText("朋友邮箱"),
-    { target: { value: "friend@example.com" } });
-  fireEvent.change(screen.getByLabelText(/留言/), { target: { value: "生日快乐" } });
-  fireEvent.click(screen.getByRole("button", { name: "发送领取邮件" }));
-  expect(await screen.findByText(/邮件赠送暂未开通/)).toBeInTheDocument();
-  expect(screen.getByText(/邮件没有发出/)).toBeInTheDocument();
-  expect(giftEmail).toHaveBeenCalledWith(expect.objectContaining({
-    code: CODE, email: "friend@example.com", message: "生日快乐",
-  }));
-  expect(redeem).not.toHaveBeenCalled();
-});
-
-test("gift-by-email: sent state confirms without redeeming", async () => {
+test("redeem panel has no gift-transfer email block", () => {
   const redeem = vi.fn(async () => coinsResult);
   const giftEmail = vi.fn(async () => ({ sent: true as const }));
   render(
@@ -284,10 +256,11 @@ test("gift-by-email: sent state confirms without redeeming", async () => {
       sessionRef="cognito_read_only"
     />,
   );
-  fireEvent.change(screen.getByLabelText("礼品卡码"), { target: { value: CODE } });
-  fireEvent.change(screen.getByLabelText("朋友邮箱"),
-    { target: { value: "friend@example.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "发送领取邮件" }));
-  expect(await screen.findByText(/领取邮件已发送/)).toBeInTheDocument();
-  expect(redeem).not.toHaveBeenCalled();
+  // No re-gifting mechanism: the redeem page must not offer to
+  // email/transfer this card to a friend. (Purchase-drawer email
+  // gifting is separate and keeps using giftEmail.)
+  expect(screen.queryByText(/赠送给朋友/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("朋友邮箱")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "发送领取邮件" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "复制领取链接" })).not.toBeInTheDocument();
 });
