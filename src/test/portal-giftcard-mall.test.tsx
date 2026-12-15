@@ -86,7 +86,8 @@ test("mall: catalog products, no invented reward ratios, single-page editor, wir
   expect(screen.getByText("购买者奖励")).toBeInTheDocument();
   expect(screen.getAllByText("待接入").length).toBeGreaterThanOrEqual(2);
   expect(screen.queryByText("选择包装")).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "100GB 月度礼品卡" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /赠送礼品卡 100GB 月度礼品卡/ })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "100GB 月度礼品卡" })).not.toBeInTheDocument();
   // Each product card shows its own actual card face, not one shared
   // appearance for the whole grid.
   const faceSrcs = [...document.querySelectorAll(".portal-giftmall__card .portal-giftmall__face img")]
@@ -96,10 +97,11 @@ test("mall: catalog products, no invented reward ratios, single-page editor, wir
     "/assets/giftcard-themes/card-pink-mall.webp",
   ]);
   expect(screen.getByText("30", { selector: ".portal-giftmall__price strong" })).toBeInTheDocument();
-  // Dual benefit lines; reward estimate is 待接入, never a number.
-  expect(screen.getAllByText("好友获得")).toHaveLength(2);
-  expect(screen.getAllByText("你的预计奖励")).toHaveLength(2);
-  expect(screen.getAllByText(/待接入（奖励规则未配置）/)).toHaveLength(2);
+  // Below the card face only price + buy button: no duplicate
+  // benefit/reward copy (that detail lives in the purchase drawer).
+  expect(screen.queryByText("好友获得")).not.toBeInTheDocument();
+  expect(screen.queryByText("你的预计奖励")).not.toBeInTheDocument();
+  expect(screen.queryByText(/待接入（奖励规则未配置）/)).not.toBeInTheDocument();
   // No server reward config -> no 8折/100%/50% claims anywhere.
   expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
   expect(screen.queryByText(/8折/)).not.toBeInTheDocument();
@@ -158,7 +160,7 @@ test("mall: in-flight catalog request is deduped per client+session", async () =
   expect(first.container.querySelectorAll(".portal-giftmall__card--skeleton")).toHaveLength(3);
   resolveOffers([planOffer(30, 50, 24)]);
   await waitFor(() => {
-    expect(screen.getAllByRole("heading", { name: "50GB 月度礼品卡" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /赠送礼品卡 50GB 月度礼品卡/ })).toHaveLength(2);
   });
   first.unmount();
   second.unmount();

@@ -752,8 +752,6 @@ export function PortalGiftcardMall(props: Props) {
                   aria-hidden="true">
                   <div className="portal-giftmall__face portal-giftmall__skeleton-block" />
                   <div className="portal-giftmall__skeleton-line is-title" />
-                  <div className="portal-giftmall__skeleton-line" />
-                  <div className="portal-giftmall__skeleton-line" />
                   <div className="portal-giftmall__skeleton-line is-button" />
                 </div>
               ))}
@@ -774,7 +772,9 @@ export function PortalGiftcardMall(props: Props) {
                     <CardFace appearance={face} zh={zh}
                       headline={giftcardMallTrafficLabel(product, zh)}
                       tag={categoryLabel(product.category, zh)} />
-                    <h3>{name}</h3>
+                    {/* Card face already states traffic + category; below
+                        it only price and the buy button (Yi 2026-12-15:
+                        no duplicate title/benefit copy under the card). */}
                     <div className="portal-giftmall__price">
                       <strong>{product.priceCoins}</strong>
                       <span>Coins</span>
@@ -784,16 +784,6 @@ export function PortalGiftcardMall(props: Props) {
                           : `${product.discountBasisPoints / 100}% server discount`}</em>
                       ) : null}
                     </div>
-                    <dl className="portal-giftmall__benefits">
-                      <div>
-                        <dt>{zh ? "好友获得" : "Friend gets"}</dt>
-                        <dd>{giftcardMallFriendBenefit(product, zh)}</dd>
-                      </div>
-                      <div>
-                        <dt>{zh ? "你的预计奖励" : "Your est. reward"}</dt>
-                        <dd>{buyerRewardText}</dd>
-                      </div>
-                    </dl>
                     <button type="button" className="portal-giftmall__buy"
                       aria-label={zh ? `赠送礼品卡 ${name}` : `Gift this card ${name}`}
                       onClick={() => openDrawer(product, face.id)}>

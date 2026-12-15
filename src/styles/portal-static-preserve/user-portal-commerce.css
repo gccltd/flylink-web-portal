@@ -7628,15 +7628,10 @@
 .portal-v2-shell .portal-giftmall__face-text { position: absolute; left: 5.5%; top: 27%; display: grid; gap: 4px; max-width: 58%; }
 .portal-v2-shell .portal-giftmall__face-text span { font-size: 12px; font-weight: 600; opacity: 0.92; }
 .portal-v2-shell .portal-giftmall__face-text strong { font-size: clamp(22px, 2.2vw, 32px); font-weight: 800; line-height: 1.15; white-space: nowrap; }
-.portal-v2-shell .portal-giftmall__card h3 { margin: 4px 0 0; font-size: 17px; line-height: 1.4; color: #172b50; }
 .portal-v2-shell .portal-giftmall__price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .portal-v2-shell .portal-giftmall__price strong { font-size: 26px; line-height: 1.2; color: #2878f0; }
 .portal-v2-shell .portal-giftmall__price span { color: #7586a2; font-size: 12px; font-weight: 600; }
 .portal-v2-shell .portal-giftmall__price em { font-style: normal; font-size: 12px; font-weight: 600; color: #c0392b; background: #fdecea; border-radius: 999px; padding: 2px 8px; }
-.portal-v2-shell .portal-giftmall__benefits { display: grid; gap: 4px; margin: 0; }
-.portal-v2-shell .portal-giftmall__benefits div { display: flex; gap: 8px; font-size: 13px; line-height: 1.45; min-width: 0; }
-.portal-v2-shell .portal-giftmall__benefits dt { color: #7586a2; flex: 0 0 auto; }
-.portal-v2-shell .portal-giftmall__benefits dd { margin: 0; font-weight: 600; min-width: 0; }
 .portal-v2-shell .portal-giftmall__buy { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border: 0; border-radius: 999px; background: linear-gradient(90deg, #2878f0 0%, #4da3ff 100%); color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer; }
 .portal-v2-shell .portal-giftmall__buy svg { width: 16px; height: 16px; }
 .portal-v2-shell .portal-giftmall__buy:hover { filter: brightness(1.06); }
