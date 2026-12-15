@@ -6,7 +6,9 @@
   position: fixed;
   right: calc(24px + env(safe-area-inset-right, 0px));
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  z-index: 12000;
+  /* Below modal/celebration overlays (80+) and the support robot
+     (1100): the prompt never blocks a primary flow. */
+  z-index: 75;
   width: min(360px, calc(100vw - 32px));
   box-sizing: border-box;
   border: 1px solid rgba(147, 197, 253, 0.65);
@@ -82,7 +84,7 @@
 
 .ads-consent-panel__title {
   display: block;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -90,7 +92,7 @@
 .ads-consent-panel__description {
   margin: 2px 0 0;
   color: #64748b;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -123,7 +125,7 @@
   padding: 7px 16px;
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
 }
@@ -181,7 +183,7 @@
   color: #94a3b8;
   cursor: pointer;
   font: inherit;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -231,11 +233,15 @@
   align-items: center;
   gap: 12px 32px;
   padding: 20px 4px 10px;
-  font-size: 13px;
+  font-size: 12px;
+  /* The footer bar itself must never intercept clicks meant for
+     overlays above it; only its links/buttons are interactive. */
+  pointer-events: none;
 }
 
 .portal-consent-footer a,
 .portal-consent-footer button {
+  pointer-events: auto;
   border: 0;
   padding: 4px 0;
   background: transparent;
