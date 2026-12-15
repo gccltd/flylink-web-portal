@@ -940,12 +940,12 @@ test("giftcard reissue forwards to the relay; unlisted giftcard writes fail clos
   assert.equal(captured.length, 1);
 });
 
-test("BFF ads-consent write proxies with Bearer and Idempotency-Key; missing key fails closed", async () => {
-  let captured;
+test("BFF ads-consent write forwards to the relay with server-injected ingress; missing key/env fail closed", async () => {
+  const captured = [];
   const handler = createPortalApiProxyHandler({
     env: ENV,
     fetchImpl: async (url, options) => {
-      captured = { url: String(url), options };
+      captured.push({ url: String(url), options });
       return upstreamResponse({
         body: {
           consent: {
@@ -965,16 +965,23 @@ test("BFF ads-consent write proxies with Bearer and Idempotency-Key; missing key
     headers: {
       "content-type": "application/json",
       "idempotency-key": "ads-consent-1234567890abcdef",
+      "x-flylink-ingress-key": "browser-forged-key",
+      cookie: "__Host-PortalSession=" + "a".repeat(43),
     },
   }), res);
   assert.equal(res.statusCode, 200);
-  assert.equal(captured.url, "https://portal.gccwebos.com/api/write/v1/me/ads-consent");
-  assert.match(captured.options.headers.get("authorization"), /^Bearer \S+$/u);
-  assert.equal(captured.options.headers.get("idempotency-key"), "ads-consent-1234567890abcdef");
-  assert.deepEqual(JSON.parse(captured.options.body), { decision: "granted" });
-  // No relay ingress key on the Portal BFF surface, no cookie forwarded.
-  assert.equal(captured.options.headers.get("x-flylink-ingress-key"), null);
-  assert.equal(captured.options.headers.get("cookie"), null);
+  // Relay-bound like gift-email: the BWH portal write proxy does not
+  // carry this route and answered 401 for signed-in users.
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/write/v1/me/ads-consent",
+  );
+  assert.match(captured[0].options.headers.get("authorization"), /^Bearer \S+$/u);
+  assert.equal(captured[0].options.headers.get("idempotency-key"), "ads-consent-1234567890abcdef");
+  assert.deepEqual(JSON.parse(captured[0].options.body), { decision: "granted" });
+  // Server env key wins; the browser-supplied value and cookie never forward.
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  assert.equal(captured[0].options.headers.get("cookie"), null);
 
   const noKey = makeResponse();
   await handler(makeBffRequest({
@@ -985,4 +992,29 @@ test("BFF ads-consent write proxies with Bearer and Idempotency-Key; missing key
     headers: { "content-type": "application/json" },
   }), noKey);
   assert.equal(noKey.statusCode, 400);
+  assert.equal(captured.length, 1);
+
+  // Missing write ingress env fails closed 503 before any upstream call.
+  const { PORTAL_WRITE_RELAY_INGRESS_KEY, ...envWithoutWriteIngress } = ENV;
+  const noEnvHandler = createPortalApiProxyHandler({
+    env: envWithoutWriteIngress,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse();
+    },
+  });
+  const noEnv = makeResponse();
+  await noEnvHandler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/ads-consent",
+    method: "POST",
+    body: { decision: "granted" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "ads-consent-1234567890abcdef",
+    },
+  }), noEnv);
+  assert.equal(noEnv.statusCode, 503);
+  assert.deepEqual(JSON.parse(noEnv.body), { error: "portal_relay_not_configured" });
+  assert.equal(captured.length, 1);
 });
