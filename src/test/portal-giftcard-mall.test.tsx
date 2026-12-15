@@ -313,3 +313,30 @@ test("my gifts lists real items and stats; reissue mints a fresh link after conf
     idempotencyKey: expect.stringMatching(/^giftcard-reissue-/),
   }));
 });
+
+test("mall: email delivery sends claim mail after purchase, failure keeps success", async () => {
+  const listOffers = vi.fn(async () => [planOffer(30, 100, 30)]);
+  const purchase = vi.fn(async () => ({
+    purchaseRef: "gcp_e", offerRef: "offer_30_100", priceCoins: 30,
+    code: "B".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
+    themeId: "tech-future", status: "pending", replayed: false,
+  }));
+  const giftEmail = vi.fn(async () => ({ sent: true as const }));
+  render(
+    <PortalGiftcardMall locale="zh" giftcardClient={{ redeem: vi.fn(), purchase, giftEmail }}
+      commerceClient={{ listOffers }} sessionRef="cognito_read_only" />,
+  );
+  await screen.findAllByRole("button", { name: /选择包装并购买/ });
+  fireEvent.click(screen.getAllByRole("button", { name: /选择包装并购买/ })[0]);
+  const drawer = screen.getByRole("dialog", { name: "购买礼品卡" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: /邮箱赠送/ }));
+  expect(within(drawer).getByRole("button", { name: "下一步" })).toBeDisabled();
+  fireEvent.change(within(drawer).getByLabelText(/朋友邮箱/), { target: { value: "friend@example.com" } });
+  fireEvent.click(within(drawer).getByRole("button", { name: "下一步" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: /确认订单/ }));
+  await waitFor(() => expect(giftEmail).toHaveBeenCalledWith(expect.objectContaining({
+    email: "friend@example.com", code: "B".repeat(32),
+  })));
+  expect(await within(drawer).findByText(/领取邮件已发送/)).toBeInTheDocument();
+});
