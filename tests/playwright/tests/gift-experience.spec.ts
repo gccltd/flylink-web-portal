@@ -61,9 +61,11 @@ for (const theme of THEMES) {
     await expect(stage).toHaveAttribute('data-nova-theme', theme.nova);
     await expect(stage).toHaveAttribute('data-mode', 'preview');
     await expect(stage).toHaveAttribute('data-sound', 'off');
-    // Dynamic face value from preview, never baked art.
-    await expect(page.locator('.portal-giftcard-unbox__sr-face, .portal-giftcard-theme-card__headline').first())
-      .toContainText('500 Coins');
+    // No center placeholder icon / face-text overlay (Yi 2026-12-15):
+    // the dynamic face value lives on the GL card only, never as DOM
+    // text covering the stage, and never baked art.
+    await expect(page.locator('.portal-giftcard-unbox__sr-face')).toHaveCount(0);
+    await expect(page.locator('.portal-giftcard-unbox__placeholder')).toHaveCount(0);
     expect(await page.locator('body').innerText()).not.toContain('50GB');
 
     // Engine prewarms in idle time; headless runs software WebGL2

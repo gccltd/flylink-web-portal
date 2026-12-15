@@ -541,15 +541,6 @@ export function GiftOpeningExperience({
         aria-hidden="true"
       />
       <canvas key={`lights-${snapshot.themeId}-${canvasGen}`} ref={lightsRef} className="portal-giftcard-unbox__layer portal-giftcard-unbox__lights" aria-hidden="true" />
-      <span className="portal-giftcard-unbox__sr-face">
-        {face.brand} · {face.headline}
-        {face.detail ? ` · ${face.detail}` : ""}
-      </span>
-      {!engineReady && phase === "idle" ? (
-        <span className="portal-giftcard-unbox__placeholder" aria-hidden="true">
-          <Gift />
-        </span>
-      ) : null}
       {chrome}
       {dock}
     </div>,
