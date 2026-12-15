@@ -35,20 +35,18 @@ export type GiftOpeningExperienceProps = {
   reward: GiftOpeningReward;
   /**
    * preview: manual open, then onComplete (claim landing / panel).
-   * claim-success: auto-plays, continue exits via onExit.
+   * claim-success: auto-plays; exit via the X control (onExit).
    * replay: auto-plays, exit control shown.
+   * No mode renders a dock back/continue/replay button.
    */
   mode?: GiftExperienceMode;
   autoPlay?: boolean;
   /** Fired once per play cycle when the card settles (or is skipped). */
   onComplete?: () => void;
-  /** Continue/exit action. When set, a continue button shows once opened. */
+  /** Exit action, wired to the X control only (no dock button). */
   onExit?: () => void;
-  /** Render claim actions inside the fullscreen stage instead of Continue. */
+  /** Functional claim actions inside the fullscreen stage (e.g. sign in). */
   openedActions?: ReactNode;
-  continueLabel?: string;
-  /** Hide the dock continue/back button (mall appearance preview exits via X). */
-  showContinue?: boolean;
   showExit?: boolean;
 };
 
@@ -90,8 +88,6 @@ export function GiftOpeningExperience({
   onComplete,
   onExit,
   openedActions,
-  continueLabel,
-  showContinue = true,
   showExit,
 }: GiftOpeningExperienceProps) {
   const zh = locale === "zh";
@@ -138,7 +134,7 @@ export function GiftOpeningExperience({
   const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef<() => Promise<void>>(async () => {});
   const shouldAutoPlay = autoPlay ?? mode !== "preview";
-  const exitVisible = showExit ?? mode === "replay";
+  const exitVisible = showExit ?? Boolean(onExit);
 
   function fireComplete() {
     if (!stageRef.current || completedRef.current) return;
@@ -352,11 +348,6 @@ export function GiftOpeningExperience({
   const title = phase === "opened"
     ? (zh ? "你的礼物已开启" : "Your gift is open")
     : (zh ? config.titleZh : config.titleEn);
-  const continueText = continueLabel
-    ?? (mode === "claim-success"
-      ? (zh ? "继续" : "Continue")
-      : (zh ? "继续领取" : "Continue to claim"));
-
   const chrome = (
     <>
       <div className="gift-experience__header" aria-hidden="true">
@@ -413,16 +404,7 @@ export function GiftOpeningExperience({
       {phase === "idle" && !shouldAutoPlay ? (
         <p className="gift-experience__hint">{zh ? "点击礼盒开启" : "Tap the gift box to open"}</p>
       ) : null}
-      {phase === "opened" ? (
-        <>
-          {openedActions ?? (showContinue && onExit ? (
-            <button type="button" className="portal-giftcard-unbox__action" onClick={dismiss}>
-              <Gift aria-hidden="true" />
-              {continueText}
-            </button>
-          ) : null)}
-        </>
-      ) : null}
+      {phase === "opened" ? openedActions ?? null : null}
     </div>
   );
 

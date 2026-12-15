@@ -52,7 +52,7 @@ test("timeline: celebration fully fades before the card settles", () => {
   expect(GIFT_EXPERIENCE_TIMELINE.completeAt).toBeGreaterThan(GIFT_EXPERIENCE_TIMELINE.cardSettle);
 });
 
-test("preview mode: box click opens, no capsule/skip/replay buttons, continue", () => {
+test("preview mode: box click opens, no capsule/skip/replay/back buttons, exit via X", () => {
   vi.useFakeTimers();
   const onComplete = vi.fn();
   const onExit = vi.fn();
@@ -97,11 +97,13 @@ test("preview mode: box click opens, no capsule/skip/replay buttons, continue", 
   expect(onComplete).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("button", { name: "跳过动画" })).not.toBeInTheDocument();
 
-  // No replay button: opened state offers only continue.
+  // No replay/back/continue dock button in any mode; exit is the X.
   expect(screen.queryByRole("button", { name: "重新播放" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "继续领取" })).toBeNull();
   expect(onComplete).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(screen.getByRole("button", { name: "继续领取" }));
+  fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(onExit).toHaveBeenCalledTimes(1);
   expect(container.querySelector(".gift-experience")).toBeNull();
 });
@@ -115,7 +117,6 @@ test("mall preview: no back/replay dock buttons, exit via X", () => {
       reward={{ headline: "黑金商务" }}
       mode="preview"
       onExit={onExit}
-      showContinue={false}
       showExit
     />,
   );
@@ -211,7 +212,8 @@ test("WebGL loss during opening reveals a static card and finishes exactly once"
     expect(stage).toHaveAttribute("data-phase", "opened");
     expect(stage).toHaveAttribute("data-fallback", "webp");
     expect(screen.getByText("500 Coins")).toBeInTheDocument();
-    expect(screen.getByText("继续领取")).toBeEnabled();
+    expect(screen.queryByText("继续领取")).toBeNull();
+    expect(screen.queryByText("重新播放")).toBeNull();
     act(() => play.mock.calls[0][0]()); // late callback from the old engine
     expect(onComplete).toHaveBeenCalledTimes(1);
   } finally {
@@ -219,7 +221,7 @@ test("WebGL loss during opening reveals a static card and finishes exactly once"
   }
 });
 
-test("claim-success mode auto-plays and offers continue; replay mode shows exit", () => {
+test("claim-success/replay auto-play with no continue/back/replay buttons; exit via X", () => {
   vi.useFakeTimers();
   const onComplete = vi.fn();
   const { container, unmount } = render(
@@ -238,8 +240,10 @@ test("claim-success mode auto-plays and offers continue; replay mode shows exit"
   expect(screen.queryByRole("button", { name: "Skip animation" })).toBeNull();
   act(() => vi.advanceTimersByTime(1600));
   expect(onComplete).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Replay" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   unmount();
 
   const onExit = vi.fn();
