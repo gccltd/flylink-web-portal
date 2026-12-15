@@ -127,6 +127,9 @@ test("mall preview: no back/replay dock buttons, exit via X", () => {
   expect(screen.queryByRole("button", { name: "重新播放" })).toBeNull();
   // Art-only preview: original Nova face, no dynamic text cover.
   expect(document.querySelector(".gift-experience__fallback-art")).not.toBeNull();
+  // No center placeholder icon / face text overlay before the box opens.
+  expect(document.querySelector(".portal-giftcard-unbox__placeholder")).toBeNull();
+  expect(document.querySelector(".portal-giftcard-unbox__sr-face")).toBeNull();
   expect(screen.queryByText("黑金商务")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   expect(onExit).toHaveBeenCalledTimes(1);
