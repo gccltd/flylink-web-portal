@@ -400,7 +400,8 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
         case "credit": return [null, null, null, amount];
         case "pending_to_reversed": return [0, -amount, 0, -amount];
         case "available_to_reversed":
-        case "available_to_expired": return [-amount, 0, 0, -amount];
+        case "available_to_expired":
+        case "giftcard_purchase_debit": return [-amount, 0, 0, -amount];
         case "pending_to_available": return [amount, -amount, 0, 0];
         case "available_to_held": return [-amount, 0, amount, 0];
         case "held_to_available": return [amount, 0, -amount, 0];

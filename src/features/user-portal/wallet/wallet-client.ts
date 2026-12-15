@@ -27,7 +27,8 @@ const LEDGER_CATEGORIES = new Set<PortalWalletLedgerCategory>([
   "held_to_available",
   "held_to_consumed",
   "held_to_expired",
-  "available_to_expired"
+  "available_to_expired",
+  "giftcard_purchase_debit"
 ]);
 const COIN_TYPES = new Set([
   "paid_coins",
@@ -328,6 +329,7 @@ function ledgerEntryProjection(input: unknown): PortalWalletLedgerEntry {
       break;
     case "available_to_expired":
     case "available_to_reversed":
+    case "giftcard_purchase_debit":
       expected = [-amountUnits, 0, 0, -amountUnits];
       break;
   }
