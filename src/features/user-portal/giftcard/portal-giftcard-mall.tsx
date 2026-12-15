@@ -22,6 +22,7 @@ import {
   giftcardMallDisplayName,
   giftcardMallProductAppearance,
   giftcardMallProductOf,
+  giftcardMallPlanPillLabel,
   giftcardMallTrafficLabel,
   type GiftcardMallAppearance,
   type GiftcardMallAppearanceId,
@@ -106,10 +107,6 @@ const CATEGORIES: { id: GiftcardMallCategory | "all"; zh: string; en: string }[]
   { id: "year", zh: "年卡", en: "Yearly" },
   { id: "limited", zh: "限定", en: "Limited" },
 ];
-
-function categoryLabel(category: GiftcardMallCategory, zh: boolean): string {
-  return CATEGORIES.find((item) => item.id === category)?.[zh ? "zh" : "en"] ?? category;
-}
 
 /** Same claim-link shape the redemption panel already copies. */
 function claimLinkOf(code: string): string {
@@ -251,32 +248,28 @@ function listOffersDeduped(
   return promise;
 }
 
-/** Actual card face: the full landscape design card (same face as
- * the Nova opening; mall asset has the baked sample headline zone
- * painted out) with a soft scrim blend and the real traffic
- * headline rendered
- * dynamically in its place. Brand line, gift-card badge, chips and
- * illustration stay exactly as designed. */
+/** Actual card face in the Nova source spec: full landscape design
+ * card regenerated from the source sheet (cards.png 728x432 frames,
+ * baked sample glyphs removed, background continued) with NO mask
+ * overlay. The real headline (「月卡 50GB·30天」 layout) and the
+ * theme slogan render dynamically where the source prints them.
+ * Brand line, gift-card badge, chips and illustration stay exactly
+ * as designed. */
 function CardFace(props: {
   appearance: GiftcardMallAppearance;
   headline: string;
-  tag: string;
   zh: boolean;
   className?: string;
 }) {
-  const { appearance, headline, tag } = props;
+  const { appearance, headline, zh } = props;
   return (
     <div className={`portal-giftmall__face ${props.className ?? ""}`}
       style={{ background: appearance.gradient, color: appearance.ink }}>
       <img src={appearance.art} alt="" aria-hidden="true"
-        loading="lazy" decoding="async" width={1456} height={822} />
-      <div className="portal-giftmall__face-shade" aria-hidden="true"
-        style={{
-          background: `radial-gradient(ellipse 72% 62% at 30% 38%, ${appearance.scrim}0.34) 0%, ${appearance.scrim}0.18) 52%, ${appearance.scrim}0) 78%)`,
-        }} />
+        loading="lazy" decoding="async" width={1456} height={864} />
       <div className="portal-giftmall__face-text">
         <strong>{headline}</strong>
-        <span>{tag}</span>
+        <span>{zh ? appearance.sloganZh : appearance.sloganEn}</span>
       </div>
     </div>
   );
@@ -761,8 +754,7 @@ export function PortalGiftcardMall(props: Props) {
                 return (
                   <article key={product.offerRef} className="portal-giftmall__card">
                     <CardFace appearance={face} zh={zh}
-                      headline={giftcardMallTrafficLabel(product, zh)}
-                      tag={categoryLabel(product.category, zh)} />
+                      headline={giftcardMallTrafficLabel(product, zh)} />
                     {/* Card face already states traffic + category; below
                         it only price and the buy button (Yi 2026-12-15:
                         no duplicate title/benefit copy under the card). */}
@@ -800,8 +792,7 @@ export function PortalGiftcardMall(props: Props) {
             onClick={(event) => event.stopPropagation()}>
             <div className="portal-giftmall__editor-left">
               <CardFace appearance={appearance} zh={zh}
-                headline={giftcardMallTrafficLabel(selected, zh)}
-                tag={zh ? `${appearance.nameZh}主题 · ${categoryLabel(selected.category, zh)}套餐` : `${appearance.nameEn} · ${categoryLabel(selected.category, zh)}`} />
+                headline={giftcardMallTrafficLabel(selected, zh)} />
               <button type="button" className="portal-giftmall__preview-btn"
                 onClick={() => setNovaPreview({
                   appearanceId: appearance.id, product: selected,
@@ -888,7 +879,7 @@ export function PortalGiftcardMall(props: Props) {
                             aria-pressed={selected.offerRef === product.offerRef}
                             className={selected.offerRef === product.offerRef ? "is-active" : undefined}
                             onClick={() => { setSelected(product); setPurchaseState({ kind: "idle" }); }}>
-                            {giftcardMallTrafficLabel(product, zh)}
+                            {giftcardMallPlanPillLabel(product, zh)}
                           </button>
                         ))}
                       </div>

@@ -145,9 +145,9 @@ test('mall default tab, compact banner/cards, themes, single-page editor, paid-c
     };
   });
   expect(geometry.cardCount).toBe(4);
-  expect(geometry.faceRatio).toBeGreaterThanOrEqual(1.7);
-  expect(geometry.faceRatio).toBeLessThanOrEqual(1.9);
-  // Actual landscape card face (1.78) is taller than the old 2.6
+  expect(geometry.faceRatio).toBeGreaterThanOrEqual(1.6);
+  expect(geometry.faceRatio).toBeLessThanOrEqual(1.75);
+  // Nova source card face (728/432 = 1.685) is taller than the old 2.6
   // crop banner; desktop card stays compact under 410px.
   // (Mobile single-column cards are wider, hence taller faces.)
   if (isDesktop) {

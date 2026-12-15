@@ -9,6 +9,7 @@ import {
   giftcardMallFriendBenefit,
   giftcardMallProductAppearance,
   giftcardMallProductOf,
+  giftcardMallTrafficLabel,
 } from "../features/user-portal/giftcard/giftcard-mall-model";
 import type { PortalCoinOffer } from "../features/user-portal/commerce/api-contract";
 import { PortalGiftcardClientError } from "../features/user-portal/giftcard/giftcard-client";
@@ -47,6 +48,16 @@ test("model: categories and projection come from the catalog offer", () => {
   expect(giftcardMallDisplayName(giftcardMallProductOf(planOffer(365, 200, 200)), true))
     .toBe("200GB 年度礼品卡");
   expect(giftcardMallFriendBenefit(product, true)).toBe("100GB/月 · 月度套餐");
+  // Nova source headline layout: 「月卡 50GB·30天」; multi-month
+  // plans state the monthly quota so it is never read as a total.
+  expect(giftcardMallTrafficLabel(giftcardMallProductOf(planOffer(30, 50, 20)), true))
+    .toBe("月卡 50GB·30天");
+  expect(giftcardMallTrafficLabel(giftcardMallProductOf(planOffer(30, 100, 30)), true))
+    .toBe("月卡 100GB·30天");
+  expect(giftcardMallTrafficLabel(giftcardMallProductOf(planOffer(365, 200, 200)), true))
+    .toBe("年卡 200GB/月·365天");
+  expect(giftcardMallTrafficLabel(giftcardMallProductOf(planOffer(30, 50, 20)), false))
+    .toBe("Monthly 50GB · 30 days");
   // Only the three backend-registered appearances carry a snapshot id.
   expect(GIFTCARD_MALL_APPEARANCES.filter((item) => item.snapshotThemeId)
     .map((item) => item.snapshotThemeId))
@@ -97,6 +108,10 @@ test("mall: catalog products, no invented reward ratios, single-page editor, wir
     "/assets/giftcard-themes/card-pink-mall.webp",
   ]);
   expect(screen.getByText("30", { selector: ".portal-giftmall__price strong" })).toBeInTheDocument();
+  // Source-spec faces: headline + theme slogan, no mask overlay.
+  expect(screen.getByText("月卡 100GB·30天")).toBeInTheDocument();
+  expect(screen.getByText("高速·安全·全球畅连")).toBeInTheDocument();
+  expect(document.querySelector(".portal-giftmall__face-shade")).toBeNull();
   // Below the card face only price + buy button: no duplicate
   // benefit/reward copy (that detail lives in the purchase drawer).
   expect(screen.queryByText("好友获得")).not.toBeInTheDocument();
