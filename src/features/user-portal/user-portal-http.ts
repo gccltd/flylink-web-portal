@@ -1063,9 +1063,40 @@ export function createHttpUserPortalClient(
         return mapPortalAdsConsent(body.consent);
       },
       async setConsent(input) {
-        // No BFF consent write surface yet: explicit downgrade, UI is
-        // read-only in Cognito mode (no fake write entry).
-        if (cognitoEnabled) throw portalError("广告衡量授权暂不可更改。");
+        if (cognitoEnabled) {
+          // Account consent write surface (backend PR #1138): the
+          // Worker resolves the account from the Cognito Bearer
+          // binding, so the body carries only the decision. Each
+          // explicit user choice mints a fresh Idempotency-Key for
+          // the BFF; the Worker upsert itself is idempotent, so a
+          // retry after a failed save cannot corrupt the state.
+          const decision = input.adUserData ? "granted" : "denied";
+          const response = await cognitoWrite(
+            "/api/write/v1/me/ads-consent",
+            await cognitoAccessToken(),
+            `ads-consent-${crypto.randomUUID()}`,
+            { decision },
+          );
+          const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+          if (!response.ok) throw portalError("广告衡量授权保存失败，请重试。");
+          const rawConsent = body.consent
+            ?? (typeof body.decision === "string" ? body : null);
+          if (rawConsent !== null && rawConsent !== undefined) {
+            const consent = mapPortalAdsConsent(rawConsent);
+            if (consent.decision !== decision) {
+              throw portalError("广告衡量授权保存失败，请重试。");
+            }
+            return consent;
+          }
+          // No consent projection in the write response: confirm the
+          // saved state with a read-back before reporting success.
+          const readBack = await cognitoReadJson("/api/read/v1/me/ads-consent");
+          const consent = mapPortalAdsConsent(readBack.consent);
+          if (consent.decision !== decision) {
+            throw portalError("广告衡量授权保存失败，请重试。");
+          }
+          return consent;
+        }
         const body = await jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/ads-consent"), {
           method: "POST",
           headers: portalSessionHeaders(input.sessionRef),

@@ -475,6 +475,9 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/giftcard/purchase",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
+  // Ads consent decision (2026-12-14): body is only {decision}; the
+  // account is resolved server-side from the Cognito binding.
+  "/api/write/v1/me/ads-consent",
 ] as const;
 
 // Dynamic write paths (one id segment), same allowlist discipline

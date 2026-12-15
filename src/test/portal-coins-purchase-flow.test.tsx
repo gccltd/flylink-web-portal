@@ -1369,9 +1369,12 @@ describe("Portal Coins purchase flow", () => {
         adsConsentClient={consentClient}
       />
     );
+    // A confirmed grant never auto-prompts; the panel stays hidden
+    // while still holding the server consent for attribution.
     await waitFor(() => {
-      expect(screen.getByText("广告衡量：已允许")).toBeTruthy();
+      expect(consentClient.getConsent).toHaveBeenCalledTimes(1);
     });
+    expect(screen.queryByText("隐私与 Cookie")).toBeNull();
     window.sessionStorage.setItem(PORTAL_ADS_CLICK_STORAGE_KEY, JSON.stringify({
       type: "gclid",
       value: "synthetic_revoked_purchase_click",
@@ -1388,7 +1391,8 @@ describe("Portal Coins purchase flow", () => {
     act(() => window.dispatchEvent(new Event("focus")));
     // No remount: the original mounted panel must refresh and revoke.
     await waitFor(() => {
-      expect(screen.getByText("广告衡量：未允许")).toBeTruthy();
+      expect(consentClient.getConsent).toHaveBeenCalledTimes(2);
+      expect(window.sessionStorage.getItem(PORTAL_ADS_CLICK_STORAGE_KEY)).toBeNull();
     });
     expect(consentClient.getConsent).toHaveBeenCalledTimes(2);
     expect(consentClient.setConsent).toHaveBeenCalledWith({

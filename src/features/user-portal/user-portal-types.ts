@@ -563,8 +563,7 @@ export type PortalPasskeyExport = {
 
 export type UserPortalClient = {
   // True when this client runs the Cognito/BFF surface; UI uses it to
-  // show explicit downgrades (consent write) instead of
-  // fake entries that fail on submit.
+  // pick BFF-backed entries instead of fake ones that fail on submit.
   cognitoMode?: boolean;
   restoreSession?(): Promise<PortalSession | null>;
   logout?(input: { sessionRef: string }): Promise<void>;

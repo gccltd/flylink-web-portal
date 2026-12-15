@@ -248,14 +248,17 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     await expect(client.fetchSecurityState!({ sessionRef: ref }))
       .resolves.toMatchObject({ authenticatorBound: false });
     await expect(client.fetchCurrentResource!({ sessionRef: ref })).rejects.toThrow(/暂不可用/);
+    // Ads consent is a mapped BFF write now: it reaches the write
+    // proxy (mocked fetch rejects), never a BWH consent path.
     await expect(client.adsConsent!.setConsent({ sessionRef: ref, adUserData: true }))
-      .rejects.toThrow(/暂不可更改/);
+      .rejects.toThrow();
     await expect(client.submitSupportRequest({} as never)).rejects.toThrow(/support@gccwebos.com/);
     // Referral link is a mapped money write: it reaches the BFF write
     // proxy (mocked fetch rejects), never a BWH referral path.
     await expect(client.referral.createLink({ sessionRef: ref })).rejects.toThrow();
     await expect(client.commerce.createOrder({ sessionRef: ref } as never)).rejects.toThrow();
-    expect((fetchFn.mock.calls as unknown[][]).map((call) => call[0])).toEqual(["/api/write/v1/me/referral/link"]);
+    expect((fetchFn.mock.calls as unknown[][]).map((call) => call[0]))
+      .toEqual(["/api/write/v1/me/ads-consent", "/api/write/v1/me/referral/link"]);
     // Only the login /me read reached the BFF.
     expect(cognitoReadFetch.mock.calls.map((call) => call[0])).toEqual(["/api/read/v1/me"]);
   });
@@ -442,5 +445,86 @@ describe("giftcard mall purchase BFF wiring (flag on)", () => {
       "giftcard-reissue-key-00001", {},
     );
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("ads consent write BFF wiring (flag on)", () => {
+  function consentClient(writeBody: unknown, writeStatus = 200) {
+    const fetchFn = vi.fn(async () => { throw new Error("bwh_must_not_be_called"); });
+    const cognitoWriteFetch = vi.fn(async () => new Response(
+      JSON.stringify(writeBody),
+      { status: writeStatus, headers: { "content-type": "application/json" } },
+    ));
+    const cognitoReadFetch = vi.fn(async (path: string) => path === "/api/read/v1/me"
+      ? meResponse()
+      : new Response(JSON.stringify({
+          consent: {
+            decision: "denied", adUserData: false,
+            adPersonalization: false, updatedAt: 1_798_000_000_000,
+          },
+        }), { status: 200, headers: { "content-type": "application/json" } }));
+    const client = createHttpUserPortalClient({
+      fetchFn: fetchFn as never,
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch,
+      cognitoWriteFetch,
+    });
+    return { client, fetchFn, cognitoWriteFetch, cognitoReadFetch };
+  }
+  async function login(client: ReturnType<typeof consentClient>["client"]) {
+    const session = await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    if (session.status !== "authenticated_preview") throw new Error("expected session");
+    return session.sessionRef ?? "cognito_read_only";
+  }
+
+  it("posts only {decision} with a fresh Idempotency-Key and returns the confirmed state", async () => {
+    const { client, fetchFn, cognitoWriteFetch } = consentClient({
+      consent: {
+        decision: "granted", adUserData: true,
+        adPersonalization: false, updatedAt: 1_798_000_000_000,
+      },
+    });
+    const sessionRef = await login(client);
+    const state = await client.adsConsent!.setConsent({ sessionRef, adUserData: true });
+    expect(state.decision).toBe("granted");
+    expect(cognitoWriteFetch).toHaveBeenCalledTimes(1);
+    const [path, token, key, body] = cognitoWriteFetch.mock.calls[0] as unknown as
+      [string, string, string, Record<string, string>];
+    expect(path).toBe("/api/write/v1/me/ads-consent");
+    expect(token).toBe("tok");
+    expect(key).toMatch(/^ads-consent-[A-Za-z0-9-]{16,}$/u);
+    expect(body).toEqual({ decision: "granted" });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("confirms via read-back when the write response has no consent projection", async () => {
+    const { client, cognitoReadFetch } = consentClient({ ok: true });
+    const sessionRef = await login(client);
+    const state = await client.adsConsent!.setConsent({ sessionRef, adUserData: false });
+    expect(state.decision).toBe("denied");
+    expect(cognitoReadFetch.mock.calls.map((call) => call[0]))
+      .toContain("/api/read/v1/me/ads-consent");
+  });
+
+  it("fails closed on a write error or a mismatched confirmation", async () => {
+    const failing = consentClient({ error: "business_write_unavailable" }, 503);
+    const failingRef = await login(failing.client);
+    await expect(failing.client.adsConsent!.setConsent({
+      sessionRef: failingRef, adUserData: true,
+    })).rejects.toThrow();
+
+    const mismatched = consentClient({
+      consent: {
+        decision: "denied", adUserData: false,
+        adPersonalization: false, updatedAt: 1_798_000_000_000,
+      },
+    });
+    const mismatchedRef = await login(mismatched.client);
+    await expect(mismatched.client.adsConsent!.setConsent({
+      sessionRef: mismatchedRef, adUserData: true,
+    })).rejects.toThrow();
   });
 });
