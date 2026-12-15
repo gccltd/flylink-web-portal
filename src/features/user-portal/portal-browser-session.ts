@@ -138,7 +138,6 @@ export type PortalLocation = {
   view: typeof VIEWS[number];
   orderFilter: typeof ORDER_FILTERS[number];
   redeemCode?: string;
-  redeemOpened?: boolean;
 };
 const DEFAULT_LOCATION: PortalLocation = { view: "start", orderFilter: "all" };
 export function readPortalLocation(): PortalLocation {
@@ -167,14 +166,14 @@ export function parsePortalHash(hash: string): PortalLocation {
   };
   if (code !== null && GIFTCARD_CODE.test(code)) {
     location.redeemCode = code;
-    // Presentation hint only. Authentication and confirmation still apply.
-    if (query.get("opened") === "1" && query.getAll("opened").length === 1) location.redeemOpened = true;
+    // Legacy `opened=1` (pre-login unbox hint) is accepted and ignored:
+    // there is no opening stage to skip any more.
   }
   return location;
 }
-export function giftcardReturnHash(code: string | null, opened: boolean): string {
+export function giftcardReturnHash(code: string | null): string {
   if (!code || !GIFTCARD_CODE.test(code)) return "#portal=redeem";
-  return `#portal=redeem&code=${code}${opened ? "&opened=1" : ""}`;
+  return `#portal=redeem&code=${code}`;
 }
 // Return-to hash for the register/login round-trip: a visitor who
 // arrived on a gift card link keeps the redeem view and prefilled code
@@ -185,7 +184,7 @@ export function redeemReturnHash(): string {
   if (location.view !== "redeem") return "";
   // The redeem intent itself survives registration even before a code
   // is typed; the code rides along when one was captured.
-  return giftcardReturnHash(location.redeemCode ?? null, Boolean(location.redeemOpened));
+  return giftcardReturnHash(location.redeemCode ?? null);
 }
 export function hasExplicitPortalView(): boolean {
   if (typeof window === "undefined") return false;

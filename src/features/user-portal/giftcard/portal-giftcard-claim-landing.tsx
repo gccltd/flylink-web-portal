@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
-import { Gift, LogIn, UserPlus } from "lucide-react";
+import { Gift } from "lucide-react";
 import {
   createPortalGiftcardClient,
   GIFTCARD_CODE_PATTERN,
@@ -10,7 +9,6 @@ import { giftcardPreviewCopy } from "./giftcard-preview-copy";
 import { GiftcardPreviewTerms } from "./giftcard-preview-terms";
 import type { PortalGiftcardThemeSnapshot } from "./giftcard-theme";
 import { PortalGiftcardThemeCard } from "./portal-giftcard-theme-card";
-import { PortalGiftcardUnbox } from "./portal-giftcard-unbox";
 
 type Props = {
   locale: "zh" | "en";
@@ -18,22 +16,20 @@ type Props = {
   registerHref: string;
   onCodeCaptured: (code: string) => void;
   onSignIn: () => void;
-  alreadyOpened?: boolean;
-  onOpened?: () => void;
   onPreview?: (face: PortalGiftcardPreview) => void;
   theme?: PortalGiftcardThemeSnapshot | null;
 };
 
-// This landing never redeems. The parent keys it by capturedCode so returning
-// from registration can skip the stage without hiding a freshly opened card.
+// This landing never redeems and never plays the unbox animation:
+// Yi removed the pre-login opening (2026-12-15), so a claim link goes
+// straight to the card summary + sign-in/register actions. The only
+// animation left in the claim flow is the post-credit celebration.
 export function PortalGiftcardClaimLanding({
   locale,
   capturedCode,
   registerHref,
   onCodeCaptured,
   onSignIn,
-  alreadyOpened = false,
-  onOpened,
   onPreview,
   theme = null,
 }: Props) {
@@ -41,7 +37,6 @@ export function PortalGiftcardClaimLanding({
   const [typedCode, setTypedCode] = useState("");
   const typedValid = GIFTCARD_CODE_PATTERN.test(typedCode.trim());
   const [preview, setPreview] = useState<PortalGiftcardPreview | null>(null);
-  const [showStage, setShowStage] = useState(!alreadyOpened);
 
   useEffect(() => {
     if (!capturedCode || !GIFTCARD_CODE_PATTERN.test(capturedCode)) return;
@@ -61,41 +56,6 @@ export function PortalGiftcardClaimLanding({
   const badge = zh ? "登录后领取" : "Sign in to claim";
   const terms = <GiftcardPreviewTerms preview={preview} locale={locale} />;
 
-  if (capturedCode && showStage) {
-    return (
-      <PortalGiftcardUnbox
-        locale={locale}
-        theme={preview?.theme ?? theme}
-        face={{ brand: zh ? "Flink · 礼品卡" : "Flink · Gift Card", headline, detail, badge }}
-        onOpened={() => { if (!alreadyOpened) onOpened?.(); }}
-        openedActions={(
-          <>
-            {terms}
-            <button
-              type="button"
-              className="portal-giftcard-unbox__action"
-              onClick={() => {
-                // Remove the fullscreen element and release the scroll lock
-                // before focus, still within the tap for mobile keyboards.
-                flushSync(() => setShowStage(false));
-                onSignIn();
-              }}
-            >
-              <LogIn aria-hidden="true" />
-              {zh ? "登录领取" : "Sign in to claim"}
-            </button>
-            {preview?.audience !== "registered" && (
-              <a className="portal-giftcard-unbox__register" href={registerHref}>
-                <UserPlus aria-hidden="true" />
-                {zh ? "注册新账号领取" : "Register to claim"}
-              </a>
-            )}
-          </>
-        )}
-      />
-    );
-  }
-
   if (capturedCode) {
     return (
       <section className="portal-giftcard-claim portal-giftcard-summary" aria-label={zh ? "礼品卡领取" : "Gift card claim"}>
@@ -110,6 +70,16 @@ export function PortalGiftcardClaimLanding({
         <p className="portal-giftcard-claim__note">
           {zh ? "礼品卡码已保留。登录后核对账号和权益，确认后才会兑换。" : "Your code is saved. Review your account and gift after sign-in, then confirm to redeem."}
         </p>
+        <div className="portal-giftcard-claim__actions">
+          <button type="button" className="portal-giftcard-claim__btn portal-giftcard-claim__btn--primary" onClick={onSignIn}>
+            {zh ? "登录领取" : "Sign in to claim"}
+          </button>
+          {preview?.audience !== "registered" && (
+            <a className="portal-giftcard-claim__btn portal-giftcard-claim__btn--secondary" href={registerHref}>
+              {zh ? "注册新账号领取" : "Register to claim"}
+            </a>
+          )}
+        </div>
       </section>
     );
   }

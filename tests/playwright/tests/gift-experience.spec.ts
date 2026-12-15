@@ -1,9 +1,10 @@
-// Gift Experience P1+P2 (2026-12-13): Nova React component driven by
-// the batch theme snapshot. Signed-out claim landing + mocked
-// unauthenticated preview (page.route only — no real card/account).
-// Per theme: snapshot maps to the Nova presentation theme, engine
-// prewarms in idle time, opening completes with bloom stats, sound
-// defaults muted and toggles, replay restarts, screenshots captured.
+// Gift Experience Nova engine, driven through the post-credit
+// celebration — the only animation left in the claim flow since Yi
+// removed the pre-login unbox (2026-12-15). Signed-in claim with
+// mocked preview/redeem (page.route only — no real card/account).
+// Per theme: snapshot maps to the Nova presentation theme, the
+// celebration auto-plays to settle with bloom stats, sound defaults
+// muted and toggles, screenshots captured, close dismisses.
 import { test, expect, type Page } from '@playwright/test';
 
 // Headless Chromium has no WebGL2 without software GL; enable
@@ -25,7 +26,36 @@ const THEMES = [
   { themeId: 'black-gold', packagingId: 'blackgold-box', nova: 'gold' },
 ] as const;
 
-async function mockPreview(page: Page, theme: (typeof THEMES)[number]) {
+async function mockClaim(page: Page, theme: (typeof THEMES)[number]) {
+  const now = new Date();
+  const session = {
+    sessionRef: 'portalctx_' + 'a'.repeat(64),
+    transport: 'cookie',
+    expiresAt: new Date(now.getTime() + 3600_000).toISOString(),
+    issuedAt: now.toISOString(),
+    userRef: 'mock-user-0001',
+    displayName: 'Mock User',
+    authMethod: 'password',
+    status: 'active',
+  };
+  await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await page.route('**/api/portal/browser-session', (r) => r.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ session }),
+  }));
+  await page.route('**/api/portal/commerce/model', (r) => r.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ commerceModel: 'legacy' }),
+  }));
+  await page.route('**/api/portal/access-requests/current*', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ items: [], accountEntitlements: [] }),
+  }));
+  await page.route('**/api/portal/security/current', (r) => r.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ security: {} }),
+  }));
+  await page.route('**/api/portal/payments/current*', (r) => r.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }),
+  }));
+  const snapshot = { themeId: theme.themeId, themeVersion: 'v1', packagingId: theme.packagingId };
   await page.route('**/api/write/v1/giftcard/preview', (r) => r.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -37,46 +67,62 @@ async function mockPreview(page: Page, theme: (typeof THEMES)[number]) {
         claimEndAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
         amountUnits: 500,
         expiryDays: 7,
-        snapshot: { themeId: theme.themeId, themeVersion: 'v1', packagingId: theme.packagingId },
+        snapshot,
+      },
+    }),
+  }));
+  await page.route('**/api/portal/giftcard/redeem', (r) => r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      redemption: {
+        redemptionRef: 'gcr_pw_theme',
+        status: 'credited',
+        kind: 'coins',
+        title: '主题礼包',
+        creditedAt: now.toISOString(),
+        replayed: false,
+        amountUnits: 500,
+        snapshot,
+        usage: {
+          issuedUnits: 500,
+          availableUnits: 500,
+          expiresAt: new Date(now.getTime() + 7 * 86400_000).toISOString(),
+        },
       },
     }),
   }));
 }
 
 for (const theme of THEMES) {
-  test(`gift experience ${theme.nova}: snapshot theme, prewarm, open, replay, screenshot`, async ({ page }, testInfo) => {
+  test(`gift celebration ${theme.nova}: snapshot theme, auto-play, screenshot`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'desktop screenshots only');
     test.setTimeout(180_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-    await mockPreview(page, theme);
+    await mockClaim(page, theme);
     await page.setViewportSize({ width: 880, height: 550 });
     await page.goto(`/#portal=redeem&code=${CODE}`, { waitUntil: 'load' });
 
+    // No pre-redemption unbox: straight to confirm.
+    await expect(page.getByText(/确认将这张礼品卡兑换到当前登录账号/)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.gift-experience')).toHaveCount(0);
+    await expect(page.getByText('点击礼盒开启')).toHaveCount(0);
+    await page.getByRole('button', { name: '确认兑换' }).click();
+
     const stage = page.locator('.gift-experience');
     await expect(stage).toBeVisible({ timeout: 15000 });
-    // Batch snapshot drives the presentation theme (P2 mapping).
     await expect(stage).toHaveAttribute('data-theme', theme.themeId, { timeout: 15000 });
     await expect(stage).toHaveAttribute('data-packaging', theme.packagingId);
     await expect(stage).toHaveAttribute('data-nova-theme', theme.nova);
-    await expect(stage).toHaveAttribute('data-mode', 'preview');
+    await expect(stage).toHaveAttribute('data-mode', 'claim-success');
     await expect(stage).toHaveAttribute('data-sound', 'off');
-    // No center placeholder icon / face-text overlay (Yi 2026-12-15):
-    // the dynamic face value lives on the GL card only, never as DOM
-    // text covering the stage, and never baked art.
     await expect(page.locator('.portal-giftcard-unbox__sr-face')).toHaveCount(0);
     await expect(page.locator('.portal-giftcard-unbox__placeholder')).toHaveCount(0);
-    expect(await page.locator('body').innerText()).not.toContain('50GB');
 
-    // Engine prewarms in idle time; headless runs software WebGL2
-    // (swiftshader), so the real GL path must engage — no fallback.
     await expect(stage).toHaveAttribute('data-engine-ready', 'true', { timeout: 20000 });
     expect(await stage.getAttribute('data-fallback')).toBeNull();
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: `${SHOT_DIR}/gift-experience-${theme.nova}-idle.png` });
 
-    // Sound defaults muted; enabling is a user gesture (headless is
-    // launched --mute-audio by the Playwright config).
     const sound = page.getByRole('button', { name: '音效' });
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
     await sound.click();
@@ -84,25 +130,17 @@ for (const theme of THEMES) {
     await sound.click();
     await expect(sound).toHaveAttribute('aria-pressed', 'false');
 
-    // No capsule/skip buttons: tap the gift box itself (stage center).
-    await expect(page.getByText('点击礼盒开启')).toBeVisible();
     await expect(page.getByRole('button', { name: '跳过动画' })).toHaveCount(0);
-    const box = await stage.boundingBox();
-    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height * 0.47);
-    await expect(stage).toHaveAttribute('data-phase', 'opening');
-    // Let it settle naturally — sign-in actions live inside the stage
-    // (no occluding dialog, including in native fullscreen).
     await expect(stage).toHaveAttribute('data-phase', 'opened', { timeout: 20000 });
-    await expect(stage.getByRole('button', { name: '登录领取' })).toBeVisible({ timeout: 15000 });
-    // Bloom pass ran (GL path) — stats are stamped on completion.
     await expect(stage).toHaveAttribute('data-unbox-bloom', 'true');
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOT_DIR}/gift-experience-${theme.nova}-opened.png` });
-
-    // No replay/back dock buttons after opening.
     await expect(page.getByRole('button', { name: '重新播放' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '返回' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '继续领取' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(page.locator('.gift-experience')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

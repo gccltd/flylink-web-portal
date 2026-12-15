@@ -197,8 +197,9 @@ test("redeem tab keeps the existing redemption panel; captured code lands there"
       commerceClient={{ listOffers: vi.fn(async () => []) }}
       sessionRef="cognito_read_only" initialCode={"A".repeat(32)} />,
   );
-  // Unboxing first, exactly like the pre-mall panel; nothing redeemed.
-  expect(screen.getByRole("button", { name: "开启礼盒" })).toBeInTheDocument();
+  // Captured code lands straight on confirm; no unbox, nothing redeemed.
+  expect(document.querySelector(".gift-experience")).toBeNull();
+  expect(screen.getByRole("button", { name: "确认兑换" })).toBeInTheDocument();
   expect(redeem).not.toHaveBeenCalled();
 });
 

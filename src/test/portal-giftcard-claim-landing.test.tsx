@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { PortalGiftcardClaimLanding } from "../features/user-portal/giftcard/portal-giftcard-claim-landing";
@@ -7,7 +7,7 @@ const CODE = "B".repeat(32);
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-test("captured link code unboxes first; sign-in actions inside stage, no code echoed", () => {
+test("captured link code: no pre-login unbox, summary + sign-in/register straight away, no code echoed", () => {
   const onSignIn = vi.fn();
   render(
     <PortalGiftcardClaimLanding
@@ -19,19 +19,16 @@ test("captured link code unboxes first; sign-in actions inside stage, no code ec
     />,
   );
   expect(document.body.textContent).not.toContain(CODE);
-  vi.useFakeTimers();
-  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  act(() => vi.advanceTimersByTime(1600));
-  vi.useRealTimers();
-  const stage = document.querySelector(".gift-experience");
+  // No opening stage at all (Yi 2026-12-15): only the post-credit
+  // celebration remains in the claim flow.
+  expect(document.querySelector(".gift-experience")).toBeNull();
+  expect(screen.queryByText("点击礼盒开启")).toBeNull();
+  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
   const signIn = screen.getByRole("button", { name: "登录领取" });
-  expect(stage?.contains(signIn)).toBe(true);
   expect(screen.getByRole("link", { name: "注册新账号领取" }))
     .toHaveAttribute("href", `/register#portal=redeem&code=${CODE}`);
   fireEvent.click(signIn);
-  expect(document.querySelector(".gift-experience")).toBeNull();
   expect(onSignIn).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
 test("typed well-formed code joins captured state; malformed does not", () => {
@@ -70,7 +67,7 @@ test("captured code preview shows the face; failure keeps the generic face", asy
     />,
   );
   await waitFor(() => {
-    expect(screen.getByText("500 Coins")).toBeInTheDocument();
+    expect(screen.getByText(/500 Coins/)).toBeInTheDocument();
     expect(screen.getByText(/新春礼包/)).toBeInTheDocument();
   });
   expect(document.body.textContent).not.toContain(CODE);

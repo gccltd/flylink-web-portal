@@ -1,14 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 
-// Captured-code flow: unboxing first (CSS fallback under jsdom).
-function openGiftBox() {
-  vi.useFakeTimers();
-  fireEvent.click(screen.getByRole("button", { name: "开启礼盒" }));
-  act(() => vi.advanceTimersByTime(1600));
-  vi.useRealTimers();
-}
 import { resolveGiftcardTheme } from "../features/user-portal/giftcard/giftcard-theme";
 import { createPortalGiftcardClient } from "../features/user-portal/giftcard/giftcard-client";
 import { PortalGiftcardPanel } from "../features/user-portal/giftcard/portal-giftcard-panel";
@@ -125,7 +118,6 @@ test("panel: preview themes confirm, credited result celebrates with Nova then d
     <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem, previewFace }}
       sessionRef={SESSION} initialCode={CODE} />,
   );
-  openGiftBox();
   expect(redeem).not.toHaveBeenCalled();
   expect(previewFace).toHaveBeenCalledTimes(1);
   await vi.waitFor(() => expect(
@@ -144,11 +136,11 @@ test("panel: preview themes confirm, credited result celebrates with Nova then d
   expect(redeem).toHaveBeenCalledTimes(1);
 });
 
-test("panel: alreadyOpened skips unbox straight to confirm (no repeat opening)", () => {
+test("panel: captured code goes straight to confirm, no unbox stage", () => {
   const redeem = vi.fn(async () => { throw new Error("unused"); });
   render(
     <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem }}
-      sessionRef={SESSION} initialCode={CODE} alreadyOpened />,
+      sessionRef={SESSION} initialCode={CODE} />,
   );
   expect(screen.queryByRole("button", { name: "开启礼盒" })).toBeNull();
   expect(screen.getByRole("button", { name: "确认兑换" })).toBeInTheDocument();
@@ -168,7 +160,6 @@ test("panel: preview failure keeps default theme and redemption still works", as
     <PortalGiftcardPanel locale="zh" giftcardClient={{ redeem, previewFace }}
       sessionRef={SESSION} initialCode={CODE} />,
   );
-  openGiftBox();
   fireEvent.click(screen.getByRole("button", { name: "确认兑换" }));
   expect((await screen.findAllByText("已受理，正在发放")).length).toBeGreaterThan(0);
   expect(container.querySelector(".portal-giftcard-theme-card"))
@@ -177,29 +168,22 @@ test("panel: preview failure keeps default theme and redemption still works", as
   expect(document.querySelector(".gift-experience")).toBeNull();
 });
 
-test("claim landing: unbox stage themes from snapshot prop; alreadyOpened keeps summary card", () => {
-  const { rerender } = render(
+test("claim landing: captured code shows summary + actions, never an unbox stage", () => {
+  const onSignIn = vi.fn();
+  render(
     <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
-      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()} />,
-  );
-  expect(document.querySelector(".gift-experience"))
-    .toHaveAttribute("data-theme", "tech-future");
-  rerender(
-    <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
-      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()}
+      registerHref={`/register#portal=redeem&code=${CODE}`}
+      onCodeCaptured={vi.fn()} onSignIn={onSignIn}
       theme={{ themeId: "cute-flink", themeVersion: "v1",
         packagingId: "cute-robot", isFallback: false }} />,
   );
-  expect(document.querySelector(".gift-experience"))
-    .toHaveAttribute("data-theme", "cute-flink");
-  // Returning after opening: no second unbox, card summary retained.
-  rerender(
-    <PortalGiftcardClaimLanding key="opened" locale="zh" capturedCode={CODE}
-      registerHref="/register#portal=redeem" onCodeCaptured={vi.fn()} onSignIn={vi.fn()}
-      alreadyOpened />,
-  );
   expect(document.querySelector(".gift-experience")).toBeNull();
+  expect(screen.queryByText("点击礼盒开启")).toBeNull();
   expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "登录领取" }));
+  expect(onSignIn).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("link", { name: "注册新账号领取" }))
+    .toHaveAttribute("href", `/register#portal=redeem&code=${CODE}`);
 });
 
 test("card face: no theme name in visible text or aria-label, any theme/locale", () => {
@@ -233,28 +217,6 @@ test("card face: no theme name in visible text or aria-label, any theme/locale",
       unmount();
     }
   }
-});
-
-test("unbox stage: opened actions live inside stage; sign-in removes stage first", () => {
-  const onSignIn = vi.fn();
-  render(
-    <PortalGiftcardClaimLanding locale="zh" capturedCode={CODE}
-      registerHref={`/register#portal=redeem&code=${CODE}`}
-      onCodeCaptured={vi.fn()} onSignIn={onSignIn}
-      theme={{ themeId: "cute-flink", themeVersion: "v1", packagingId: "cute-robot", isFallback: false }} />,
-  );
-  const stage = document.querySelector(".gift-experience");
-  expect(stage).toHaveAttribute("data-theme", "cute-flink");
-  expect(stage).toHaveAttribute("data-packaging", "cute-robot");
-  openGiftBox();
-  const signIn = screen.getByRole("button", { name: "登录领取" });
-  expect(stage?.contains(signIn)).toBe(true);
-  fireEvent.click(signIn);
-  // Stage (and its scroll lock / fullscreen layer) is gone before the
-  // login form is focused, so nothing occludes it.
-  expect(document.querySelector(".gift-experience")).toBeNull();
-  expect(onSignIn).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(/礼品卡码已保留/)).toBeInTheDocument();
 });
 
 test("nova celebration: source pieces draw, then fade out before card settle", async () => {

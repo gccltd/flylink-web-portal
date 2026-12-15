@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import type { PortalGiftcardPreview } from "./giftcard/giftcard-client";
 import {
-  giftcardReturnHash,
   readPortalLocation,
   writePortalLocation,
   type PortalLocation
@@ -13,10 +12,9 @@ export type PortalOrderFilter = PortalLocation["orderFilter"];
 
 type RedeemState = {
   code: string | null;
-  opened: boolean;
   preview: PortalGiftcardPreview | null;
 };
-const EMPTY_REDEEM: RedeemState = { code: null, opened: false, preview: null };
+const EMPTY_REDEEM: RedeemState = { code: null, preview: null };
 
 /**
  * Every view change lands at the top of the new view. Without this, the
@@ -49,9 +47,9 @@ export function usePortalNavigation(session: PortalSession | null) {
   // it once the code has been consumed.
   const [redeem, setRedeem] = useState<RedeemState>(() => {
     const location = readPortalLocation();
-    return { code: location.redeemCode ?? null, opened: Boolean(location.redeemOpened), preview: null };
+    return { code: location.redeemCode ?? null, preview: null };
   });
-  const { code: redeemCode, opened: redeemOpened, preview: redeemPreview } = redeem;
+  const { code: redeemCode, preview: redeemPreview } = redeem;
   const [topbarUserMenuOpen, setTopbarUserMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -62,16 +60,6 @@ export function usePortalNavigation(session: PortalSession | null) {
       });
     }
   }, [activeView, orderCenterFilter, session]);
-
-  useEffect(() => {
-    if (session || activeView !== "redeem" || !redeemCode || !redeemOpened) return;
-    // A guest can refresh an opened claim link. Never add a typed code to
-    // the address bar, or restore one stripped on sign-in.
-    const location = readPortalLocation();
-    if (location.redeemCode === redeemCode && !location.redeemOpened) {
-      window.history.replaceState(window.history.state, "", giftcardReturnHash(redeemCode, true));
-    }
-  }, [activeView, redeemCode, redeemOpened, session]);
 
   // Direct setActiveView calls from panels (e.g. dashboard shortcut
   // buttons) also change views, so the reset lives on the view itself,
@@ -126,10 +114,6 @@ export function usePortalNavigation(session: PortalSession | null) {
   const captureRedeemCode = useCallback((code: string) => {
     setRedeem((current) => current.code === code ? current : { ...EMPTY_REDEEM, code });
   }, []);
-  const markRedeemOpened = useCallback(() => {
-    setRedeem((current) => !redeemCode || current.code !== redeemCode || current.opened
-      ? current : { ...current, opened: true });
-  }, [redeemCode]);
   const setRedeemPreview = useCallback((update: SetStateAction<PortalGiftcardPreview | null>) => {
     setRedeem((current) => {
       if (!redeemCode || current.code !== redeemCode) return current;
@@ -144,8 +128,6 @@ export function usePortalNavigation(session: PortalSession | null) {
     orderCenterFilter,
     setOrderCenterFilter,
     redeemCode,
-    redeemOpened,
-    markRedeemOpened,
     redeemPreview,
     setRedeemPreview,
     clearRedeemCode,
