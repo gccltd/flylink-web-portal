@@ -2,11 +2,15 @@ import { readAdsUserDataConsent } from "./ads-attribution";
 
 // Google Ads conversion measurement (gtag.js). Consent-gated: the tag is
 // only loaded after the user granted ad user-data consent, matching the
-// existing ads-attribution consent model. Conversion labels come from
-// build-time env (Ads UI > Goals > Conversions > tag setup); without a
-// label we still emit the standard purchase/sign_up events so the Ads
-// account can import them, and never fabricate a label.
+// existing ads-attribution consent model. Conversion labels are the
+// account's public tag labels (Ads UI > Goals > Conversions), baked in
+// as defaults so every surface (portal + web) emits send_to even when
+// a project's build env omits them — the portal build previously
+// shipped without the signup label, so registrations there never
+// carried send_to. Build-time env still overrides when set.
 export const ADS_CONVERSION_ID = "AW-18479876998";
+export const ADS_PURCHASE_CONVERSION_LABEL = "vR9_CODj6IgdEIaX8utE";
+export const ADS_SIGNUP_CONVERSION_LABEL = "1h7KCKjvp8wdEIaX8utE";
 
 type GtagWindow = Window & {
   dataLayer?: unknown[];
@@ -21,7 +25,8 @@ function purchaseConversionLabel(): string | undefined {
     readonly env?: Record<string, string | undefined>;
   }).env;
   return import.meta.env.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL
-    ?? env?.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL;
+    || env?.VITE_PUBLIC_ADS_PURCHASE_CONVERSION_LABEL
+    || ADS_PURCHASE_CONVERSION_LABEL;
 }
 
 function signupConversionLabel(): string | undefined {
@@ -29,7 +34,8 @@ function signupConversionLabel(): string | undefined {
     readonly env?: Record<string, string | undefined>;
   }).env;
   return import.meta.env.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL
-    ?? env?.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL;
+    || env?.VITE_PUBLIC_ADS_SIGNUP_CONVERSION_LABEL
+    || ADS_SIGNUP_CONVERSION_LABEL;
 }
 
 let loaded = false;

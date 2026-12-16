@@ -14,7 +14,13 @@ import {
 import type { PortalCoinOffer } from "../features/user-portal/commerce/api-contract";
 import { PortalGiftcardClientError } from "../features/user-portal/giftcard/giftcard-client";
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup(); vi.clearAllMocks();
+  document.cookie = "gccwebos-ad-user-data-consent-v1=; Path=/; Max-Age=0";
+  window.sessionStorage.clear();
+  delete (window as unknown as Record<string, unknown>).dataLayer;
+  delete (window as unknown as Record<string, unknown>).gtag;
+});
 
 function planOffer(days: number, gb: number, coins: number): PortalCoinOffer {
   return {
@@ -222,6 +228,7 @@ async function openConfirmDrawer() {
 }
 
 test("purchase success shows claim link + copy, charges once under double click", async () => {
+  document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
   let resolvePurchase: (value: never) => void = () => {};
   const purchase = vi.fn(() => new Promise((resolve) => {
     resolvePurchase = resolve as never;
@@ -256,6 +263,16 @@ test("purchase success shows claim link + copy, charges once under double click"
   expect(within(drawer).getByRole("button", { name: /复制领取链接/ })).toBeInTheDocument();
   expect(within(drawer).getByText(/领取截止/)).toBeInTheDocument();
   expect(onWalletMutation).toHaveBeenCalledTimes(1);
+  // Ads Purchase conversion fired once, deduped by purchaseRef,
+  // carrying the Coins price as CNY and never the claim code.
+  const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+  const conversions = layer.filter((e) => e[0] === "event" && e[1] === "conversion");
+  expect(conversions).toHaveLength(1);
+  expect(conversions[0][2]).toMatchObject({
+    send_to: "AW-18479876998/vR9_CODj6IgdEIaX8utE",
+    transaction_id: "gcp_1", value: 30, currency: "CNY",
+  });
+  expect(JSON.stringify(layer)).not.toContain("A".repeat(32));
 });
 
 test("editor offers only registered themes; no self-gift or schedule fakes", async () => {
