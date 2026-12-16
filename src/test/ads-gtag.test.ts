@@ -46,6 +46,23 @@ describe("ads gtag conversion tracking", () => {
     vi.unstubAllEnvs();
   });
 
+  it("uses baked-in account labels when build env omits them", async () => {
+    document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
+    const mod = await import("../features/ads-gtag");
+    expect(mod.trackAdsPurchase({ transactionId: "gift_1", value: 30, currency: "CNY" })).toBe(true);
+    expect(mod.trackAdsPurchase({ transactionId: "gift_1", value: 30, currency: "CNY" })).toBe(false);
+    expect(mod.trackAdsSignUp()).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const conversions = layer.filter((e) => e[0] === "event" && e[1] === "conversion");
+    expect(conversions).toHaveLength(2);
+    expect(conversions[0][2]).toMatchObject({
+      send_to: "AW-18479876998/vR9_CODj6IgdEIaX8utE",
+      transaction_id: "gift_1", value: 30, currency: "CNY",
+    });
+    expect((conversions[1][2] as { send_to: string }).send_to)
+      .toBe("AW-18479876998/1h7KCKjvp8wdEIaX8utE");
+  });
+
   it("fires sign_up with consent", async () => {
     document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
     const mod = await import("../features/ads-gtag");
