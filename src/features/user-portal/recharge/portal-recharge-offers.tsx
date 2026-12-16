@@ -3,10 +3,66 @@ import { Check, LoaderCircle } from "lucide-react";
 import {
   formatPortalRechargeAmount,
   formatPortalRechargeCheckoutAmount,
-  portalRechargePaymentMethodLabel
+  portalRechargePaymentMethodIconAsset,
+  portalRechargePaymentMethodLabel,
+  resolvePortalRechargePaymentMethod
 } from "./portal-recharge-presentation";
+import type { PortalRechargePaymentMethod } from "./portal-recharge-client";
 import type { PortalRechargeModel, PortalRechargeOffersState } from "./use-portal-recharge";
 import { portalAssetPath } from "../portal-entry";
+
+/*
+ * Alipay/WeChat switch (2026-12-16): rendered only when the server
+ * offers more than one method, in the offers' canonical order.
+ * Selection lives in the recharge model so the wallet section and
+ * the dialog share it; creating an order resolves it against the
+ * chosen offer (default Alipay).
+ */
+export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
+  locale: "zh" | "en";
+  methods: readonly PortalRechargePaymentMethod[];
+  model: PortalRechargeModel;
+}) {
+  const zh = locale === "zh";
+  if (methods.length < 2) return null;
+  const selected = resolvePortalRechargePaymentMethod(
+    { paymentMethods: methods },
+    model.selectedPaymentMethod,
+  );
+  return (
+    <div
+      className="portal-recharge-method-switch"
+      role="radiogroup"
+      aria-label={zh ? "支付方式" : "Payment method"}
+    >
+      {methods.map((method) => {
+        const icon = portalRechargePaymentMethodIconAsset(method);
+        const isSelected = method === selected;
+        return (
+          <button
+            key={method}
+            type="button"
+            role="radio"
+            aria-checked={isSelected}
+            className={isSelected
+              ? "portal-recharge-method-switch__option portal-recharge-method-switch__option--selected"
+              : "portal-recharge-method-switch__option"}
+            disabled={model.busy}
+            onClick={() => model.selectPaymentMethod?.(method)}
+          >
+            {icon ? <img alt="" aria-hidden="true" src={portalAssetPath(icon)} /> : null}
+            <span>{portalRechargePaymentMethodLabel(method, locale)}</span>
+            {isSelected ? (
+              <span className="portal-recharge-method-switch__check" aria-hidden="true">
+                <Check size={12} strokeWidth={3.5} />
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export type PortalRechargeOffersProps = {
   locale: "zh" | "en";
@@ -124,13 +180,29 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
       </div>
     );
   }
+  const switchMethods = (["alipay", "wechat_pay", "paypal"] as const)
+    .filter((method) => model.offers.some((offer) => offer.paymentMethods.includes(method)));
   return (
-    <ul className="portal-recharge-offers" aria-label={zh ? "Coins 充值档位" : "Coins recharge denominations"}>
+    <>
+      <PortalRechargePaymentMethodSwitch locale={locale} methods={switchMethods} model={model} />
+      <ul className="portal-recharge-offers" aria-label={zh ? "Coins 充值档位" : "Coins recharge denominations"}>
       {model.offers.map((offer, index) => {
         const amount = formatPortalRechargeAmount(offer);
-        const alipayOnly = offer.paymentMethods.length === 1 && offer.paymentMethods[0] === "alipay";
-        const actionLabel = alipayOnly ? zh ? "支付宝支付" : "Pay with Alipay"
-          : zh ? "创建订单并支付" : "Create order and pay";
+        // A single-method Alipay/WeChat offer names its channel on
+        // the button; multi-method offers use the switch above and
+        // keep the generic action.
+        const singleMethod = offer.paymentMethods.length === 1
+          && offer.paymentMethods[0] !== "paypal"
+          ? offer.paymentMethods[0]
+          : null;
+        const singleIcon = singleMethod
+          ? portalRechargePaymentMethodIconAsset(singleMethod)
+          : null;
+        const actionLabel = singleMethod === "alipay"
+          ? zh ? "支付宝支付" : "Pay with Alipay"
+          : singleMethod === "wechat_pay"
+            ? zh ? "微信支付" : "Pay with WeChat Pay"
+            : zh ? "创建订单并支付" : "Create order and pay";
         const paymentLabel = zh
           ? `${actionLabel} ${offer.paidCoinUnits} Coins，${amount}，第 ${index + 1} 个档位`
           : `${actionLabel} for ${offer.paidCoinUnits} Coins, ${amount}, option ${index + 1}`;
@@ -146,7 +218,7 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
                 {!compact ? <span className="portal-recharge-offer-label">{zh ? "支付金额" : "Payment amount"}</span> : null}
                 <span>{amount}</span>
               </div>
-              {!compact || !alipayOnly ? (
+              {!compact || !singleMethod ? (
                 <div className="portal-recharge-payment-methods" aria-label={zh ? "支付方式" : "Payment methods"}>
                   {offer.paymentMethods.map(method => <span key={method}>{portalRechargePaymentMethodLabel(method, locale)}</span>)}
                 </div>
@@ -154,15 +226,16 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
             </div>
             <button aria-busy={model.busy ? "true" : undefined}
               aria-label={model.busy ? creatingOrderLabel : paymentLabel}
-              className={alipayOnly ? "portal-recharge-pay-button portal-recharge-pay-button--alipay" : "portal-recharge-pay-button"}
+              className={singleMethod ? `portal-recharge-pay-button portal-recharge-pay-button--${singleMethod}` : "portal-recharge-pay-button"}
               type="button" disabled={model.busy} onClick={() => void onChoose(offer.offerRef)}>
-              {alipayOnly && !model.busy ? <img alt="" aria-hidden="true" src={portalAssetPath("payment-alipay-icon.png")} /> : null}
+              {singleIcon && !model.busy ? <img alt="" aria-hidden="true" src={portalAssetPath(singleIcon)} /> : null}
               {model.busy ? zh ? "正在创建订单…" : "Creating order…"
                 : actionLabel}
             </button>
           </li>
         );
       })}
-    </ul>
+      </ul>
+    </>
   );
 }

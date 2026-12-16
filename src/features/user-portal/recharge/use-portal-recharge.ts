@@ -5,7 +5,9 @@ import {
   type PortalRechargeClient,
   type PortalRechargeOffer,
   type PortalRechargeOrder,
+  type PortalRechargePaymentMethod,
 } from "./portal-recharge-client";
+import { resolvePortalRechargePaymentMethod } from "./portal-recharge-presentation";
 import { trackAdsPurchase } from "../../ads-gtag";
 import {
   clearPortalRechargeReturn,
@@ -27,6 +29,7 @@ type CreateIntent = {
   sessionRef: string;
   sessionGeneration: number;
   offerRef: string;
+  paymentMethod?: PortalRechargePaymentMethod;
   idempotencyKey: string;
 };
 
@@ -47,6 +50,14 @@ export type PortalRechargeModel = {
   error: "unavailable" | "failed" | "delayed" | "create_unknown" | "entry_expired" | null;
   unresolvedCreateOfferRef?: string | null;
   retryCreateOrder?: () => Promise<void>;
+  /*
+   * Alipay/WeChat switch state (2026-12-16), owned here so the
+   * wallet section and the recharge dialog share one selection.
+   * Optional on the type only so existing model fixtures stay
+   * valid; the hook always provides both. Default "alipay".
+   */
+  selectedPaymentMethod?: PortalRechargePaymentMethod;
+  selectPaymentMethod?: (method: PortalRechargePaymentMethod) => void;
   openDialog: () => void;
   closeDialog: () => void;
   retryOffers: () => void;
@@ -189,6 +200,12 @@ export function usePortalRecharge({
       : { status: "unavailable", retryable: false }
   ));
   const [offersRevision, setOffersRevision] = useState(0);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<PortalRechargePaymentMethod>("alipay");
+  const selectedPaymentMethodRef = useRef(selectedPaymentMethod);
+  selectedPaymentMethodRef.current = selectedPaymentMethod;
+  const offersRef = useRef<PortalRechargeOffer[]>([]);
+  offersRef.current = offers;
   const requestRef = useRef(0);
   const operationRef = useRef(0);
   const createIntentRef = useRef<CreateIntent | null>(null);
@@ -272,11 +289,14 @@ export function usePortalRecharge({
     return result;
   }, [client, sessionRef, sessionGeneration]);
 
-  // Alipay stays in the dialog: it renders the payment QR code
-  // from the entry URL, and leaving for the provider page is only
-  // the explicit button action. Other methods keep auto-handoff.
+  // Alipay and WeChat stay in the dialog: it renders the payment
+  // QR code (aggregate URL when issued, scannable by both apps),
+  // and leaving for the provider page is only the explicit button
+  // action. Other methods keep auto-handoff.
   const redirectOrderToPayment = useCallback((order: PortalRechargeOrder) => {
-    if (order.paymentMethod === "alipay") return "not_applicable" as const;
+    if (order.paymentMethod === "alipay" || order.paymentMethod === "wechat_pay") {
+      return "not_applicable" as const;
+    }
     if (redirectedOrderRefsRef.current.has(order.orderRef)) return "not_applicable" as const;
     return handoffOrder(order);
   }, [handoffOrder]);
@@ -645,6 +665,14 @@ export function usePortalRecharge({
     let intent = createIntentRef.current;
     if (intent && (intent.client !== client || intent.sessionRef !== sessionRef
       || intent.sessionGeneration !== sessionGeneration)) intent = null;
+    // Resolve the switch selection against this offer's declared
+    // methods (default Alipay). Recovery of an unresolved intent
+    // replays its original method, never the current switch state:
+    // the idempotency key already names that exact create.
+    const offer = offersRef.current.find((candidate) => candidate.offerRef === offerRef);
+    const paymentMethod = intent && intent.offerRef === offerRef
+      ? intent.paymentMethod
+      : resolvePortalRechargePaymentMethod(offer, selectedPaymentMethodRef.current);
     // A different denomination is a new intent, not recovery of an unknown
     // result. Resolve the existing intent before offering another create.
     if (intent && intent.offerRef !== offerRef) {
@@ -652,7 +680,7 @@ export function usePortalRecharge({
       return;
     }
     intent ??= {
-      client, sessionRef, sessionGeneration, offerRef,
+      client, sessionRef, sessionGeneration, offerRef, paymentMethod,
       idempotencyKey: createPortalRechargeIdempotencyKey("create"),
     };
     createIntentRef.current = intent;
@@ -670,6 +698,9 @@ export function usePortalRecharge({
         sessionRef: capturedSessionRef,
         offerRef,
         idempotencyKey: intent.idempotencyKey,
+        ...(intent.paymentMethod !== undefined
+          ? { paymentMethod: intent.paymentMethod }
+          : {}),
         signal: controller.signal,
       }), controller));
       if (!operationIsCurrent(operationId, capturedClient, capturedSessionRef, capturedGeneration)) return;
@@ -707,6 +738,10 @@ export function usePortalRecharge({
     busy,
     error,
     unresolvedCreateOfferRef,
+    selectedPaymentMethod,
+    selectPaymentMethod: (method: PortalRechargePaymentMethod) => {
+      setSelectedPaymentMethod(method);
+    },
     retryCreateOrder: async () => {
       const intent = createIntentRef.current;
       if (intent) await createOrder(intent.offerRef);

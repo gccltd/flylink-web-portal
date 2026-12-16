@@ -40,6 +40,7 @@ import type {
 import {
   PortalRechargeDialog,
   PortalRechargeOffers,
+  PortalRechargePaymentMethodSwitch,
   type PortalRechargeModel
 } from "../recharge";
 import { formatPortalRechargeCheckoutAmount } from "../recharge/portal-recharge-presentation";
@@ -839,6 +840,11 @@ export function PortalWalletPanel({
                     model={rechargeModel}
                     selectedOfferRef={effectiveOfferRef}
                     onSelect={setSelectedOfferRef}
+                  />
+                  <PortalRechargePaymentMethodSwitch
+                    locale={locale}
+                    methods={selectedOffer?.paymentMethods ?? []}
+                    model={rechargeModel}
                   />
                   <div className="portal-wallet-recharge__checkout">
                     <div className="portal-wallet-recharge__payable">

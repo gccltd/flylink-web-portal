@@ -3783,6 +3783,77 @@
   background: #0758b8;
 }
 
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay {
+  border: 1px solid #07c160;
+  background: #07c160;
+  color: #ffffff;
+}
+
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay:hover:not(:disabled) {
+  border-color: #06ad56;
+  background: #06ad56;
+}
+
+/* Alipay/WeChat switch above the tiers (wallet + dialog). */
+.portal-v2-shell .portal-recharge-method-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.portal-v2-shell[data-portal-theme] button.portal-recharge-method-switch__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--portal-wallet-border, #d0d7de);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--portal-wallet-text, #1f2937);
+  padding: 10px 16px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.portal-v2-shell .portal-recharge-method-switch__option img {
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 2px;
+  background: #ffffff;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+.portal-v2-shell[data-portal-theme] button.portal-recharge-method-switch__option--selected {
+  border-color: var(--portal-wallet-accent, #0969da);
+  box-shadow: inset 0 0 0 1px var(--portal-wallet-accent, #0969da);
+}
+
+.portal-v2-shell .portal-recharge-method-switch__check {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--portal-wallet-accent, #0969da);
+  color: #ffffff;
+}
+
+.portal-v2-shell .portal-recharge-method-switch__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.portal-v2-shell .portal-recharge-method-switch__option:focus-visible {
+  outline: 2px solid var(--portal-wallet-accent, #0969da);
+  outline-offset: 2px;
+}
+
 .portal-v2-shell .portal-recharge-pay-button img {
   width: 22px;
   height: 22px;

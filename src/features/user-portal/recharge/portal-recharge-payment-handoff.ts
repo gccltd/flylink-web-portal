@@ -22,6 +22,30 @@ function paymentDeadlineState(order: ReadyRechargeOrder, now: number) {
   return orderExpiry > now && actionExpiry > now ? "ready" : "expired";
 }
 
+/*
+ * Where the explicit "open payment" button goes. WeChat cannot open
+ * the provider entry URL directly from a desktop browser, so it
+ * goes through the aggregate cashier pinned to the WeChat channel
+ * (?m=wechat_pay; the aggregate page also routes by UA and creates
+ * the sibling-channel order when scanned by the other app). Every
+ * other method — and WeChat orders issued before the aggregate
+ * rollout — keep the provider entry URL.
+ */
+export function portalRechargePaymentTargetUrl(
+  order: PortalRechargeOrder,
+): string | null {
+  if (!hasPaymentAction(order)) return null;
+  const { url, aggregateUrl } = order.nextAction;
+  if (order.paymentMethod !== "wechat_pay" || !aggregateUrl) return url;
+  try {
+    const target = new URL(aggregateUrl);
+    target.searchParams.set("m", "wechat_pay");
+    return target.toString();
+  } catch {
+    return url;
+  }
+}
+
 export function canContinuePortalRechargeOrder(
   order: PortalRechargeOrder,
   now = Date.now(),
@@ -51,7 +75,7 @@ export function handoffPortalRechargeOrderToPayment(
   });
   if (!staged) return "blocked";
   try {
-    paymentRedirect(order.nextAction.url);
+    paymentRedirect(portalRechargePaymentTargetUrl(order) ?? order.nextAction.url);
   } catch {
     return "blocked";
   }

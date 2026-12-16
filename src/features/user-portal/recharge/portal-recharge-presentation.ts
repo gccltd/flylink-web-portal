@@ -68,6 +68,32 @@ export function formatPortalRechargeDateTime(value: string, locale: "zh" | "en")
   });
 }
 
+export function portalRechargePaymentMethodIconAsset(
+  method: PortalRechargePaymentMethod,
+): string | null {
+  if (method === "alipay") return "payment-alipay-icon.png";
+  if (method === "wechat_pay") return "payment-wechat-pay-icon.svg";
+  return null;
+}
+
+/*
+ * The method a create actually uses for one offer: the user's
+ * switch selection when the offer offers it, otherwise Alipay when
+ * offered (the historical default), otherwise the offer's first
+ * method. An offer with no declared methods (v1 projection) yields
+ * undefined so the create body stays in its legacy shape.
+ */
+export function resolvePortalRechargePaymentMethod(
+  offer: Pick<PortalRechargeOffer, "paymentMethods"> | null | undefined,
+  selected: PortalRechargePaymentMethod | null | undefined,
+): PortalRechargePaymentMethod | undefined {
+  const methods = offer?.paymentMethods ?? [];
+  if (methods.length === 0) return undefined;
+  if (selected && methods.includes(selected)) return selected;
+  if (methods.includes("alipay")) return "alipay";
+  return methods[0];
+}
+
 export function portalRechargePaymentMethodLabel(
   method: PortalRechargePaymentMethod,
   locale: "zh" | "en",

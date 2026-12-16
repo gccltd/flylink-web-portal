@@ -495,6 +495,99 @@ describe("Portal recharge client", () => {
       "X-Portal-Session": "session_recharge_1",
     }));
   });
+
+  test("submits the selected payment method in the create body", async () => {
+    const fetchFn = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(
+      JSON.stringify({ recharge: { order: rechargeOrder("entry_ready") } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    const client = createPortalRechargeClient({ fetchFn });
+    await client.createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_wechat_1",
+      paymentMethod: "wechat_pay",
+    });
+    expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body))).toEqual({
+      offerRef: "coins_30",
+      idempotencyKey: "create_wechat_1",
+      paymentMethod: "wechat_pay",
+    });
+  });
+
+  const AGGREGATE_URL =
+    "https://agent-control.flinkvpn.com/pay/recharge/payment_order_1?t=synthetic-hmac";
+
+  function aggregateOrder(aggregateUrl: unknown) {
+    return {
+      ...rechargeOrder("entry_ready"),
+      currency: "CNY",
+      adapterKey: "xsd_v1",
+      paymentMethod: "wechat_pay",
+      providerOrderRef: "xsd_order_aggregate_1",
+      nextAction: {
+        type: "redirect",
+        url: "https://www.xsd8866.com/pay/synthetic-aggregate",
+        expiresAt: "2026-08-01T00:10:00.000Z",
+        aggregateUrl,
+      },
+    };
+  }
+
+  test("accepts a backend aggregate cashier URL on the next action", async () => {
+    const order = aggregateOrder(AGGREGATE_URL);
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ recharge: { order } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_aggregate_1",
+      paymentMethod: "wechat_pay",
+    })).resolves.toEqual(order);
+  });
+
+  test.each([
+    ["HTTP", "http://agent-control.flinkvpn.com/pay/recharge/payment_order_1?t=x"],
+    ["a foreign origin", "https://pay.example.com/pay/recharge/payment_order_1?t=x"],
+    ["a look-alike subdomain", "https://agent-control.flinkvpn.com.evil.example/pay/recharge/payment_order_1?t=x"],
+    ["userinfo", "https://user:pass@agent-control.flinkvpn.com/pay/recharge/payment_order_1?t=x"],
+    ["a fragment", `${AGGREGATE_URL}#pay`],
+    ["a wrong path", "https://agent-control.flinkvpn.com/pay/other/payment_order_1?t=x"],
+    ["an empty order ref", "https://agent-control.flinkvpn.com/pay/recharge/?t=x"],
+    ["a non-string", 42],
+    ["null", null],
+  ])("rejects an aggregate URL with %s", async (_case, aggregateUrl) => {
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ recharge: { order: aggregateOrder(aggregateUrl) } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: `create_aggregate_forged_${_case.replace(/[^a-z]+/gu, "_")}`,
+      paymentMethod: "wechat_pay",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+  });
+
+  test("rejects unknown fields beside the aggregate URL", async () => {
+    const order = aggregateOrder(AGGREGATE_URL);
+    const forged = {
+      ...order,
+      nextAction: { ...order.nextAction, merchantUrl: "https://pay.example.com/" },
+    };
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ recharge: { order: forged } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_aggregate_extra_field_1",
+      paymentMethod: "wechat_pay",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+  });
 });
 
 function RechargeHarness({
@@ -604,8 +697,13 @@ describe("Portal recharge interaction", () => {
       expect(within(dialog).getByText(`${paidCoinUnits} Coins`)).toBeInTheDocument();
       expect(within(dialog).getByText(`CNY ${(amountMinor / 100).toFixed(2)}`)).toBeInTheDocument();
     }
-    expect(within(dialog).getAllByText("Alipay")).toHaveLength(6);
-    expect(within(dialog).getAllByText("WeChat Pay")).toHaveLength(6);
+    // Six card chips plus the Alipay/WeChat switch above the tiers.
+    expect(within(dialog).getAllByText("Alipay")).toHaveLength(7);
+    expect(within(dialog).getAllByText("WeChat Pay")).toHaveLength(7);
+    expect(within(dialog).getByRole("radio", { name: /Alipay/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByRole("radio", { name: /WeChat Pay/ }))
+      .toHaveAttribute("aria-checked", "false");
     expect(dialog).not.toHaveTextContent(/xsd_v1|chaojipay_v1|merchant|sandbox|bonus|discount|expiry/i);
     fireEvent.click(within(dialog).getByRole("button", {
       name: "Create order and pay for 10 Coins, CNY 10.00, option 1",
@@ -1085,6 +1183,7 @@ describe("Portal recharge interaction", () => {
       sessionRef: "session_recharge_1",
       offerRef: "coins_30",
       idempotencyKey: expect.any(String),
+      paymentMethod: "paypal",
       signal: expect.any(AbortSignal),
     }));
     expect(paymentRedirect).toHaveBeenCalledWith(
@@ -2231,5 +2330,75 @@ describe("Portal recharge interaction", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("switches to WeChat Pay and creates the order with that method", async () => {
+    const offer: PortalRechargeOffer = {
+      ...OFFER,
+      currency: "CNY",
+      amountMinor: 3000,
+      paymentMethods: ["alipay", "wechat_pay"],
+    };
+    const createdOrder: PortalRechargeOrder = {
+      ...rechargeOrder("entry_ready"),
+      currency: "CNY",
+      amountMinor: 3000,
+      adapterKey: "xsd_v1",
+      paymentMethod: "wechat_pay",
+      nextAction: {
+        type: "redirect",
+        url: "https://www.xsd8866.com/pay/synthetic-wechat",
+        expiresAt: "2026-08-01T00:10:00.000Z",
+        aggregateUrl:
+          "https://agent-control.flinkvpn.com/pay/recharge/payment_order_1?t=synthetic-hmac",
+      },
+    };
+    const paymentRedirect = vi.fn();
+    const client: PortalRechargeClient = {
+      listOffers: vi.fn(async () => [offer]),
+      listOrders: vi.fn(async () => []),
+      createOrder: vi.fn(async () => createdOrder),
+      getOrder: vi.fn(async () => createdOrder),
+      captureOrder: vi.fn(async () => rechargeOrder("pending")),
+    };
+    render(createElement(RechargeHarness, {
+      client,
+      paymentRedirect,
+      refreshWallet: vi.fn(),
+    }));
+
+    const open = await screen.findByRole("button", { name: "Recharge Coins" });
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    const dialog = await screen.findByRole("dialog", { name: "Recharge Coins" });
+    // Default selection is Alipay; switching is a radio choice only,
+    // it never creates an order by itself.
+    expect(within(dialog).getByRole("radio", { name: /Alipay/ }))
+      .toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /WeChat Pay/ }));
+    expect(within(dialog).getByRole("radio", { name: /WeChat Pay/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(client.createOrder).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", {
+      name: "Create order and pay for 30 Coins, CNY 30.00, option 1",
+    }));
+    await waitFor(() => expect(client.createOrder).toHaveBeenCalledWith({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: expect.any(String),
+      paymentMethod: "wechat_pay",
+      signal: expect.any(AbortSignal),
+    }));
+    // WeChat stays in the dialog on the aggregate QR, no auto-redirect.
+    expect(await within(dialog).findByText("Scan with Alipay or WeChat"))
+      .toBeInTheDocument();
+    expect(within(dialog).getByText(
+      "Scan the QR code below with Alipay or WeChat to pay",
+    )).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", {
+      name: "Open WeChat Pay to pay, continue this recharge",
+    })).toBeInTheDocument();
+    expect(paymentRedirect).not.toHaveBeenCalled();
   });
 });

@@ -501,12 +501,25 @@ function mapCognitoMoneyWrite(
     };
   }
   if (path === "/api/portal/coins/recharge/orders"
-      && keys === "idempotencyKey,offerRef"
-      && refOk(record.offerRef) && keyOk(record.idempotencyKey)) {
+      && (keys === "idempotencyKey,offerRef"
+        || keys === "idempotencyKey,offerRef,paymentMethod")
+      && refOk(record.offerRef) && keyOk(record.idempotencyKey)
+      && (record.paymentMethod === undefined
+        || record.paymentMethod === "alipay"
+        || record.paymentMethod === "wechat_pay")) {
+    // paymentMethod (2026-12-16): the wallet Alipay/WeChat switch
+    // rides the create body to the Worker, which accepts exactly
+    // alipay|wechat_pay; anything else fails closed here instead of
+    // silently creating a default-channel order.
     return {
       path: "/api/write/v1/me/recharge/orders",
       idempotencyKey: record.idempotencyKey,
-      body: { offerRef: record.offerRef },
+      body: {
+        offerRef: record.offerRef,
+        ...(record.paymentMethod !== undefined
+          ? { paymentMethod: record.paymentMethod }
+          : {}),
+      },
     };
   }
   const supportCreateKeys = keys === "" ? [] : keys.split(",");

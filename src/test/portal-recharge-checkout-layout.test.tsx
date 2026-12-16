@@ -6,6 +6,8 @@ import type { PortalRechargeModel, PortalRechargeOrder } from "../features/user-
 
 vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(async () => "data:image/png;base64,cXJjb2Rl") } }));
 
+import QRCode from "qrcode";
+
 afterEach(cleanup);
 
 function model(order: PortalRechargeOrder | null = null): PortalRechargeModel {
@@ -171,6 +173,44 @@ describe("compact recharge checkout", () => {
     expect(screen.getByText("打开支付宝，使用「扫一扫」完成付款")).toBeVisible();
     expect(screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" })).toBeVisible();
     expect(current.continueOrderPayment).not.toHaveBeenCalled();
+  });
+  test("encodes the aggregate URL in the QR so both Alipay and WeChat can scan it", async () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/layout_payment_order_001?t=synthetic-hmac";
+    const active: PortalRechargeOrder = {
+      ...order(),
+      paymentMethod: "wechat_pay",
+      nextAction: { ...order().nextAction!, aggregateUrl },
+    };
+    const current = model(active);
+    render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
+    const qr = await screen.findByRole("img", { name: "支付宝或微信收款码" });
+    expect(qr).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
+    expect(QRCode.toDataURL).toHaveBeenCalledWith(
+      aggregateUrl,
+      expect.objectContaining({ errorCorrectionLevel: "M" }),
+    );
+    expect(screen.getByText("支付宝 / 微信扫码支付")).toBeVisible();
+    expect(screen.getByText("请使用支付宝或微信扫描下方二维码完成支付")).toBeVisible();
+    expect(screen.getByText("打开支付宝或微信，使用「扫一扫」完成付款")).toBeVisible();
+    const pay = screen.getByRole("button", { name: "打开微信支付，继续本次充值" });
+    expect(pay).toHaveTextContent("打开微信支付");
+    expect(pay.querySelector("img")).toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
+    fireEvent.click(pay);
+    expect(current.continueOrderPayment).toHaveBeenCalledExactlyOnceWith(active);
+    expect(current.createOrder).not.toHaveBeenCalled();
+  });
+  test("falls back to the provider URL QR for a WeChat order without an aggregate URL", async () => {
+    const active: PortalRechargeOrder = { ...order(), paymentMethod: "wechat_pay" };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(await screen.findByRole("img", { name: "微信收款码" })).toBeVisible();
+    expect(QRCode.toDataURL).toHaveBeenCalledWith(
+      active.nextAction!.url,
+      expect.objectContaining({ errorCorrectionLevel: "M" }),
+    );
+    expect(screen.getByText("微信扫码支付")).toBeVisible();
+    expect(screen.getByText("请使用微信扫描下方二维码完成支付")).toBeVisible();
+    expect(screen.getByRole("button", { name: "打开微信支付，继续本次充值" })).toBeVisible();
   });
   test("continues the exact existing Alipay order without creating or settling an order", () => {
     const active = order(); const current = model(active);
