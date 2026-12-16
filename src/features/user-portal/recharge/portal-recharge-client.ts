@@ -14,6 +14,13 @@ export type PortalRechargeNextAction = {
   type: "redirect";
   url: string;
   expiresAt: string;
+  /*
+   * Aggregate cashier entry (2026-12-16): one scannable URL both
+   * Alipay and WeChat can open; the aggregate page routes by UA and
+   * offers manual channel buttons (异渠道兄弟单). Optional so orders
+   * issued before the aggregate rollout keep parsing unchanged.
+   */
+  aggregateUrl?: string;
 };
 
 export type PortalRechargeOrderStatus =
@@ -52,6 +59,7 @@ export type PortalRechargeClient = {
     sessionRef: string;
     offerRef: string;
     idempotencyKey: string;
+    paymentMethod?: PortalRechargePaymentMethod;
     signal?: AbortSignal;
   }): Promise<PortalRechargeOrder>;
   listOrders(input: { sessionRef: string }): Promise<PortalRechargeOrder[]>;
@@ -288,13 +296,45 @@ export function parsePortalRechargeTrustedActionOriginsJson(
   return configured;
 }
 
+// The aggregate cashier is served only from this origin/path
+// (backend issues https://agent-control.flinkvpn.com/pay/recharge/
+// :ref?t=HMAC). Compiled in like the XSD origin: a forged or
+// look-alike aggregate URL must never reach the QR code, because
+// both payment apps would happily scan it.
+const AGGREGATE_ACTION_ORIGIN = "https://agent-control.flinkvpn.com";
+const AGGREGATE_ACTION_PATH_PREFIX = "/pay/recharge/";
+
+function aggregateUrlProjection(value: unknown): string {
+  if (typeof value !== "string" || /[^\x20-\x7e]/u.test(value)) {
+    return invalidProjection();
+  }
+  let url: URL;
+  try { url = new URL(value); } catch { return invalidProjection(); }
+  if (
+    url.protocol !== "https:"
+    || url.origin !== AGGREGATE_ACTION_ORIGIN
+    || url.username !== ""
+    || url.password !== ""
+    || url.hash !== ""
+    || !url.pathname.startsWith(AGGREGATE_ACTION_PATH_PREFIX)
+    || url.pathname.length <= AGGREGATE_ACTION_PATH_PREFIX.length
+  ) return invalidProjection();
+  return value;
+}
+
 function nextActionProjection(
   value: unknown,
   adapterKey: string,
   trustedOrigins: ReadonlyMap<string, ReadonlySet<string>>,
 ): PortalRechargeOrder["nextAction"] {
   if (value === null) return null;
-  const action = exactObject(value, ["type", "url", "expiresAt"]);
+  const keys = value && typeof value === "object" && !Array.isArray(value)
+    ? Reflect.ownKeys(value)
+    : [];
+  const hasAggregate = keys.includes("aggregateUrl");
+  const action = exactObject(value, hasAggregate
+    ? ["type", "url", "expiresAt", "aggregateUrl"]
+    : ["type", "url", "expiresAt"]);
   if (
     action.type !== "redirect"
     || typeof action.url !== "string"
@@ -314,6 +354,9 @@ function nextActionProjection(
     type: "redirect",
     url: action.url,
     expiresAt: timestamp(action.expiresAt),
+    ...(hasAggregate
+      ? { aggregateUrl: aggregateUrlProjection(action.aggregateUrl) }
+      : {}),
   };
 }
 
@@ -433,7 +476,7 @@ export function createPortalRechargeClient({
         (body) => exactArray(exactObject(body, ["offers"]).offers).map(offerProjection),
       );
     },
-    createOrder({ sessionRef, offerRef, idempotencyKey, signal }) {
+    createOrder({ sessionRef, offerRef, idempotencyKey, paymentMethod: selectedMethod, signal }) {
       return request(
         fetchFn,
         endpoint(baseUrl, "/api/portal/coins/recharge/orders"),
@@ -441,7 +484,13 @@ export function createPortalRechargeClient({
           method: "POST",
           signal,
           headers: headers(sessionRef, true),
-          body: JSON.stringify({ offerRef: reference(offerRef), idempotencyKey: reference(idempotencyKey) }),
+          body: JSON.stringify({
+            offerRef: reference(offerRef),
+            idempotencyKey: reference(idempotencyKey),
+            ...(selectedMethod !== undefined
+              ? { paymentMethod: paymentMethod(selectedMethod) }
+              : {}),
+          }),
         },
         // Create answers 201; an idempotent replay of a historical
         // order may answer 200. Both carry the same order projection;

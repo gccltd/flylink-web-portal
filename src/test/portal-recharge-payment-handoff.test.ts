@@ -130,4 +130,53 @@ describe("Portal recharge payment handoff", () => {
     expect(handoffPortalRechargeOrderToPayment(readyOrder(), redirect)).toBe("blocked");
     expect(redirect).toHaveBeenCalledTimes(1);
   });
+
+  test("opens the aggregate cashier pinned to WeChat for a WeChat order", () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/synthetic_recharge_1?t=synthetic-hmac";
+    const order: PortalRechargeOrder = {
+      ...readyOrder(),
+      adapterKey: "xsd_v1",
+      paymentMethod: "wechat_pay",
+      nextAction: {
+        type: "redirect",
+        url: "https://www.xsd8866.com/pay/synthetic-wechat",
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+        aggregateUrl,
+      },
+    };
+    const redirect = vi.fn();
+    expect(handoffPortalRechargeOrderToPayment(order, redirect)).toBe("redirected");
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`${aggregateUrl}&m=wechat_pay`);
+  });
+
+  test("keeps the provider URL for WeChat without aggregate and Alipay with aggregate", () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/synthetic_recharge_1?t=synthetic-hmac";
+    const base = {
+      ...readyOrder(),
+      adapterKey: "xsd_v1",
+      nextAction: {
+        type: "redirect" as const,
+        url: "https://www.xsd8866.com/pay/synthetic-entry",
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+      },
+    };
+    const wechatRedirect = vi.fn();
+    expect(handoffPortalRechargeOrderToPayment(
+      { ...base, paymentMethod: "wechat_pay" }, wechatRedirect,
+    )).toBe("redirected");
+    expect(wechatRedirect).toHaveBeenCalledExactlyOnceWith(base.nextAction.url);
+
+    const alipayRedirect = vi.fn();
+    expect(handoffPortalRechargeOrderToPayment(
+      {
+        ...base,
+        paymentMethod: "alipay",
+        nextAction: { ...base.nextAction, aggregateUrl },
+      },
+      alipayRedirect,
+    )).toBe("redirected");
+    expect(alipayRedirect).toHaveBeenCalledExactlyOnceWith(base.nextAction.url);
+  });
 });

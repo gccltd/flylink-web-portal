@@ -715,6 +715,47 @@ describe("PortalWalletPanel", () => {
     expect(openDialog).not.toHaveBeenCalled();
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
   });
+
+  test("shows the Alipay/WeChat switch from the selected offer and delegates selection", () => {
+    const selectPaymentMethod = vi.fn();
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: false,
+      offers: [{
+        offerRef: "coins_30",
+        quoteVersion: 1,
+        paidCoinUnits: 30,
+        amountMinor: 3000,
+        currency: "CNY",
+        currencyExponent: 2,
+        paymentMethods: ["alipay", "wechat_pay"],
+      }],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "alipay",
+      selectPaymentMethod,
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const),
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel,
+    }));
+
+    const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
+    expect(within(switchGroup).getByRole("radio", { name: /支付宝/ }))
+      .toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(switchGroup).getByRole("radio", { name: /微信支付/ }));
+    expect(selectPaymentMethod).toHaveBeenCalledExactlyOnceWith("wechat_pay");
+    // Switching alone never creates an order.
+    expect(rechargeModel.createOrder).not.toHaveBeenCalled();
+  });
 });
 
 describe("usePortalWalletReadModel", () => {

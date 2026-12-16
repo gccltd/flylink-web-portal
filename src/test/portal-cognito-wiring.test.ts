@@ -543,3 +543,80 @@ describe("ads consent write BFF wiring (flag on)", () => {
     })).rejects.toThrow();
   });
 });
+
+describe("portal recharge create gate (flag on)", () => {
+  const aggregateOrder = {
+    orderRef: "pay-wechat-1", offerRef: "recharge-30", quoteVersion: 1,
+    expectedPaidCoinUnits: 30, amountMinor: 3000, currency: "CNY",
+    currencyExponent: 2, adapterKey: "xsd_v1", paymentMethod: "wechat_pay",
+    status: "entry_ready", providerOrderRef: null,
+    nextAction: {
+      type: "redirect",
+      url: "https://www.xsd8866.com/pay/synthetic-wechat",
+      expiresAt: "2026-12-16T14:15:00.000Z",
+      aggregateUrl:
+        "https://agent-control.flinkvpn.com/pay/recharge/pay-wechat-1?t=synthetic-hmac",
+    },
+    walletOperationRef: null, walletLotRef: null,
+    expiresAt: "2026-12-16T14:15:00.000Z",
+    createdAt: "2026-12-16T14:00:00.000Z",
+    updatedAt: "2026-12-16T14:00:00.000Z",
+  };
+
+  function rechargeClient() {
+    const fetchFn = vi.fn(async () => { throw new Error("bwh_must_not_be_called"); });
+    const cognitoWriteFetch = vi.fn(async () => new Response(
+      JSON.stringify({ recharge: { order: aggregateOrder } }),
+      { status: 201, headers: { "content-type": "application/json" } },
+    ));
+    const client = createHttpUserPortalClient({
+      fetchFn: fetchFn as never,
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch: async () => meResponse(),
+      cognitoWriteFetch,
+      cognitoMfaEnabled: async () => false,
+    });
+    return { client, fetchFn, cognitoWriteFetch };
+  }
+
+  it("forwards paymentMethod to the BFF write surface with the caller key", async () => {
+    const { client, fetchFn, cognitoWriteFetch } = rechargeClient();
+    const session = await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    if (session.status !== "authenticated_preview") throw new Error("login failed");
+    const order = await client.recharge.createOrder({
+      sessionRef: session.sessionRef!,
+      offerRef: "recharge-30",
+      idempotencyKey: "portal_create_wechat_1",
+      paymentMethod: "wechat_pay",
+    });
+    expect(order.paymentMethod).toBe("wechat_pay");
+    expect(order.nextAction?.aggregateUrl).toBe(
+      "https://agent-control.flinkvpn.com/pay/recharge/pay-wechat-1?t=synthetic-hmac",
+    );
+    expect(cognitoWriteFetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/write/v1/me/recharge/orders",
+      "tok",
+      "portal_create_wechat_1",
+      { offerRef: "recharge-30", paymentMethod: "wechat_pay" },
+    );
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("fails closed locally for a payment method the backend does not accept", async () => {
+    const { client, cognitoWriteFetch } = rechargeClient();
+    const session = await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw", humanVerification,
+    });
+    if (session.status !== "authenticated_preview") throw new Error("login failed");
+    await expect(client.recharge.createOrder({
+      sessionRef: session.sessionRef!,
+      offerRef: "recharge-30",
+      idempotencyKey: "portal_create_paypal_1",
+      paymentMethod: "paypal",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+    expect(cognitoWriteFetch).not.toHaveBeenCalled();
+  });
+});

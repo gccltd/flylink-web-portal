@@ -18,6 +18,7 @@ import {
   formatPortalRechargeCheckoutAmount,
   formatPortalRechargeCountdown,
   formatPortalRechargeDateTime,
+  portalRechargePaymentMethodIconAsset,
   portalRechargePaymentMethodLabel,
 } from "./portal-recharge-presentation";
 import { canContinuePortalRechargeOrder } from "./portal-recharge-payment-handoff";
@@ -40,6 +41,7 @@ function statusMeta(
   zh: boolean,
   paidCoinUnits: number,
   paymentMethod?: string,
+  hasAggregateUrl = false,
 ): RechargeStatusMeta {
   const labels: Record<
     NonNullable<PortalRechargeModel["activeOrder"]>["status"],
@@ -52,9 +54,13 @@ function statusMeta(
     },
     entry_ready: {
       title: zh ? "等待付款" : "Waiting for payment",
-      description: paymentMethod === "alipay"
-        ? zh ? "请使用支付宝扫描下方二维码完成支付" : "Scan the QR code below with Alipay to pay"
-        : zh ? "即将跳转支付页面" : "You will be redirected to the payment page",
+      description: hasAggregateUrl
+        ? zh ? "请使用支付宝或微信扫描下方二维码完成支付" : "Scan the QR code below with Alipay or WeChat to pay"
+        : paymentMethod === "alipay"
+          ? zh ? "请使用支付宝扫描下方二维码完成支付" : "Scan the QR code below with Alipay to pay"
+          : paymentMethod === "wechat_pay"
+            ? zh ? "请使用微信扫描下方二维码完成支付" : "Scan the QR code below with WeChat to pay"
+            : zh ? "即将跳转支付页面" : "You will be redirected to the payment page",
       tone: "neutral",
     },
     pending: {
@@ -176,14 +182,16 @@ function PortalRechargeWaitingCard({
   );
 }
 
-// The provider entry URL (XSD code_url) is the scannable payment
-// payload itself, same as the legacy BWH flow encoded checkoutUrl
+// The scannable payload is the aggregate cashier URL when the
+// backend issued one (both Alipay and WeChat can scan it; the
+// aggregate page routes by UA), otherwise the provider entry URL
+// (XSD code_url), same as the legacy BWH flow encoded checkoutUrl
 // into the QR. Render it directly in the dialog so paying never
 // requires leaving for an external page first. Memoized and keyed only
 // on the URL: parent re-renders (polls, countdown) must not regenerate
 // the QR code. The white card and padding around the image are the
 // QR quiet zone — never a gradient, transparency, blur or crop.
-const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh }: { url: string; zh: boolean }) {
+const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt }: { url: string; zh: boolean; alt: string }) {
   const [dataUri, setDataUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -211,7 +219,7 @@ const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh }: { url: stri
   return (
     <figure className="portal-recharge-checkout__qr">
       <img
-        alt={zh ? "支付宝收款码" : "Alipay payment QR code"}
+        alt={alt}
         height={224}
         src={dataUri}
         width={224}
@@ -235,12 +243,22 @@ export function PortalRechargeDialog({
   const [copiedOrderRef, setCopiedOrderRef] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canPay = Boolean(order && canContinuePortalRechargeOrder(order));
-  const meta = order ? statusMeta(order.status, zh, order.expectedPaidCoinUnits, order.paymentMethod) : null;
+  const aggregateUrl = order?.nextAction?.aggregateUrl;
+  const meta = order
+    ? statusMeta(order.status, zh, order.expectedPaidCoinUnits, order.paymentMethod, Boolean(aggregateUrl))
+    : null;
   const Icon = meta ? statusIcon(meta.tone) : null;
   const delayed = model.error === "delayed";
   const pending = !delayed
     && (order?.status === "pending" || order?.status === "payment_verified");
-  const isWaitingAlipay = Boolean(order && order.status === "entry_ready" && order.paymentMethod === "alipay");
+  const isQrMethod = order?.paymentMethod === "alipay" || order?.paymentMethod === "wechat_pay";
+  const isWaitingQr = Boolean(order && order.status === "entry_ready" && isQrMethod);
+  const methodIcon = order ? portalRechargePaymentMethodIconAsset(order.paymentMethod) : null;
+  const methodLabel = order ? portalRechargePaymentMethodLabel(order.paymentMethod, locale) : "";
+  // 打开支付宝支付 / 打开微信支付 (the WeChat label already ends in 支付).
+  const openMethodLabel = zh
+    ? `打开${order?.paymentMethod === "alipay" ? "支付宝支付" : methodLabel}`
+    : `Open ${methodLabel} to pay`;
 
   useEffect(() => {
     setCopiedOrderRef(false);
@@ -308,7 +326,7 @@ export function PortalRechargeDialog({
               {zh ? `充值 ${order.expectedPaidCoinUnits} Coins` : `Recharge ${order.expectedPaidCoinUnits} Coins`}
             </span>
           </div>
-          {isWaitingAlipay ? (
+          {isWaitingQr ? (
             <PortalRechargeWaitingCard meta={meta} order={order} zh={zh} />
           ) : (
             <div
@@ -331,31 +349,48 @@ export function PortalRechargeDialog({
               ) : null}
             </div>
           )}
-          {canPay && order.paymentMethod === "alipay" && order.nextAction ? (
+          {canPay && isQrMethod && order.nextAction ? (
             <div className="portal-recharge-checkout__qr-card">
               <div className="portal-recharge-checkout__qr-title">
-                <img alt="" aria-hidden="true" src={portalAssetPath("payment-alipay-icon.png")} />
-                <span>{zh ? "支付宝扫码支付" : "Scan with Alipay"}</span>
+                {methodIcon ? <img alt="" aria-hidden="true" src={portalAssetPath(methodIcon)} /> : null}
+                <span>{aggregateUrl
+                  ? zh ? "支付宝 / 微信扫码支付" : "Scan with Alipay or WeChat"
+                  : order.paymentMethod === "wechat_pay"
+                    ? zh ? "微信扫码支付" : "Scan with WeChat"
+                    : zh ? "支付宝扫码支付" : "Scan with Alipay"}</span>
               </div>
-              <PortalRechargeQr url={order.nextAction.url} zh={zh} />
+              <PortalRechargeQr
+                url={aggregateUrl ?? order.nextAction.url}
+                zh={zh}
+                alt={aggregateUrl
+                  ? zh ? "支付宝或微信收款码" : "Alipay or WeChat payment QR code"
+                  : order.paymentMethod === "wechat_pay"
+                    ? zh ? "微信收款码" : "WeChat payment QR code"
+                    : zh ? "支付宝收款码" : "Alipay payment QR code"}
+              />
               <p className="portal-recharge-checkout__qr-hint">
-                {zh ? "打开支付宝，使用「扫一扫」完成付款" : "Open Alipay and scan to complete payment"}
+                {aggregateUrl
+                  ? zh ? "打开支付宝或微信，使用「扫一扫」完成付款" : "Open Alipay or WeChat and scan to complete payment"
+                  : order.paymentMethod === "wechat_pay"
+                    ? zh ? "打开微信，使用「扫一扫」完成付款" : "Open WeChat and scan to complete payment"
+                    : zh ? "打开支付宝，使用「扫一扫」完成付款" : "Open Alipay and scan to complete payment"}
               </p>
             </div>
           ) : null}
           {canPay ? (
             <button type="button" disabled={model.busy} aria-busy={model.busy ? "true" : undefined}
-              aria-label={order.paymentMethod === "alipay"
-                ? zh ? "打开支付宝支付，继续本次充值" : "Open Alipay to pay, continue this recharge"
+              aria-label={isQrMethod
+                ? zh ? `${openMethodLabel}，继续本次充值` : `${openMethodLabel}, continue this recharge`
                 : zh ? "继续支付" : "Continue payment"}
-              className={order.paymentMethod === "alipay"
-                ? "portal-recharge-pay-button portal-recharge-pay-button--alipay portal-recharge-checkout__pay"
+              className={isQrMethod
+                ? `portal-recharge-pay-button portal-recharge-pay-button--${order.paymentMethod} portal-recharge-checkout__pay`
                 : "portal-recharge-pay-button portal-recharge-checkout__pay"}
               onClick={() => model.continueOrderPayment(order)}>
-              {order.paymentMethod === "alipay" ? <img alt="" aria-hidden="true" src={portalAssetPath("payment-alipay-icon.png")} /> : null}
-              {order.paymentMethod === "alipay" ? zh ? "打开支付宝支付" : "Open Alipay to pay"
+              {isQrMethod && methodIcon ? <img alt="" aria-hidden="true" src={portalAssetPath(methodIcon)} /> : null}
+              {isQrMethod
+                ? openMethodLabel
                 : zh ? "继续支付" : "Continue payment"}
-              {order.paymentMethod === "alipay" ? <ExternalLink aria-hidden="true" /> : null}
+              {isQrMethod ? <ExternalLink aria-hidden="true" /> : null}
             </button>
           ) : null}
           {order.status === "credited" ? (

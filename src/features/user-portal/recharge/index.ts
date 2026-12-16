@@ -6,13 +6,18 @@ export {
 export type {
   PortalRechargeClient,
   PortalRechargeClientErrorCode,
+  PortalRechargeNextAction,
   PortalRechargeOffer,
   PortalRechargeOrder,
   PortalRechargeOrderStatus,
+  PortalRechargePaymentMethod,
   PortalRechargeTrustedActionOriginsByAdapter,
 } from "./portal-recharge-client";
 export { PortalRechargeDialog } from "./portal-recharge-dialog";
-export { PortalRechargeOffers } from "./portal-recharge-offers";
+export {
+  PortalRechargeOffers,
+  PortalRechargePaymentMethodSwitch,
+} from "./portal-recharge-offers";
 export type { PortalRechargeOffersProps } from "./portal-recharge-offers";
 export {
   clearPortalRechargeReturn,
@@ -24,6 +29,7 @@ export type { PortalRechargeReturnIntent } from "./portal-recharge-return";
 export {
   canContinuePortalRechargeOrder,
   handoffPortalRechargeOrderToPayment,
+  portalRechargePaymentTargetUrl,
 } from "./portal-recharge-payment-handoff";
 export type { PortalRechargePaymentRedirectResult } from "./portal-recharge-payment-handoff";
 export { usePortalRecharge } from "./use-portal-recharge";
