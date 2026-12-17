@@ -702,7 +702,7 @@
   background: #f3f7ff;
   color: #155cff;
   padding: 10px 12px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -739,7 +739,7 @@
 
 .portal-v2-shell .portal-referral-rules-more summary {
   color: #155cff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
