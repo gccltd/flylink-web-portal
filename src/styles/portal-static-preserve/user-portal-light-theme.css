@@ -268,8 +268,7 @@
 /* ---- Badge / status ---- */
 .portal-v2-shell :is(
   .portal-marketplace-card__badge,
-  .portal-giftcard-claim__badge,
-  .portal-referral-hero__badge
+  .portal-giftcard-claim__badge
 ) {
   border-radius: 999px;
   background: var(--portal-brand);

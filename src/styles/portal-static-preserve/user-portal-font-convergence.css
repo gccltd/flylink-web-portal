@@ -199,12 +199,12 @@
   }
 }
 
-/* Referral centre: primary action 16, stat values are title-tier numbers. */
+/* Referral page: primary action 16, overview values are title-tier numbers. */
 .portal-v2-shell .portal-referral-btn--primary {
   font-size: var(--portal-font-subtitle) !important;
 }
 
-.portal-v2-shell .portal-referral-stat dd {
+.portal-v2-shell .portal-referral-overview__stats dd {
   font-size: var(--portal-font-title) !important;
 }
 

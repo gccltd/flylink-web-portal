@@ -29,12 +29,12 @@ test("loads actual referral metrics and creates one reusable link only after a c
   const api = client();
   render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
   expect(screen.getByRole("status")).toHaveTextContent("正在加载推荐奖励");
-  expect(await screen.findByText("8")).toBeInTheDocument();
-  expect(screen.getByText("首次充值人数")).toBeInTheDocument();
+  expect((await screen.findAllByText("8")).length).toBeGreaterThan(0);
+  expect(screen.getAllByText("首次充值").length).toBeGreaterThan(0);
   expect(screen.queryByText("归因消费")).not.toBeInTheDocument();
   expect(api.createLink).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
-  expect(await screen.findByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
+  expect(await screen.findByRole("textbox", { name: "专属邀请链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: "复制邀请链接" }));
   expect(await screen.findByText("链接已复制")).toBeInTheDocument();
   expect(copyText).toHaveBeenCalledWith(`https://flinkvpn.com${linkPath}`);
@@ -52,7 +52,7 @@ test("unavailable source does not fabricate zero metrics or expose backend error
   expect(screen.queryByText("8")).not.toBeInTheDocument();
   api.getProfile.mockResolvedValue(profile);
   fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-  expect(await screen.findByText("8")).toBeInTheDocument();
+  expect((await screen.findAllByText("8")).length).toBeGreaterThan(0);
 });
 
 test("missing attribution window keeps creation disabled without inventing a window or rewards", async () => {
@@ -74,18 +74,18 @@ test.each(["zh", "en"] as const)("distribution-only %s renders genuine registrat
   };
   const zh = locale === "zh";
   render(<ReferralRewardsPanel locale={locale} referralClient={api} sessionRef="session_test" onOpenWallet={vi.fn()} />);
-  expect(await screen.findByText("8")).toBeInTheDocument();
+  expect((await screen.findAllByText("8")).length).toBeGreaterThan(0);
   expect(screen.getByText(zh ? "邀请好友注册，共享稳定高速的网络加速体验。" : "Invite friends to register and share fast, stable network acceleration.")).toBeInTheDocument();
   expect(screen.getByText(zh ? "奖励活动暂未开放。" : "The reward program is not open yet.")).toBeInTheDocument();
   expect(screen.getByText(zh ? "好友需在访问链接后 14 天内注册。" : "Friends must register within 14 days of visiting the link.")).toBeInTheDocument();
   expect(document.querySelectorAll("dd")).toHaveLength(1);
-  expect(screen.queryByText(zh ? "首次充值人数" : "First recharges")).not.toBeInTheDocument();
+  expect(screen.queryByText(zh ? "首次充值" : "First recharges")).not.toBeInTheDocument();
   expect(screen.queryByText(/Coins|10%|25%/)).not.toBeInTheDocument();
   expect(screen.queryByText(zh ? "部分奖励正在核对，确认后将更新。" : "Some rewards are being reviewed and will update after confirmation.")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: zh ? "查看钱包明细" : "View Wallet activity" })).not.toBeInTheDocument();
   const generate = screen.getByRole("button", { name: zh ? "生成推荐链接" : "Create referral link" });
   expect(generate).toBeEnabled(); fireEvent.click(generate);
-  expect(await screen.findByRole("textbox", { name: zh ? "我的推荐链接" : "My referral link" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
+  expect(await screen.findByRole("textbox", { name: zh ? "专属邀请链接" : "Your invitation link" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   fireEvent.click(screen.getByRole("button", { name: zh ? "复制邀请链接" : "Copy invitation link" }));
   expect(await screen.findByText(zh ? "链接已复制" : "Link copied")).toBeInTheDocument();
   expect(copyText).toHaveBeenCalledWith(`https://flinkvpn.com${linkPath}`);
@@ -111,7 +111,7 @@ test("changing cookie-session generation immediately removes the previous link a
   const pending = deferred<typeof performance>();
   api.getProfile.mockResolvedValue({ ...profile, linkPath });
   const view = render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="portal_browser_session" sessionGeneration={1} />);
-  await screen.findByRole("textbox", { name: "我的推荐链接" });
+  await screen.findByRole("textbox", { name: "专属邀请链接" });
   api.getPerformance.mockReturnValue(pending.promise);
   view.rerender(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="portal_browser_session" sessionGeneration={2} />);
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -134,15 +134,15 @@ test("an older refresh cannot overwrite a successfully generated link", async ()
   const api = client();
   const oldProfile = deferred<typeof profile>();
   render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" />);
-  await screen.findByText("8");
+  await screen.findAllByText("8");
   api.getProfile.mockReturnValueOnce(oldProfile.promise);
   const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6000);
   fireEvent.focus(window);
   await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(2));
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
-  await screen.findByRole("textbox", { name: "我的推荐链接" });
+  await screen.findByRole("textbox", { name: "专属邀请链接" });
   await act(async () => oldProfile.resolve(profile));
-  expect(screen.getByRole("textbox", { name: "我的推荐链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
+  expect(screen.getByRole("textbox", { name: "专属邀请链接" })).toHaveValue(`https://flinkvpn.com${linkPath}`);
   now.mockRestore();
 });
 
@@ -162,10 +162,10 @@ test("a late create response cannot reveal a previous account link after switchi
   const pending = deferred<{ eligible: boolean; linkPath: string; policy: typeof policy; attributionDays: number }>();
   api.createLink.mockReturnValueOnce(pending.promise);
   const view = render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="portal_browser_session" sessionGeneration={1} />);
-  await screen.findByText("8");
+  await screen.findAllByText("8");
   fireEvent.click(screen.getByRole("button", { name: "生成推荐链接" }));
   view.rerender(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="portal_browser_session" sessionGeneration={2} />);
-  await screen.findByText("8");
+  await screen.findAllByText("8");
   await act(async () => pending.resolve({ ...profile, linkPath }));
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByText("推荐链接已生成，可复制分享。")).not.toBeInTheDocument();
@@ -194,26 +194,35 @@ test("system share lives inside the share modal and AbortError stays silent", as
   expect(screen.queryByText("分享失败，可复制链接分享。")).not.toBeInTheDocument();
 });
 
-test("renders the rewards-center hero, four stat cards, estimator and six rules from the live policy", async () => {
+test("renders the two-column invitation page from the live policy without fabricated records", async () => {
   const api = client();
   api.getProfile.mockResolvedValue({ ...profile, linkPath });
   render(<ReferralRewardsPanel locale="zh" referralClient={api} sessionRef="session_test" onOpenWallet={vi.fn()} />);
-  expect(await screen.findByRole("heading", { name: "邀请好友，共享奖励" })).toBeInTheDocument();
-  expect(screen.getByText("邀请奖励中心")).toBeInTheDocument();
-  expect(screen.getByText("10%")).toBeInTheDocument();
-  expect(screen.getByText("有效注册")).toBeInTheDocument();
-  expect(screen.getByText("8")).toBeInTheDocument();
-  expect(screen.getByText("首次充值人数")).toBeInTheDocument();
-  expect(screen.getByText("2")).toBeInTheDocument();
-  expect(screen.getByText("待确认奖励")).toBeInTheDocument();
-  expect(screen.getByText("7 Coins")).toBeInTheDocument();
-  expect(screen.getByText("可用奖励")).toBeInTheDocument();
+  await screen.findByRole("heading", { name: "专属邀请链接" });
+  expect(screen.getByRole("heading", { name: "推荐邀请" })).toBeInTheDocument();
+  expect(screen.queryByText("邀请好友，共享奖励")).not.toBeInTheDocument();
+  expect(screen.queryByText("邀请奖励中心")).not.toBeInTheDocument();
+  expect(screen.getAllByText("10%").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("有效注册").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("8").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("首次充值").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("2").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("转化率").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("25%").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("待确认奖励").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("7 Coins").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("可用奖励").length).toBeGreaterThan(0);
   expect(screen.getByText("3 Coins")).toBeInTheDocument();
   expect(screen.getByText("好友首充合计：100 Coins")).toBeInTheDocument();
   expect(screen.getByText("已撤销奖励：1 Coins")).toBeInTheDocument();
-  expect(screen.getByText("分享链接")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "专属邀请链接" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "邀请记录" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("当前仅提供汇总数据，暂无逐条邀请明细。")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "奖励记录" }));
+  expect(screen.getByText("当前仅提供汇总数据，暂无逐条奖励明细。")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "查看钱包明细" })).toBeInTheDocument();
+  expect(screen.getByText("分享邀请链接")).toBeInTheDocument();
   expect(screen.getByText("好友注册")).toBeInTheDocument();
-  expect(screen.getByText("首次充值")).toBeInTheDocument();
   expect(screen.getByText("获得 Coins 奖励")).toBeInTheDocument();
   expect(screen.getByText("奖励观察期为 7 天，通过核验后转为可用 Coins，不会立即到账。")).toBeInTheDocument();
   expect(screen.getByText("好友通过链接注册并完成首次充值，你可获得其充值 Coins 的 10% 作为奖励。")).toBeInTheDocument();
@@ -222,7 +231,6 @@ test("renders the rewards-center hero, four stat cards, estimator and six rules 
   expect(screen.getByText("奖励仅限首次充值，不重复计算。")).toBeInTheDocument();
   expect(screen.getByText("退款可能撤销相应奖励。")).toBeInTheDocument();
   expect(screen.getByText("待确认奖励暂不可消费。")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "查看钱包明细" })).toBeInTheDocument();
   const amount = screen.getByLabelText("好友首充金额（Coins）");
   expect(amount).toHaveValue(100);
   expect(screen.getByText("10 Coins")).toBeInTheDocument();

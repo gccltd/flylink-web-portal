@@ -242,19 +242,44 @@
   color: #57606a;
 }
 
-/* Referral rewards center (concept 2026-12-11). Flat page: no outer box.
-   One blurred layer only — the QR/share modal backdrop. All motion 200ms. */
+/* Referral invitations (two-column redesign 2026-12-16). White SaaS page:
+   left 65% data/link/records, right 35% rate/steps/estimate/rules, one
+   divider, no marketing banner, no stat cards, no purple. Colours per
+   spec: bg #FFFFFF, brand #155CFF, title #17233B, body #46536A,
+   aux #8A94A6, divider #E8ECF2, light blue #F3F7FF, light grey #F7F9FC. */
 .portal-v2-shell .portal-referral-center {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
+  background: #ffffff;
+  color: #46536a;
+  font-size: 14px;
+  line-height: 1.6;
 }
 
-.portal-v2-shell .portal-referral-center__fallback-title {
+.portal-v2-shell .portal-referral-center__fallback-title,
+.portal-v2-shell .portal-referral-head h1 {
   margin: 0;
-  font-family: var(--portal-font-display);
+  color: #17233b;
   font-size: 24px;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.portal-v2-shell .portal-referral-head {
+  display: grid;
+  gap: 6px;
+}
+
+.portal-v2-shell .portal-referral-head p {
+  margin: 0;
+  color: #8a94a6;
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-referral-head__rate {
+  color: #155cff;
+  font-weight: 700;
 }
 
 .portal-v2-shell .portal-referral-center__notice {
@@ -266,230 +291,184 @@
 
 .portal-v2-shell .portal-referral-center button:focus-visible,
 .portal-v2-shell .portal-referral-center input:focus-visible,
+.portal-v2-shell .portal-referral-center summary:focus-visible,
 .portal-v2-shell .portal-referral-dialog a:focus-visible {
-  outline: 3px solid var(--portal-commerce-focus-accent);
+  outline: 2px solid #155cff;
   outline-offset: 2px;
 }
 
-.portal-v2-shell .portal-referral-hero {
+.portal-v2-shell .portal-referral-columns {
   display: grid;
-  grid-template-columns: minmax(0, 65%) minmax(0, 35%);
-  align-items: center;
-  min-height: 200px;
-  overflow: hidden;
-  border: 1px solid #30363d;
-  border-radius: 20px;
-  background: linear-gradient(100deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
-  padding: 24px 28px;
-}
-
-.portal-v2-shell .portal-referral-hero__copy {
-  display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  column-gap: 32px;
+  align-items: start;
   min-width: 0;
 }
 
-.portal-v2-shell .portal-referral-hero__badge {
-  display: inline-flex;
+.portal-v2-shell .portal-referral-columns--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.portal-v2-shell .portal-referral-main {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-referral-aside {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  border-left: 1px solid #e8ecf2;
+  padding-left: 32px;
+}
+
+.portal-v2-shell .portal-referral-overview {
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  border: 1px solid #e8ecf2;
+  border-radius: 12px;
+  background: #f7f9fc;
+  padding: 18px 20px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-referral-overview__available {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  justify-self: start;
+  gap: 14px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #f3f7ff;
+  padding: 10px 18px 10px 14px;
+}
+
+.portal-v2-shell .portal-referral-overview__icon {
+  display: grid;
+  place-items: center;
+  color: #155cff;
+}
+
+.portal-v2-shell .portal-referral-overview__available p {
   margin: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #eef2ff;
-  padding: 6px 12px;
+  color: #8a94a6;
   font-size: 13px;
-  font-weight: 700;
 }
 
-.portal-v2-shell .portal-referral-hero__title {
-  margin: 0;
-  color: #eef2ff;
-  font-family: var(--portal-font-display);
+.portal-v2-shell .portal-referral-overview__available strong {
+  color: #155cff;
   font-size: 32px;
-  line-height: 1.2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
-.portal-v2-shell .portal-referral-hero__subtitle {
-  margin: 0;
-  color: #c7d2fe;
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.portal-v2-shell .portal-referral-hero__rate {
-  background: linear-gradient(90deg, #a5b4fc, #ddd6fe);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.portal-v2-shell .portal-referral-hero__art {
-  min-width: 0;
-  justify-self: end;
-  width: min(100%, 320px);
-}
-
-.portal-v2-shell .portal-referral-hero__art svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.portal-v2-shell .portal-referral-stats {
+.portal-v2-shell .portal-referral-overview__stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  flex: 1;
   margin: 0;
-}
-
-.portal-v2-shell .portal-referral-stat {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-height: 108px;
-  min-width: 0;
-  border: 1px solid #30363d;
-  border-radius: 16px;
-  background: #161b22;
-  padding: 18px;
-  transition: border-color 200ms ease, box-shadow 200ms ease;
-}
-
-.portal-v2-shell .portal-referral-stat:hover {
-  border-color: #4f46e5;
-  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.18);
-}
-
-.portal-v2-shell .portal-referral-stat__icon {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: rgba(124, 58, 237, 0.22);
-  color: #a78bfa;
-}
-
-.portal-v2-shell .portal-referral-stat:nth-child(2) .portal-referral-stat__icon {
-  background: rgba(37, 99, 235, 0.22);
-  color: #60a5fa;
-}
-
-.portal-v2-shell .portal-referral-stat:nth-child(3) .portal-referral-stat__icon {
-  background: rgba(217, 119, 6, 0.22);
-  color: #fbbf24;
-}
-
-.portal-v2-shell .portal-referral-stat:nth-child(4) .portal-referral-stat__icon {
-  background: rgba(124, 58, 237, 0.28);
-  color: #c4b5fd;
-}
-
-.portal-v2-shell .portal-referral-stat__body {
-  display: grid;
-  gap: 6px;
   min-width: 0;
 }
 
-.portal-v2-shell .portal-referral-stat dt {
-  color: #8b949e;
+.portal-v2-shell .portal-referral-overview__stats > div {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  border-left: 1px solid #e8ecf2;
+  padding: 4px 16px;
+  min-width: 0;
+}
+
+.portal-v2-shell .portal-referral-overview__stats--single > div {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.portal-v2-shell .portal-referral-overview__stats dt {
+  color: #8a94a6;
   font-size: 13px;
-  font-weight: 700;
+  white-space: nowrap;
 }
 
-.portal-v2-shell .portal-referral-stat dd {
+.portal-v2-shell .portal-referral-overview__stats dd {
   margin: 0;
-  color: #f0f6fc;
-  font-size: 30px;
-  font-weight: 800;
+  color: #17233b;
+  font-size: 20px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
 .portal-v2-shell .portal-referral-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 24px;
-  margin-top: 12px;
-  color: #8b949e;
+  gap: 6px 24px;
+  margin-top: -14px;
+  color: #8a94a6;
   font-size: 13px;
 }
 
-.portal-v2-shell .portal-referral-card {
+.portal-v2-shell .portal-referral-section {
   display: grid;
-  gap: 14px;
-  min-width: 0;
-  border: 1px solid #30363d;
-  border-radius: 16px;
-  background: #161b22;
-  padding: 20px;
-}
-
-.portal-v2-shell .portal-referral-card__head {
-  display: grid;
-  gap: 6px;
+  gap: 12px;
   min-width: 0;
 }
 
-.portal-v2-shell .portal-referral-card__head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.portal-v2-shell .portal-referral-section h2 {
   margin: 0;
-  color: #f0f6fc;
+  color: #17233b;
   font-size: 16px;
+  font-weight: 600;
   line-height: 1.35;
 }
 
-.portal-v2-shell .portal-referral-card__head h2 svg {
-  flex: 0 0 auto;
-  color: #a78bfa;
-}
-
-.portal-v2-shell .portal-referral-card__head p,
-.portal-v2-shell .portal-referral-card > p {
+.portal-v2-shell .portal-referral-section__desc,
+.portal-v2-shell .portal-referral-note {
   margin: 0;
-  color: #8b949e;
+  color: #8a94a6;
   font-size: 13px;
   line-height: 1.55;
 }
 
-.portal-v2-shell .portal-referral-link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-width: 0;
-}
-
 .portal-v2-shell .portal-referral-link-box {
   display: flex;
-  flex: 1 1 240px;
   align-items: center;
   min-width: 0;
-  border: 1px solid #30363d;
-  border-radius: 10px;
-  background: #0d1117;
-  padding: 0 12px;
+  border: 1px solid #e8ecf2;
+  border-radius: 9px;
+  background: #ffffff;
+  padding: 0 14px;
+}
+
+.portal-v2-shell .portal-referral-center .portal-referral-link-box input,
+.portal-v2-shell .portal-referral-center .portal-referral-estimate__input-wrap input {
+  border: 0;
+  box-shadow: none;
+  outline: none;
 }
 
 .portal-v2-shell .portal-referral-link-box input {
   flex: 1;
   min-width: 0;
-  height: 46px;
+  height: 44px;
   overflow: hidden;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: #46536a;
   font: inherit;
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.portal-v2-shell .portal-referral-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .portal-v2-shell .portal-referral-btn {
@@ -497,14 +476,14 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 46px;
-  border-radius: 10px;
-  padding: 10px 18px;
+  min-height: 42px;
+  border-radius: 9px;
+  padding: 9px 18px;
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition: filter 200ms ease, background-color 200ms ease, border-color 200ms ease, opacity 200ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, opacity 200ms ease;
 }
 
 .portal-v2-shell .portal-referral-btn:disabled {
@@ -513,36 +492,113 @@
 }
 
 .portal-v2-shell .portal-referral-btn--primary {
-  border: 1px solid transparent;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  border: 1px solid #155cff;
+  background: #155cff;
   color: #ffffff;
 }
 
 .portal-v2-shell .portal-referral-btn--primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: #0f4ad6;
 }
 
 .portal-v2-shell .portal-referral-btn--secondary {
-  border: 1px solid #30363d;
-  background: transparent;
-  color: #f0f6fc;
+  border: 1px solid #e8ecf2;
+  background: #ffffff;
+  color: #46536a;
 }
 
 .portal-v2-shell .portal-referral-btn--secondary:hover:not(:disabled) {
-  border-color: #4f46e5;
+  border-color: #155cff;
+  color: #155cff;
 }
 
-.portal-v2-shell .portal-referral-flow {
+.portal-v2-shell .portal-referral-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid #e8ecf2;
+}
+
+.portal-v2-shell .portal-referral-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #46536a;
+  padding: 8px 2px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.portal-v2-shell .portal-referral-tabs button.is-active {
+  border-bottom-color: #155cff;
+  color: #155cff;
+}
+
+.portal-v2-shell .portal-referral-record-rows {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  margin: 0;
+}
+
+.portal-v2-shell .portal-referral-record-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  min-width: 0;
+  border-bottom: 1px solid #e8ecf2;
+  padding: 11px 4px;
+}
+
+.portal-v2-shell .portal-referral-record-rows dt {
+  color: #8a94a6;
+  font-size: 13px;
+}
+
+.portal-v2-shell .portal-referral-record-rows dd {
+  margin: 0;
+  color: #17233b;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-v2-shell .portal-referral-records [role="tabpanel"] {
+  display: grid;
+  gap: 12px;
+}
+
+.portal-v2-shell .portal-referral-wallet-link {
+  justify-self: start;
+}
+
+.portal-v2-shell .portal-referral-rate {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-radius: 12px;
+  background: #f3f7ff;
+  padding: 18px 20px;
+}
+
+.portal-v2-shell .portal-referral-rate strong {
+  color: #155cff;
+  font-size: 42px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.portal-v2-shell .portal-referral-rate p {
+  margin: 0;
+  border-left: 1px solid #dbe6fb;
+  padding-left: 20px;
+  color: #46536a;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .portal-v2-shell .portal-referral-steps {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -550,48 +606,50 @@
 
 .portal-v2-shell .portal-referral-step {
   position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  min-width: 0;
-  text-align: center;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 20px;
+}
+
+.portal-v2-shell .portal-referral-step:last-child {
+  padding-bottom: 0;
+}
+
+.portal-v2-shell .portal-referral-step::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 38px;
+  bottom: 2px;
+  border-left: 1px solid #e8ecf2;
+}
+
+.portal-v2-shell .portal-referral-step:last-child::before {
+  display: none;
 }
 
 .portal-v2-shell .portal-referral-step__icon {
   display: grid;
+  flex: 0 0 auto;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 35px;
+  height: 35px;
   border-radius: 50%;
-  background: rgba(124, 58, 237, 0.2);
-  color: #a78bfa;
+  background: #f3f7ff;
+  color: #155cff;
 }
 
 .portal-v2-shell .portal-referral-step__label {
   margin: 0;
-  color: #f0f6fc;
+  color: #17233b;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .portal-v2-shell .portal-referral-step__desc {
-  margin: 0;
-  color: #8b949e;
+  margin: 2px 0 0;
+  color: #8a94a6;
   font-size: 12px;
-  line-height: 1.5;
-}
-
-.portal-v2-shell .portal-referral-step__arrow {
-  position: absolute;
-  top: 12px;
-  right: -25px;
-  color: #8b949e;
-}
-
-.portal-v2-shell .portal-referral-note {
-  margin: 0;
-  color: #8b949e;
-  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -608,44 +666,44 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  border: 1px solid #30363d;
-  border-radius: 10px;
-  background: #0d1117;
+  border: 1px solid #e8ecf2;
+  border-radius: 9px;
+  background: #ffffff;
   padding: 0 12px;
 }
 
 .portal-v2-shell .portal-referral-estimate__input-wrap input {
   flex: 1;
   min-width: 0;
-  height: 46px;
+  height: 42px;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: #17233b;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
 .portal-v2-shell .portal-referral-estimate__input-wrap span {
   flex: 0 0 auto;
-  color: #8b949e;
+  color: #8a94a6;
   font-size: 13px;
 }
 
 .portal-v2-shell .portal-referral-estimate__arrow {
   flex: 0 0 auto;
-  color: #8b949e;
+  color: #8a94a6;
 }
 
 .portal-v2-shell .portal-referral-estimate__result {
   flex: 0 0 auto;
   min-width: 104px;
-  border-radius: 10px;
-  background: rgba(124, 58, 237, 0.2);
-  color: #c4b5fd;
-  padding: 12px;
+  border-radius: 9px;
+  background: #f3f7ff;
+  color: #155cff;
+  padding: 10px 12px;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -661,44 +719,47 @@
 .portal-v2-shell .portal-referral-rule {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  color: #c9d1d9;
-  font-size: 14px;
-  line-height: 1.55;
+  gap: 9px;
+  color: #46536a;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .portal-v2-shell .portal-referral-rule__check {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
   border-radius: 50%;
-  background: rgba(124, 58, 237, 0.22);
-  color: #a78bfa;
+  background: #f3f7ff;
+  color: #155cff;
 }
 
-.portal-v2-shell .portal-referral-rules__footer {
-  display: flex;
-  justify-content: flex-end;
+.portal-v2-shell .portal-referral-rules-more summary {
+  color: #155cff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.portal-v2-shell .portal-referral-wallet-link {
-  justify-self: start;
+.portal-v2-shell .portal-referral-rules-more .portal-referral-rules {
+  margin-top: 10px;
 }
 
-/* The one shared QR/share modal: fullscreen blurred mask, large rounded
-   frosted panel. The backdrop blur lives only here, never stacked. */
+/* The one shared QR/share modal: small popover-style panel, QR never
+   occupies page space. The backdrop blur lives only here. */
 .portal-v2-shell .portal-referral-dialog .modal-backdrop {
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(23, 35, 59, 0.45);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
 
 .portal-v2-shell .portal-referral-dialog .modal-panel {
   width: min(440px, 100%);
-  border-radius: 20px;
+  border-radius: 12px;
+  background: #ffffff;
   animation: portal-referral-dialog-in 200ms ease;
 }
 
@@ -718,7 +779,7 @@
 
 .portal-v2-shell .portal-referral-dialog__qr img {
   display: block;
-  border: 1px solid #d0d7de;
+  border: 1px solid #e8ecf2;
   border-radius: 12px;
   background: #ffffff;
   padding: 8px;
@@ -731,7 +792,7 @@
 
 .portal-v2-shell .portal-referral-dialog__share-preview {
   margin: 0;
-  color: #8b949e;
+  color: #46536a;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -740,7 +801,7 @@
   margin: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
-  color: #8b949e;
+  color: #8a94a6;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -759,349 +820,73 @@
   text-decoration: none;
 }
 
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-hero {
-  border-color: #c7d2fe;
-  background: linear-gradient(100deg, #dbeafe 0%, #e9e4ff 55%, #ddd6fe 100%);
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-hero__badge {
-  background: rgba(255, 255, 255, 0.72);
-  color: #4c1d95;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-hero__title {
-  color: #1e1b4b;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-hero__subtitle {
-  color: #4338ca;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-hero__rate {
-  background: linear-gradient(90deg, #4f46e5, #7c3aed);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-card {
-  border-color: #d0d7de;
-  background: #ffffff;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat:hover {
-  border-color: #a5b4fc;
-  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.12);
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat__icon {
-  background: #ede9fe;
-  color: #7c3aed;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat:nth-child(2) .portal-referral-stat__icon {
-  background: #dbeafe;
-  color: #2563eb;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat:nth-child(3) .portal-referral-stat__icon {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat:nth-child(4) .portal-referral-stat__icon {
-  background: #ede9fe;
-  color: #6d28d9;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat dt,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-card__head p,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-card > p,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-note,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-summary,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-dialog__share-preview,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-dialog__link {
-  color: #57606a;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-stat dd,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-card__head h2,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-step__label,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-btn--secondary {
-  color: #1f2937;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-card__head h2 svg {
-  color: #7c3aed;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-link-box,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-estimate__input-wrap {
-  border-color: #d0d7de;
-  background: #f3f4f8;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-step__icon {
-  background: #ede9fe;
-  color: #7c3aed;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-step__desc,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-step__arrow,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-estimate__arrow,
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-estimate__input-wrap span {
-  color: #57606a;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-estimate__result {
-  background: #ede9fe;
-  color: #6d28d9;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-rule {
-  color: #1f2937;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-rule__check {
-  background: #ede9fe;
-  color: #7c3aed;
-}
-
-.portal-v2-shell[data-portal-theme="light"] .portal-referral-dialog .modal-panel {
-  background: rgba(255, 255, 255, 0.96);
-}
-
-@media (max-width: 1100px) {
-  .portal-v2-shell .portal-referral-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1280px) {
+  .portal-v2-shell .portal-referral-columns {
+    column-gap: 24px;
   }
 
-  .portal-v2-shell .portal-referral-flow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .portal-v2-shell .portal-referral-aside {
+    padding-left: 24px;
   }
 
-  .portal-v2-shell .portal-referral-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
+  .portal-v2-shell .portal-referral-overview {
+    flex-wrap: wrap;
   }
 
-  .portal-v2-shell .portal-referral-step__arrow {
-    display: none;
+  .portal-v2-shell .portal-referral-overview__stats {
+    flex-basis: 100%;
+  }
+
+  .portal-v2-shell .portal-referral-overview__stats > div:first-child {
+    border-left: 0;
+    padding-left: 0;
   }
 }
 
-/* Gift card public claim landing (signed-out) + confirm step. Font
-   sizes stay on the existing 13/14/15/16 tiers only. */
-.portal-giftcard-claim {
-  display: grid;
-  gap: 14px;
-  margin-bottom: 28px;
-  min-width: 0;
-}
-.portal-giftcard-claim__face {
-  display: grid;
-  gap: 12px;
-  border: 1px solid #30363d;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #161b22, #1d1430);
-  padding: 20px;
-  color: #f0f6fc;
-}
-.portal-giftcard-claim__face-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.portal-giftcard-claim__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-.portal-giftcard-claim__brand svg { color: #a78bfa; }
-.portal-giftcard-claim__badge {
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  border-radius: 999px;
-  padding: 4px 10px;
-  color: #c4b5fd;
-  font-size: 13px;
-  font-weight: 700;
-}
-.portal-giftcard-claim__kinds {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-.portal-giftcard-claim__kinds span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.portal-giftcard-claim__kinds svg { color: #a78bfa; }
-.portal-giftcard-claim__face-note {
-  margin: 0;
-  color: #8b949e;
-  font-size: 13px;
-  line-height: 1.55;
-}
-.portal-giftcard-claim__code-state {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  border: 1px solid rgba(63, 185, 80, 0.42);
-  border-radius: 10px;
-  background: rgba(46, 160, 67, 0.12);
-  padding: 12px 14px;
-  color: #56d364;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
-}
-.portal-giftcard-claim__field {
-  display: grid;
-  gap: 8px;
-  color: #8b949e;
-  font-size: 13px;
-  font-weight: 700;
-}
-.portal-giftcard-claim__field input {
-  width: 100%;
-  min-height: 46px;
-  border: 1px solid #30363d;
-  border-radius: 10px;
-  background: #0d1117;
-  color: #f0f6fc;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  box-sizing: border-box;
-}
-.portal-giftcard-claim__field-hint {
-  color: #ffa198;
-  font-size: 13px;
-  font-weight: 400;
-}
-.portal-giftcard-claim__actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.portal-giftcard-claim__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 46px;
-  border-radius: 10px;
-  padding: 10px 18px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: none;
-  box-sizing: border-box;
-}
-.portal-giftcard-claim__btn--primary {
-  border: 1px solid transparent;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
-  color: #ffffff;
-}
-.portal-giftcard-claim__btn--secondary {
-  border: 1px solid #cbd5e1;
-  background: transparent;
-  color: #0b1120;
-}
-.portal-giftcard-claim__note {
-  margin: 0;
-  color: #6b7280;
-  font-size: 13px;
-  line-height: 1.55;
-}
-.portal-giftcard-claim__register-note {
-  margin: 0 0 20px;
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  border-radius: 10px;
-  background: rgba(124, 58, 237, 0.08);
-  padding: 12px 14px;
-  color: #5b21b6;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.55;
-}
-.portal-v2-shell .portal-giftcard-confirm {
-  display: grid;
-  gap: 12px;
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  border-radius: 10px;
-  background: rgba(124, 58, 237, 0.1);
-  padding: 14px;
-}
-.portal-v2-shell .portal-giftcard-confirm p {
-  margin: 0;
-  color: #f0f6fc;
-  font-size: 14px;
-  line-height: 1.55;
-}
-.portal-v2-shell .portal-giftcard-confirm__actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.portal-v2-shell[data-portal-theme="light"] .portal-giftcard-confirm p {
-  color: #1f2937;
-}
-
-@media (max-width: 720px) {
-  .portal-v2-shell .portal-referral-hero {
+@media (max-width: 1024px) {
+  .portal-v2-shell .portal-referral-columns {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 180px;
-    padding: 20px;
+    row-gap: 28px;
   }
 
-  .portal-v2-shell .portal-referral-hero__art {
-    display: none;
-  }
-
-  .portal-v2-shell .portal-referral-hero__title {
-    font-size: 26px;
+  .portal-v2-shell .portal-referral-aside {
+    border-left: 0;
+    border-top: 1px solid #e8ecf2;
+    padding-left: 0;
+    padding-top: 24px;
   }
 }
 
 @media (max-width: 640px) {
-  .portal-v2-shell .portal-referral-stats {
-    grid-template-columns: minmax(0, 1fr);
+  .portal-v2-shell .portal-referral-overview__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
   }
 
-  .portal-v2-shell .portal-referral-flow {
-    grid-template-columns: minmax(0, 1fr);
+  .portal-v2-shell .portal-referral-overview__stats > div:nth-child(3) {
+    border-left: 0;
+    padding-left: 0;
   }
 
-  .portal-v2-shell .portal-referral-link-row .portal-referral-btn,
+  .portal-v2-shell .portal-referral-link-actions .portal-referral-btn {
+    flex: 1 1 auto;
+  }
+
   .portal-v2-shell .portal-referral-estimate__row {
     flex-wrap: wrap;
   }
 
-  .portal-v2-shell .portal-referral-rules__footer {
-    justify-content: stretch;
+  .portal-v2-shell .portal-referral-rate {
+    gap: 14px;
+    padding: 16px;
   }
 
-  .portal-v2-shell .portal-referral-rules__footer .portal-referral-btn {
-    flex: 1;
+  .portal-v2-shell .portal-referral-rate p {
+    padding-left: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .portal-v2-shell .portal-referral-stat,
   .portal-v2-shell .portal-referral-btn,
   .portal-v2-shell .portal-referral-dialog .modal-panel {
     animation: none;
