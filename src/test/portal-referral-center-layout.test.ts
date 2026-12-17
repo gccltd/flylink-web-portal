@@ -5,42 +5,50 @@ import { describe, expect, test } from "vitest";
 const stylesheet = readFileSync(resolve("src/styles/portal-static-preserve/user-portal-commerce.css"), "utf8");
 const panel = readFileSync(resolve("src/features/user-portal/referrals/portal-referral-panel.tsx"), "utf8");
 const referralCss = stylesheet.slice(
-  stylesheet.indexOf("/* Referral rewards center"),
-  stylesheet.indexOf(".portal-v2-shell .portal-commerce-layout--wallet {"),
+  stylesheet.indexOf("/* Referral invitations"),
+  stylesheet.indexOf("/* Gift card redemption split layout"),
 );
 
-describe("Referral rewards center layout contract", () => {
-  test("drops the outer commerce box and renders as a flat grid", () => {
-    expect(panel).not.toContain("portal-commerce-layout");
-    expect(referralCss).toContain(".portal-v2-shell .portal-referral-center {");
-    expect(referralCss).toContain("display: grid;");
+describe("Referral invitations two-column layout contract", () => {
+  test("drops the marketing banner, gift art and four stat cards", () => {
+    expect(panel).not.toContain("portal-referral-hero");
+    expect(panel).not.toContain("ReferralHeroArt");
+    expect(panel).not.toContain("邀请好友，共享奖励");
+    expect(referralCss).not.toContain("portal-referral-hero");
+    expect(referralCss).not.toContain("portal-referral-stat {");
+    expect(referralCss).not.toContain("#7c3aed");
+    expect(referralCss).not.toContain("linear-gradient");
   });
 
-  test("hero is 180-220px with a 65/35 split and no clipped art", () => {
-    expect(referralCss).toContain("min-height: 200px;");
-    expect(referralCss).toContain("grid-template-columns: minmax(0, 65%) minmax(0, 35%);");
-    expect(referralCss).toContain("overflow: hidden;");
+  test("white SaaS page, left 65 / right 35 with one divider", () => {
+    expect(referralCss).toContain("background: #ffffff;");
+    expect(referralCss).toContain("grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);");
+    expect(referralCss).toContain("column-gap: 32px;");
+    expect(referralCss).toContain("border-left: 1px solid #e8ecf2;");
+    expect(referralCss).toContain("#155cff");
+    expect(panel).toContain("portal-referral-main");
+    expect(panel).toContain("portal-referral-aside");
   });
 
-  test("four stat cards use tabular figures at 28-32px, never a code font", () => {
+  test("overview is one integrated band with tabular figures", () => {
+    expect(referralCss).toContain(".portal-v2-shell .portal-referral-overview {");
     expect(referralCss).toContain("grid-template-columns: repeat(4, minmax(0, 1fr));");
-    expect(referralCss).toContain("min-height: 108px;");
-    expect(referralCss).toContain("font-size: 30px;");
     expect(referralCss).toContain("font-variant-numeric: tabular-nums;");
     expect(referralCss).not.toContain("var(--portal-font-mono)");
   });
 
-  test("flow is 70:30 on wide screens, two columns mid, stacked narrow", () => {
-    expect(referralCss).toContain("grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);");
-    expect(referralCss).toContain("@media (max-width: 1100px)");
-    expect(referralCss).toContain("grid-template-columns: repeat(2, minmax(0, 1fr));");
-    expect(referralCss).toContain("@media (max-width: 640px)");
-    expect(referralCss).toContain("grid-template-columns: minmax(0, 1fr);");
+  test("records are tabs over real aggregates only, never fabricated rows", () => {
+    expect(panel).toContain('role="tablist"');
+    expect(panel).toContain("暂无逐条邀请明细");
+    expect(panel).toContain("暂无逐条奖励明细");
+    expect(panel).not.toContain("test***@gmail.com");
   });
 
-  test("primary action is a blue-purple gradient at 44-48px", () => {
-    expect(referralCss).toContain("background: linear-gradient(135deg, #4f46e5, #7c3aed);");
-    expect(referralCss).toContain("min-height: 46px;");
+  test("stacks on tablet/mobile, primary action is brand blue", () => {
+    expect(referralCss).toContain("@media (max-width: 1024px)");
+    expect(referralCss).toContain("@media (max-width: 640px)");
+    expect(referralCss).toContain("grid-template-columns: minmax(0, 1fr);");
+    expect(referralCss).toContain("background: #155cff;");
   });
 
   test("only the shared modal backdrop blurs; motion stays light and finite", () => {

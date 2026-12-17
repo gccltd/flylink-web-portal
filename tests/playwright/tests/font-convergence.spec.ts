@@ -165,7 +165,7 @@ const VIEWS: Record<string, RegExp> = {
   marketplace: /套餐商城/,
   wallet: /Coins 钱包|钱包使用指南/,
   orders: /订单流水/,
-  referrals: /邀请好友，共享奖励/,
+  referrals: /推荐邀请/,
   redeem: /领取礼品卡/,
   start: /使用 Coins 购买并完成交付后|只需几分钟，我们将一步步指引您完成配置/,
   profile: /账户与安全/,
@@ -245,11 +245,11 @@ test('peer buttons and descriptions share sizes across pages', async ({ page }) 
   expect((await fontOf(page, '.portal-order-table-wrap th'))?.size).toBe(12);
 
   await page.goto('/web/?v=referrals#portal=referrals', { waitUntil: 'load' });
-  await expect(page.getByText('邀请好友，共享奖励')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('推荐邀请', { exact: true })).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(1000);
   expect((await fontOf(page, '.portal-referral-btn--primary'))?.size).toBe(16);
   expect((await fontOf(page, '.portal-referral-btn--secondary'))?.size).toBe(14);
-  expect((await fontOf(page, '.portal-referral-stat dd'))?.size).toBe(20);
+  expect((await fontOf(page, '.portal-referral-overview__stats dd'))?.size).toBe(20);
   expect((await fontOf(page, '.portal-referral-summary span'))?.size).toBe(14);
 
   await page.goto('/web/?v=redeem#portal=redeem', { waitUntil: 'load' });

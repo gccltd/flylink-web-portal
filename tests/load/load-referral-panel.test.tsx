@@ -107,15 +107,15 @@ describe("referral panel load states", () => {
       profileGate.resolve(PROFILE);
       performanceGate.resolve(PERFORMANCE);
     });
-    await screen.findByText("邀请好友，共享奖励");
+    await screen.findByText("推荐邀请");
   });
 
-  test("success: ready state shows the hero, stats, and the invitation link", async () => {
+  test("success: ready state shows the two-column page, overview, and the invitation link", async () => {
     renderPanel(mockClient());
-    await screen.findByText("邀请好友，共享奖励");
-    expect(screen.getByText("有效注册")).toBeInTheDocument();
+    await screen.findByText("推荐邀请");
+    expect(screen.getAllByText("有效注册").length).toBeGreaterThan(0);
     // The link input is the only textbox; its aria-labelledby points at the
-    // "我的推荐链接" heading (getByLabelText is ambiguous here because the
+    // "专属邀请链接" heading (getByLabelText is ambiguous here because the
     // heading text also matches as a label).
     const linkInput = screen.getByRole("textbox") as HTMLInputElement;
     expect(linkInput.value).toBe(`https://flinkvpn.com${LINK_PATH}`);
@@ -146,7 +146,7 @@ describe("referral panel load states", () => {
     renderPanel(client);
     await screen.findByText("推荐奖励暂时无法加载，请稍后重试。");
     fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
-    await screen.findByText("邀请好友，共享奖励");
+    await screen.findByText("推荐邀请");
     expect(getProfile).toHaveBeenCalledTimes(2);
   });
 
@@ -181,7 +181,7 @@ describe("referral panel load states", () => {
       }))
     });
     renderPanel(client);
-    await screen.findByText("邀请好友，共享奖励");
+    await screen.findByText("推荐邀请");
     expect(screen.getByText("当前账户暂不能参与推荐活动。")).toBeInTheDocument();
     // No link can be created for an ineligible account: the create button
     // renders but stays disabled.
@@ -206,7 +206,7 @@ describe("referral panel load states", () => {
       profileGate.resolve(PROFILE);
       performanceGate.resolve(PERFORMANCE);
     });
-    await screen.findByText("邀请好友，共享奖励");
+    await screen.findByText("推荐邀请");
     expect(client.getProfile).toHaveBeenCalledTimes(1);
   });
 

@@ -41,7 +41,7 @@ const VIEWS: Record<string, RegExp> = {
   marketplace: /商城/,
   orders: /我的订单|订单/,
   wallet: /Coins 钱包/,
-  referrals: /推荐奖励|邀请奖励中心/,
+  referrals: /推荐邀请/,
   profile: /个人中心/,
 };
 
