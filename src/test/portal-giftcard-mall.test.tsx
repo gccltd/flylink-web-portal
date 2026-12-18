@@ -263,15 +263,20 @@ test("purchase success shows claim link + copy, charges once under double click"
   expect(within(drawer).getByRole("button", { name: /复制领取链接/ })).toBeInTheDocument();
   expect(within(drawer).getByText(/领取截止/)).toBeInTheDocument();
   expect(onWalletMutation).toHaveBeenCalledTimes(1);
-  // Ads Purchase conversion fired once, deduped by purchaseRef,
-  // carrying the Coins price as CNY and never the claim code.
+  // Only the standalone gift_card_purchase observation event fired,
+  // carrying the Coins price as CNY and never the claim code. It
+  // must NOT fire the Ads Purchase conversion: these Coins were
+  // already counted at wallet recharge, so a Purchase here would
+  // double-count them.
   const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
-  const conversions = layer.filter((e) => e[0] === "event" && e[1] === "conversion");
-  expect(conversions).toHaveLength(1);
-  expect(conversions[0][2]).toMatchObject({
-    send_to: "AW-18479876998/vR9_CODj6IgdEIaX8utE",
+  const observed = layer.filter((e) => e[0] === "event" && e[1] === "gift_card_purchase");
+  expect(observed).toHaveLength(1);
+  expect(observed[0][2]).toMatchObject({
     transaction_id: "gcp_1", value: 30, currency: "CNY",
   });
+  expect(observed[0][2]).not.toHaveProperty("send_to");
+  expect(layer.filter((e) => e[0] === "event" && e[1] === "conversion")).toHaveLength(0);
+  expect(JSON.stringify(layer)).not.toContain("vR9_CODj6IgdEIaX8utE");
   expect(JSON.stringify(layer)).not.toContain("A".repeat(32));
 });
 
