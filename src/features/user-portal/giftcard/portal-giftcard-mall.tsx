@@ -30,7 +30,7 @@ import {
   type GiftcardMallProduct,
 } from "./giftcard-mall-model";
 import { PortalGiftcardPanel } from "./portal-giftcard-panel";
-import { trackAdsPurchase } from "../../ads-gtag";
+import { trackAdsGiftCardPurchase } from "../../ads-gtag";
 
 // Gift card mall (P1 + P1-R2 visual pass, data-driven).
 //
@@ -434,11 +434,14 @@ export function PortalGiftcardMall(props: Props) {
           emailStatus = "sent";
         } catch { emailStatus = "failed"; }
       }
-      // Ads Purchase conversion for the confirmed gift purchase.
-      // Consent-gated and deduped by purchaseRef inside
-      // trackAdsPurchase (a replayed confirm cannot double-fire);
-      // the claim code is never sent. 1 paid Coin = 1 CNY.
-      trackAdsPurchase({
+      // Standalone observation event for the confirmed gift
+      // purchase — deliberately NOT the Ads Purchase conversion:
+      // these Coins were already counted at wallet recharge, so a
+      // second Purchase here would double-count them. Consent-gated
+      // and deduped by purchaseRef inside trackAdsGiftCardPurchase
+      // (a replayed confirm cannot double-fire); the claim code is
+      // never sent. 1 paid Coin = 1 CNY.
+      trackAdsGiftCardPurchase({
         transactionId: purchase.purchaseRef,
         value: purchase.priceCoins,
         currency: "CNY",

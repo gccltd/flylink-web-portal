@@ -108,6 +108,31 @@ export function trackAdsPurchase(input: {
   return true;
 }
 
+// Gift-card purchases spend already-purchased Coins whose value was
+// counted once, at wallet recharge, by trackAdsPurchase. Firing the
+// Purchase conversion again here double-counts the same Coins, so a
+// confirmed gift purchase only emits this standalone observation
+// event: no "conversion" event and no Purchase send_to label. It
+// stays consent-gated and deduped by purchaseRef, in its own dedup
+// namespace so it can neither block nor be blocked by a wallet
+// Purchase that happens to share an id. The claim code is never sent.
+export function trackAdsGiftCardPurchase(input: {
+  transactionId: string;
+  value: number;
+  currency: string;
+}): boolean {
+  if (typeof window === "undefined" || !input.transactionId) return false;
+  if (readAdsUserDataConsent() !== "granted") return false;
+  if (alreadySent(`gift_card_purchase:${input.transactionId}`)) return false;
+  if (!initAdsGtag()) return false;
+  (window as GtagWindow).gtag!("event", "gift_card_purchase", {
+    transaction_id: input.transactionId,
+    value: input.value,
+    currency: input.currency,
+  });
+  return true;
+}
+
 export function trackAdsSignUp(): boolean {
   if (typeof window === "undefined") return false;
   if (readAdsUserDataConsent() !== "granted") return false;
