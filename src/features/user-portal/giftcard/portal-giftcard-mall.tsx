@@ -434,18 +434,8 @@ export function PortalGiftcardMall(props: Props) {
           emailStatus = "sent";
         } catch { emailStatus = "failed"; }
       }
-      // Standalone observation event for the confirmed gift
-      // purchase — deliberately NOT the Ads Purchase conversion:
-      // these Coins were already counted at wallet recharge, so a
-      // second Purchase here would double-count them. Consent-gated
-      // and deduped by purchaseRef inside trackAdsGiftCardPurchase
-      // (a replayed confirm cannot double-fire); the claim code is
-      // never sent. 1 paid Coin = 1 CNY.
-      trackAdsGiftCardPurchase({
-        transactionId: purchase.purchaseRef,
-        value: purchase.priceCoins,
-        currency: "CNY",
-      });
+      // A Coin debit has no new fiat value. Never pass the claim code.
+      if (!purchase.replayed) trackAdsGiftCardPurchase(purchase.purchaseRef, sessionRef);
       setPurchaseState({ kind: "success", purchase, emailStatus });
       props.onWalletMutation?.();
       // The sent list changed; refetch next time 我的赠礼 opens.

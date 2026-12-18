@@ -86,7 +86,9 @@ function endpoint(baseUrl: string, path: string) {
   return `${normalized}${path}`;
 }
 
-async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit = {}) {
+async function jsonRequest(
+  fetchFn: typeof fetch, url: string, init: RequestInit = {}, onSuccess?: (response: Response) => void,
+) {
   const path = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.origin).pathname;
   const method = (init.method ?? "GET").toUpperCase();
   // LOAD-P1-02: every GET business read is bounded to 15 s — the same bound
@@ -117,6 +119,7 @@ async function jsonRequest(fetchFn: typeof fetch, url: string, init: RequestInit
     if (!response.ok) {
       throw portalError(typeof body?.error === "string" ? body.error : "portal request failed");
     }
+    onSuccess?.(response);
     return body;
   };
   try {
@@ -853,7 +856,7 @@ export function createHttpUserPortalClient(
   async function cognitoProvisionRegistration(
     email: string,
     token: { accessToken: string; expiresAtMs: number },
-  ): Promise<void> {
+  ): Promise<boolean> {
     // Deterministic key: retries/resume of the same registration reuse
     // one idempotency key; the server provision itself is idempotent.
     const digest = await crypto.subtle.digest(
@@ -867,6 +870,9 @@ export function createHttpUserPortalClient(
       { email },
     );
     if (!response.ok) throw portalError("注册建档失败，请稍后登录重试。");
+    if (response.status !== 201 || response.redirected) return false;
+    const body = await response.json().catch(() => null);
+    return body?.registration?.status === "registered" && body.registration.replayed === false;
   }
 
   // Fetch handed to the commerce/wallet/referral/recharge/giftcard/support
@@ -1215,10 +1221,11 @@ export function createHttpUserPortalClient(
           // login + provision instead of stranding the account.
         }
         const token = await withPortalAuthLock(() => cognitoLogin(email, password));
-        await cognitoProvisionRegistration(email, token);
+        const registrationCreated = await cognitoProvisionRegistration(email, token);
         const session = await cognitoSessionFromToken(email, token);
         return {
           status: "registered" as const,
+          registrationCreated,
           userRef: session.userRef,
           session,
           commercialModel: "legacy" as const,
@@ -1238,6 +1245,7 @@ export function createHttpUserPortalClient(
       }
       const emailVerification = registrationEmailVerificationProof(input.emailVerification);
       const legalAgreement = legalAgreementProof(input.legalAgreement);
+      let created = false;
       const body = await withPortalAuthLock(() => jsonRequest(fetchFn, endpoint(baseUrl, "/api/portal/registration"), {
         method: "POST",
         body: JSON.stringify({
@@ -1246,9 +1254,14 @@ export function createHttpUserPortalClient(
           legalAgreement,
           emailVerification
         })
-      }));
+      }, response => { created = response.status === 201 && !response.redirected; }));
       readCookieSession(body.session);
-      return mapRegistrationResult(body);
+      const registration = body.registration;
+      return {
+        ...mapRegistrationResult(body),
+        registrationCreated: created && typeof registration?.userRef === "string" && !!registration.userRef.trim()
+          && (registration.replayed === undefined || registration.replayed === false),
+      };
     },
 
     async authenticate(input) {

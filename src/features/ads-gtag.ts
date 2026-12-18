@@ -1,4 +1,5 @@
-import { readAdsUserDataConsent } from "./ads-attribution";
+import type { PortalRechargeOrder } from "./user-portal/recharge";
+import { hasPortalAdsServerGrant, isAdsClickBindingEnabled, readAdsUserDataConsent } from "./ads-attribution";
 
 // Google Ads conversion measurement (gtag.js). Consent-gated: the tag is
 // only loaded after the user granted ad user-data consent, matching the
@@ -39,104 +40,119 @@ function signupConversionLabel(): string | undefined {
 }
 
 let loaded = false;
+const origins = new Set([
+  "https://portal.flinkvpn.com", "https://web.flinkvpn.com",
+  "https://portal.gccwebos.com", "https://web.gccwebos.com",
+]);
+
+function allowed() {
+  if (typeof window === "undefined" || !import.meta.env.PROD || !origins.has(window.location.origin)) return false;
+  const { search, hash } = window.location;
+  const sensitive = /(?:^|[?&#/])(?:code|email|password|token|access_token|id_token|refresh_token|subscription|claim|adsClick)=/i;
+  return ![search, hash].some(part => sensitive.test(decodeURIComponent(part)))
+    && readAdsUserDataConsent() === "granted";
+}
 
 export function initAdsGtag(): boolean {
-  if (typeof window === "undefined" || loaded) return loaded;
-  if (readAdsUserDataConsent() !== "granted") return false;
-  const w = window as GtagWindow;
-  w.dataLayer = w.dataLayer ?? [];
-  w.gtag = w.gtag ?? ((...args: unknown[]) => { w.dataLayer!.push(args); });
-  w.gtag("js", new Date());
-  w.gtag("consent", "default", {
-    ad_storage: "granted",
-    ad_user_data: "granted",
-    ad_personalization: "denied",
-    analytics_storage: "denied",
-  });
-  w.gtag("config", ADS_CONVERSION_ID);
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${ADS_CONVERSION_ID}`;
-  document.head.appendChild(script);
-  loaded = true;
-  return true;
-}
-
-function sendConversion(labelValue: string | undefined, params: Record<string, unknown>) {
-  if (!initAdsGtag()) return false;
-  const w = window as GtagWindow;
-  const label = labelValue?.trim();
-  if (label) {
-    w.gtag!("event", "conversion", {
-      send_to: `${ADS_CONVERSION_ID}/${label}`,
-      ...params,
-    });
-  }
-  return true;
-}
-
-const SENT_KEY = "gccwebos-ads-conversion-sent-v1";
-
-function alreadySent(transactionId: string): boolean {
   try {
-    const raw = window.sessionStorage.getItem(SENT_KEY);
-    const sent: string[] = raw ? JSON.parse(raw) : [];
-    if (sent.includes(transactionId)) return true;
-    sent.push(transactionId);
-    window.sessionStorage.setItem(SENT_KEY, JSON.stringify(sent.slice(-50)));
-    return false;
+    if (!allowed()) return false;
+    if (loaded) return true;
+    const w = window as GtagWindow;
+    w.dataLayer ??= [];
+    // The Google tag command queue uses an Arguments object for each command.
+    // eslint-disable-next-line prefer-rest-params
+    w.gtag ??= function () { w.dataLayer!.push(arguments); };
+    w.gtag("consent", "default", {
+      ad_storage: "granted",
+      ad_user_data: "granted",
+      ad_personalization: "denied",
+      analytics_storage: "denied",
+    });
+    w.gtag("js", new Date());
+    w.gtag("config", ADS_CONVERSION_ID, {
+      allow_ad_personalization_signals: false,
+      page_location: window.location.origin + "/",
+      page_referrer: "",
+    });
+    const script = document.createElement("script");
+    script.async = true;
+    script.referrerPolicy = "origin";
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${ADS_CONVERSION_ID}`;
+    document.head.appendChild(script);
+    loaded = true;
+    return true;
+  } catch { return false; }
+}
+
+// Same payment reference and same-origin receipt format as the mobile Portal.
+const SENT_KEY = "gccwebos.portal-ads-conversions.v1";
+const LEGACY_KEY = "gccwebos-ads-conversion-sent-v1";
+const local = new Set<string>();
+const validId = (id: unknown): id is string =>
+  typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u.test(id);
+
+function receipts(legacy = false): string[] {
+  try {
+    const raw = legacy ? window.sessionStorage.getItem(LEGACY_KEY) : window.localStorage.getItem(SENT_KEY);
+    const ids: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : [];
+  } catch { return []; }
+}
+
+function once(id: string, send: (tag: NonNullable<GtagWindow["gtag"]>) => void) {
+  if (!initAdsGtag() || local.has(id) || receipts().includes(id) || receipts(true).includes(id)) return false;
+  local.add(id);
+  try {
+    send((window as GtagWindow).gtag!);
   } catch {
+    local.delete(id);
     return false;
   }
-}
-
-export function trackAdsPurchase(input: {
-  transactionId: string;
-  value: number;
-  currency: string;
-}): boolean {
-  if (typeof window === "undefined" || !input.transactionId) return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
-  if (alreadySent(input.transactionId)) return false;
-  const params = {
-    transaction_id: input.transactionId,
-    value: input.value,
-    currency: input.currency,
-  };
-  if (!sendConversion(purchaseConversionLabel(), params)) return false;
-  (window as GtagWindow).gtag!("event", "purchase", params);
+  try { window.localStorage.setItem(SENT_KEY, JSON.stringify([...receipts(), id].slice(-100))); }
+  catch { /* Keep in-memory protection if storage is blocked. */ }
   return true;
 }
 
-// Gift-card purchases spend already-purchased Coins whose value was
-// counted once, at wallet recharge, by trackAdsPurchase. Firing the
-// Purchase conversion again here double-counts the same Coins, so a
-// confirmed gift purchase only emits this standalone observation
-// event: no "conversion" event and no Purchase send_to label. It
-// stays consent-gated and deduped by purchaseRef, in its own dedup
-// namespace so it can neither block nor be blocked by a wallet
-// Purchase that happens to share an id. The claim code is never sent.
-export function trackAdsGiftCardPurchase(input: {
-  transactionId: string;
-  value: number;
-  currency: string;
-}): boolean {
-  if (typeof window === "undefined" || !input.transactionId) return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
-  if (alreadySent(`gift_card_purchase:${input.transactionId}`)) return false;
-  if (!initAdsGtag()) return false;
-  (window as GtagWindow).gtag!("event", "gift_card_purchase", {
-    transaction_id: input.transactionId,
-    value: input.value,
-    currency: input.currency,
+function accountAllowed(sessionRef: string) {
+  return Boolean(sessionRef) && (!isAdsClickBindingEnabled() || hasPortalAdsServerGrant(sessionRef));
+}
+
+export function trackAdsPurchase(order: PortalRechargeOrder, sessionRef: string): boolean {
+  if (!accountAllowed(sessionRef) || order?.status !== "credited" || order.adapterKey !== "xsd_v1" ||
+      !["alipay", "wechat_pay"].includes(order.paymentMethod) || !validId(order.orderRef) ||
+      ![order.providerOrderRef, order.walletOperationRef, order.walletLotRef].every(ref => typeof ref === "string" && ref.trim()) ||
+      order.currency !== "CNY" || order.currencyExponent !== 2 ||
+      !Number.isSafeInteger(order.amountMinor) || order.amountMinor <= 0) return false;
+  const label = purchaseConversionLabel()?.trim();
+  if (!label) return false;
+  const transaction_id = order.orderRef;
+  return once(transaction_id, tag => {
+    tag("event", "conversion", {
+      send_to: `${ADS_CONVERSION_ID}/${label}`, transaction_id,
+      value: order.amountMinor / 10 ** order.currencyExponent, currency: order.currency,
+    });
+    // Keep the observation non-monetary. Its failure must not repeat the conversion.
+    try { tag("event", "purchase", { transaction_id }); } catch { /* already queued */ }
   });
-  return true;
 }
 
-export function trackAdsSignUp(): boolean {
-  if (typeof window === "undefined") return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
-  if (!sendConversion(signupConversionLabel(), {})) return false;
-  (window as GtagWindow).gtag!("event", "sign_up", { method: "email" });
-  return true;
+export function trackAdsGiftCardPurchase(purchaseRef: string, sessionRef: string): boolean {
+  if (!accountAllowed(sessionRef) || !validId(purchaseRef)) return false;
+  return once(`gift_card_purchase:${purchaseRef}`, tag => {
+    tag("event", "gift_card_purchase", { transaction_id: purchaseRef });
+  });
+}
+
+export function createAdsSignUpTracker() {
+  let id: string | undefined;
+  return (created: boolean): boolean => {
+    const label = signupConversionLabel()?.trim();
+    if (!created || !label) return false;
+    try { id ??= "signup_" + crypto.randomUUID(); } catch { return false; }
+    const transaction_id = id;
+    return once(id, tag => {
+      tag("event", "conversion", { send_to: `${ADS_CONVERSION_ID}/${label}`, transaction_id });
+      try { tag("event", "sign_up", { method: "email", transaction_id }); } catch { /* already queued */ }
+    });
+  };
 }

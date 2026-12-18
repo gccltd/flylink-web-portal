@@ -391,6 +391,10 @@ export function consumePortalAdsClickHandoff(): StoredAdsClick | null {
   }
 }
 
+export function hasPortalAdsServerGrant(sessionRef: string) {
+  return Boolean(sessionRef) && portalAdsConsentSessionRef === sessionRef && portalAdsServerConsent === "granted";
+}
+
 export function readPortalAdsClickForPurchase(
   sessionRef: string,
   now = Date.now()
@@ -398,9 +402,7 @@ export function readPortalAdsClickForPurchase(
   if (
     typeof window === "undefined"
     || !adsClickFeatureEnabled()
-    || !sessionRef
-    || portalAdsConsentSessionRef !== sessionRef
-    || portalAdsServerConsent !== "granted"
+    || !hasPortalAdsServerGrant(sessionRef)
   ) {
     clearPortalAdsClick();
     return null;

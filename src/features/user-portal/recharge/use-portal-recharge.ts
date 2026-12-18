@@ -237,16 +237,15 @@ export function usePortalRecharge({
   }, []);
 
   const notifyWalletIfCredited = useCallback((order: PortalRechargeOrder) => {
-    if (order.status === "credited" && !creditedRefsRef.current.has(order.orderRef)) {
+    if (order.status !== "credited" || !sessionRef) return;
+    // Delivery and wallet refresh have independent deduplication: a rejected
+    // measurement must not block a later valid projection or the wallet.
+    trackAdsPurchase(order, sessionRef);
+    if (!creditedRefsRef.current.has(order.orderRef)) {
       creditedRefsRef.current.add(order.orderRef);
-      trackAdsPurchase({
-        transactionId: order.orderRef,
-        value: order.amountMinor / 10 ** order.currencyExponent,
-        currency: order.currency,
-      });
       callbacksRef.current.onWalletMutation();
     }
-  }, []);
+  }, [sessionRef]);
 
   const captureOrderOnce = useCallback((
     capturedClient: PortalRechargeClient,
@@ -422,10 +421,7 @@ export function usePortalRecharge({
       if (!capturedOrder) return;
       if (requestRef.current !== requestId) return;
       setActiveOrder(capturedOrder);
-      if (capturedOrder.status === "credited" && !creditedRefsRef.current.has(capturedOrder.orderRef)) {
-        creditedRefsRef.current.add(capturedOrder.orderRef);
-        callbacksRef.current.onWalletMutation();
-      }
+      notifyWalletIfCredited(capturedOrder);
       if (returnResolved(capturedOrder)) clearPortalRechargeReturn();
     }).catch((caught: unknown) => {
       if (requestRef.current !== requestId) return;
@@ -710,6 +706,7 @@ export function usePortalRecharge({
       if (nonTerminal(order)) {
         trackedSettlementOrderRefsRef.current.add(order.orderRef);
       }
+      notifyWalletIfCredited(order);
       redirectOrderToPayment(order);
     } catch (caught) {
       if (!operationIsCurrent(operationId, capturedClient, capturedSessionRef, capturedGeneration)) return;
@@ -727,7 +724,7 @@ export function usePortalRecharge({
         setBusy(false);
       }
     }
-  }, [applyFailure, client, enabled, operationIsCurrent, redirectOrderToPayment, sessionGeneration, sessionRef]);
+  }, [applyFailure, client, enabled, notifyWalletIfCredited, operationIsCurrent, redirectOrderToPayment, sessionGeneration, sessionRef]);
 
   return {
     available: Boolean(enabled && client && sessionRef),
