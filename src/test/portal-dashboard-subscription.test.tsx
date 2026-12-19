@@ -5,6 +5,7 @@ import { DashboardSubscriptionCard } from "../features/user-portal/dashboard/das
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const props = () => ({
@@ -72,6 +73,19 @@ describe("Web Dashboard subscription manager", () => {
     await waitFor(() => expect((screen.getByLabelText("订阅链接文本") as HTMLInputElement).value)
       .toBe("https://sub.example.test/sub/new"));
     expect(screen.queryByRole("dialog", { name: "确认重置订阅链接" })).toBeNull();
+  });
+
+  test("one-tap import icons resolve under the /web/ desktop base", () => {
+    vi.stubEnv("BASE_URL", "/web/");
+    const { container } = render(<DashboardSubscriptionCard {...props()} />);
+    const srcs = [...container.querySelectorAll(".portal-home-client img")]
+      .map(img => img.getAttribute("src"));
+    expect(srcs).toEqual([
+      "/web/clients/clash-verge-rev.png",
+      "/web/clients/clash-mi.png",
+      "/web/clients/hiddify.svg",
+      "/web/clients/sing-box.svg"
+    ]);
   });
 
   test("client tile copies the URL then opens the real import guide", async () => {

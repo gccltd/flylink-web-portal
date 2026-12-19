@@ -6,6 +6,7 @@ import {
 import { ModalFrame } from "../../../shared/public/modal-frame";
 import { copyText } from "../../../shared/public/clipboard";
 import { createSubscriptionResetRecovery } from "../subscription-reset-recovery";
+import { publicAssetUrl } from "../../../shared/public-asset";
 
 type Props = {
   locale: "zh" | "en";
@@ -259,7 +260,7 @@ export function DashboardSubscriptionCard({
             <button type="button" className="portal-home-client" key={id} disabled={busy}
               aria-label={t("复制订阅并查看 " + name + " 导入说明", "Copy link and open " + name + " import instructions")}
               onClick={() => void importClient()}>
-              <img src={icon} alt="" aria-hidden="true" width={24} height={24} loading="lazy" /><span>{name}</span>
+              <img src={publicAssetUrl(icon)} alt="" aria-hidden="true" width={24} height={24} loading="lazy" /><span>{name}</span>
             </button>
           ))}
           <button className="portal-home-client" type="button" onClick={onOpenGuide}>
