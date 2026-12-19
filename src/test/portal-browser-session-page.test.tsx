@@ -29,7 +29,8 @@ test("StrictMode restores once, reads fresh data and preserves safe wallet locat
   await screen.findByRole("navigation", { name: "用户中心导航" });
   expect(c.restoreSession).toHaveBeenCalledTimes(1);
   expect(c.issueHumanChallenge).not.toHaveBeenCalled();
-  expect(screen.getAllByRole("heading", { name: "Coins 钱包", level: 1 }).length).toBeGreaterThan(0);
+  // The topbar (page-title heading) loads on demand after session restore.
+  expect((await screen.findAllByRole("heading", { name: "Coins 钱包", level: 1 })).length).toBeGreaterThan(0);
   expect(window.sessionStorage.length).toBe(0);
 });
 
@@ -115,7 +116,7 @@ test("stale pending logout can return to explicit login without restoring anothe
   expect(screen.queryByRole("navigation", { name: "用户中心导航" })).toBeNull();
   fireEvent.change(screen.getByLabelText("电子邮箱"), { target: { value: "test@example.invalid" } });
   fireEvent.change(screen.getByLabelText("密码"), { target: { value: "synthetic-password" } });
-  fireEvent.change(screen.getByLabelText("防机器人校验"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("安全验证"), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "登录" }));
   await screen.findByRole("navigation", { name: "用户中心导航" });
   expect(authenticate).toHaveBeenCalledTimes(1);
@@ -145,7 +146,7 @@ test("a late login response cannot revive a session invalidated by another tab",
   await screen.findByRole("button",{name:"登录"});
   fireEvent.change(screen.getByLabelText("电子邮箱"),{target:{value:"test@example.invalid"}});
   fireEvent.change(screen.getByLabelText("密码"),{target:{value:"synthetic-password"}});
-  fireEvent.change(screen.getByLabelText("防机器人校验"),{target:{value:"3"}});
+  fireEvent.change(screen.getByLabelText("安全验证"),{target:{value:"3"}});
   fireEvent.click(screen.getByRole("button",{name:"登录"}));
   await waitFor(()=>expect(authenticate).toHaveBeenCalledTimes(1));
   act(()=>channels[0].onmessage?.(new MessageEvent("message",{data:{type:"session-changed"}})));
@@ -171,7 +172,7 @@ test("normal login forwards remember-me, never a stored credential", async () =>
   await waitFor(()=>expect(c.issueHumanChallenge).toHaveBeenCalled());
   fireEvent.change(screen.getByLabelText("电子邮箱"),{target:{value:"test@example.invalid"}});
   fireEvent.change(screen.getByLabelText("密码"),{target:{value:"test-password"}});
-  fireEvent.change(screen.getByLabelText("防机器人校验"),{target:{value:"3"}});
+  fireEvent.change(screen.getByLabelText("安全验证"),{target:{value:"3"}});
   fireEvent.click(screen.getByRole("checkbox",{name:"记住我"}));
   fireEvent.click(screen.getByRole("button",{name:"登录"}));
   await waitFor(()=>expect(authenticate).toHaveBeenCalledWith(expect.objectContaining({rememberMe:true})));
@@ -200,11 +201,11 @@ test("successful login survives its own real-model broadcast after a rejected hu
   await screen.findByRole("button", { name: "登录" });
   fireEvent.change(screen.getByLabelText("电子邮箱"), { target: { value: "test@example.invalid" } });
   fireEvent.change(screen.getByLabelText("密码"), { target: { value: "synthetic-password" } });
-  fireEvent.change(screen.getByLabelText("防机器人校验"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("安全验证"), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "登录" }));
   await waitFor(() => expect(c.issueHumanChallenge).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getByRole("button", { name: "登录" })).toBeEnabled());
-  fireEvent.change(screen.getByLabelText("防机器人校验"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("安全验证"), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "登录" }));
   await screen.findByRole("navigation", { name: "用户中心导航" });
   expect(authenticate).toHaveBeenCalledTimes(2);

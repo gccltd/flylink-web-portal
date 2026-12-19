@@ -1,0 +1,907 @@
+/* FlinkVPN user-center V2.1 auth pages (login / register / verify).
+   Desktop concept 1440x900: white top bar, hero copy + glass
+   illustration left, white form card right (net width ~406px,
+   inputs 50px, primary button 52px, brand blue #155CFF), footer.
+   Imported last so it wins over the legacy auth layers; every rule is
+   scoped to .auth-v21 so signed-in portal views are untouched. */
+
+.auth-v21 {
+  --auth-brand: #155cff;
+  --auth-brand-hover: #0f4fe0;
+  --auth-ink: #0a1730;
+  --auth-muted: #5b6b82;
+  --auth-border: #cfd9e8;
+  --auth-card: #ffffff;
+  --auth-header-bg: rgba(255, 255, 255, 0.92);
+  --auth-input-bg: #ffffff;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background:
+    radial-gradient(900px 520px at 18% 38%, rgba(120, 180, 255, 0.20), rgba(120, 180, 255, 0) 65%),
+    linear-gradient(180deg, #f2f7ff 0%, #eef4fd 55%, #f4f8fe 100%);
+  color: var(--auth-ink);
+  letter-spacing: 0;
+}
+
+.auth-v21[data-portal-theme="dark"] {
+  --auth-ink: #eef4ff;
+  --auth-muted: #a9bcd8;
+  --auth-border: #33507c;
+  --auth-card: #101f3a;
+  --auth-header-bg: rgba(10, 22, 42, 0.92);
+  --auth-input-bg: #0d1c34;
+  background:
+    radial-gradient(900px 520px at 18% 38%, rgba(21, 92, 255, 0.28), rgba(21, 92, 255, 0) 65%),
+    linear-gradient(180deg, #0a1830 0%, #0c1d3a 55%, #0a1830 100%);
+}
+
+.auth-v21 *,
+.auth-v21 *::before,
+.auth-v21 *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- header ---------- */
+
+.auth-v21-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 72px;
+  padding: 0 clamp(20px, 7.5vw, 108px);
+  background: var(--auth-header-bg);
+  border-bottom: 1px solid rgba(160, 185, 220, 0.35);
+}
+
+.auth-v21-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.auth-v21-brand-mark {
+  width: 38px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.auth-v21-brand strong {
+  color: var(--auth-brand);
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.auth-v21-brand-divider,
+.auth-v21-header-divider {
+  width: 1px;
+  height: 26px;
+  background: var(--auth-border);
+}
+
+.auth-v21-brand-divider {
+  margin: 0 8px;
+}
+
+.auth-v21-brand-section {
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.auth-v21-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.auth-v21-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--auth-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 6px 2px;
+  white-space: nowrap;
+}
+
+.auth-v21-header-link:hover {
+  color: var(--auth-brand);
+}
+
+/* ---------- body / hero / card ---------- */
+
+.auth-v21-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 500px;
+  align-items: start;
+  gap: clamp(24px, 4vw, 64px);
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(24px, 4.5vh, 44px) clamp(20px, 7.5vw, 108px) 28px;
+  flex: 1;
+}
+
+.auth-v21-hero {
+  padding-top: clamp(4px, 3.5vh, 32px);
+  text-align: center;
+  min-width: 0;
+}
+
+.auth-v21-hero-title {
+  margin: 0;
+  font-size: clamp(30px, 3.1vw, 44px);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: 0.01em;
+}
+
+.auth-v21-hero-title .auth-v21-accent {
+  color: var(--auth-brand);
+}
+
+.auth-v21-hero-subtitle {
+  margin: 18px 0 0;
+  color: var(--auth-muted);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.auth-v21-hero-illustration {
+  display: block;
+  width: min(720px, 112%);
+  max-width: none;
+  margin: 6px 0 0 -6%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 11%, #000 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%),
+    linear-gradient(180deg, transparent 0, #000 11%, #000 86%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.auth-v21-card {
+  background: var(--auth-card);
+  border: 1px solid rgba(170, 195, 230, 0.45);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(21, 70, 160, 0.10);
+  padding: 36px 47px 32px;
+}
+
+/* ---------- footer ---------- */
+
+.auth-v21-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px clamp(20px, 7.5vw, 108px) 30px;
+  border-top: 1px solid rgba(160, 185, 220, 0.35);
+  color: var(--auth-muted);
+  font-size: 14px;
+}
+
+.auth-v21-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-wrap: wrap;
+}
+
+.auth-v21-footer-links > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--auth-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 2px 18px;
+}
+
+.auth-v21-footer-links > * + * {
+  border-left: 1px solid var(--auth-border);
+}
+
+.auth-v21-footer-links > *:first-child {
+  padding-left: 0;
+}
+
+.auth-v21-footer-links > *:last-child {
+  padding-right: 0;
+}
+
+.auth-v21-footer-links a:hover,
+.auth-v21-footer-links button:hover {
+  color: var(--auth-brand);
+}
+
+/* ---------- form primitives (login + registration) ---------- */
+
+.auth-v21 .portal-login-form,
+.auth-v21 .portal-registration-content {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.auth-v21 .auth-v21-card-title,
+.auth-v21 .portal-registration-content h1,
+.auth-v21 .portal-registration-success h1 {
+  margin: 0;
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 1.22;
+  color: var(--auth-ink);
+}
+
+.auth-v21 .auth-v21-card-subtitle,
+.auth-v21 .portal-registration-copy {
+  margin: 10px 0 0;
+  color: var(--auth-muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.auth-v21 label {
+  display: block;
+  margin: 19px 0 9px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--auth-ink);
+}
+
+.auth-v21 .auth-v21-field {
+  position: relative;
+}
+
+.auth-v21 .auth-v21-field-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  color: #7d8ea8;
+  pointer-events: none;
+}
+
+.auth-v21 input[type="email"],
+.auth-v21 input[type="password"],
+.auth-v21 input[type="text"],
+.auth-v21 input:not([type]) {
+  width: 100%;
+  height: 50px;
+  border: 1px solid var(--auth-border);
+  border-radius: 10px;
+  background: var(--auth-input-bg);
+  color: var(--auth-ink);
+  font: inherit;
+  font-size: 15px;
+  padding: 0 44px 0 44px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-v21 input::placeholder {
+  color: #93a3ba;
+}
+
+.auth-v21 input:focus {
+  border-color: var(--auth-brand);
+  box-shadow: 0 0 0 3px rgba(21, 92, 255, 0.14);
+}
+
+.auth-v21 .portal-login-password-field {
+  position: relative;
+}
+
+.auth-v21 .portal-login-password-field > button,
+.auth-v21 .auth-v21-eye {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  color: #7d8ea8;
+  cursor: pointer;
+}
+
+.auth-v21 .portal-login-submit,
+.auth-v21 .portal-auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  margin-top: 26px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--auth-brand);
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(21, 92, 255, 0.28);
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.auth-v21 .portal-login-submit:hover:not(:disabled),
+.auth-v21 .portal-auth-submit:hover:not(:disabled) {
+  background: var(--auth-brand-hover);
+}
+
+.auth-v21 .portal-login-submit:disabled,
+.auth-v21 .portal-auth-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.auth-v21 .portal-login-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  margin-top: 14px;
+  border: 1px solid var(--auth-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--auth-brand);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-v21 .portal-login-error,
+.auth-v21 .portal-inline-error {
+  margin: 16px 0 0;
+  border: 1px solid #f3c2c2;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #b3261e;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 14px;
+}
+
+.auth-v21 .portal-login-notice {
+  margin: 16px 0 0;
+  border: 1px solid #bcd6ff;
+  border-radius: 10px;
+  background: #eef5ff;
+  color: #174ea6;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 14px;
+}
+
+.auth-v21 .portal-honeypot {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0 !important;
+}
+
+/* login meta row + arithmetic challenge */
+
+.auth-v21 .portal-login-challenge-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+}
+
+.auth-v21 .portal-login-challenge-prompt {
+  display: grid;
+  place-items: center;
+  height: 50px;
+  border: 1px solid var(--auth-border);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: #f2f6fd;
+  color: var(--auth-ink);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.auth-v21[data-portal-theme="dark"] .portal-login-challenge-prompt {
+  background: #13294d;
+}
+
+.auth-v21 .portal-login-challenge-row input {
+  border-radius: 0 10px 10px 0;
+  padding-left: 16px;
+}
+
+.auth-v21 .portal-login-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+.auth-v21 .portal-login-remember,
+.auth-v21 .portal-registration-checkbox {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.auth-v21 .portal-login-remember input[type="checkbox"],
+.auth-v21 .portal-registration-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--auth-brand);
+  cursor: pointer;
+  flex: none;
+}
+
+.auth-v21 .portal-login-link-button {
+  border: 0;
+  background: transparent;
+  color: var(--auth-brand);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.auth-v21 .portal-login-link-button:disabled {
+  color: #93a3ba;
+  cursor: not-allowed;
+}
+
+.auth-v21 .portal-login-register,
+.auth-v21 .portal-registration-signin {
+  display: block;
+  margin: 22px 0 0;
+  text-align: center;
+  color: var(--auth-muted);
+  font-size: 15px;
+}
+
+.auth-v21 .portal-login-register a,
+.auth-v21 .portal-registration-signin a {
+  color: var(--auth-brand);
+  font-weight: 700;
+  text-decoration: none;
+  margin-left: 6px;
+}
+
+/* registration steps */
+
+.auth-v21-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-v21-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--auth-muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.auth-v21-steps li:not(:last-child) {
+  flex: 1;
+}
+
+.auth-v21-step-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #e4ebf5;
+  color: #71839e;
+  font-size: 13px;
+  font-weight: 700;
+  flex: none;
+}
+
+.auth-v21-steps li.is-current {
+  color: var(--auth-brand);
+  font-weight: 700;
+}
+
+.auth-v21-steps li.is-current .auth-v21-step-dot {
+  background: var(--auth-brand);
+  color: #ffffff;
+}
+
+.auth-v21-steps li.is-complete {
+  color: var(--auth-brand);
+}
+
+.auth-v21-steps li.is-complete .auth-v21-step-dot {
+  background: #dceaff;
+  color: var(--auth-brand);
+}
+
+.auth-v21-step-line {
+  flex: 1;
+  height: 1px;
+  min-width: 18px;
+  background: var(--auth-border);
+}
+
+.auth-v21-steps li.is-complete .auth-v21-step-line {
+  background: var(--auth-brand);
+}
+
+.auth-v21 .portal-registration-field label {
+  margin-top: 17px;
+}
+
+.auth-v21 .auth-v21-password-hint {
+  margin: 10px 0 0;
+  color: var(--auth-muted);
+  font-size: 13.5px;
+}
+
+.auth-v21 .auth-v21-password-hint .is-valid {
+  color: #12805c;
+}
+
+.auth-v21 .portal-registration-checkbox {
+  margin-top: 22px;
+  line-height: 1.5;
+}
+
+.auth-v21 .portal-registration-checkbox a {
+  color: var(--auth-brand);
+  text-decoration: none;
+}
+
+/* verify step */
+
+.auth-v21 .portal-registration-verify-copy {
+  margin: 26px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--auth-ink);
+}
+
+.auth-v21 .portal-registration-verify-copy strong {
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.auth-v21 .portal-registration-email-help {
+  margin: 8px 0 0;
+  color: var(--auth-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.auth-v21 .portal-registration-otp-field {
+  margin-top: 26px;
+}
+
+.auth-v21 .portal-registration-otp-control {
+  position: relative;
+}
+
+.auth-v21 .portal-registration-otp-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  cursor: text;
+}
+
+.auth-v21 .portal-registration-otp-slots {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+
+.auth-v21 .portal-registration-otp-slots span {
+  display: grid;
+  place-items: center;
+  height: 58px;
+  border: 1px solid var(--auth-border);
+  border-radius: 10px;
+  background: var(--auth-input-bg);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--auth-ink);
+}
+
+.auth-v21 .portal-registration-otp-slots span.is-active {
+  border-color: var(--auth-brand);
+  box-shadow: 0 0 0 3px rgba(21, 92, 255, 0.14);
+}
+
+.auth-v21 .portal-registration-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  color: var(--auth-muted);
+  font-size: 14px;
+}
+
+.auth-v21 .portal-registration-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+.auth-v21 .portal-registration-resend-row button,
+.auth-v21 .auth-v21-back-link {
+  border: 0;
+  background: transparent;
+  color: var(--auth-brand);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.auth-v21 .portal-registration-resend-row button:disabled {
+  color: #93a3ba;
+  cursor: not-allowed;
+}
+
+.auth-v21 .auth-v21-back-row {
+  margin-top: 22px;
+  text-align: center;
+}
+
+.auth-v21 .auth-v21-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+/* success step */
+
+.auth-v21 .portal-registration-success {
+  text-align: center;
+  padding: 8px 0 4px;
+}
+
+.auth-v21 .portal-registration-success .auth-v21-steps {
+  text-align: left;
+  margin-top: 0;
+}
+
+.auth-v21 .auth-v21-success-badge {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin: 44px auto 28px;
+  border-radius: 999px;
+  background: #e3eeff;
+}
+
+.auth-v21 .auth-v21-success-badge span {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  background: var(--auth-brand);
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.auth-v21 .portal-registration-success p {
+  margin: 14px 0 0;
+  color: var(--auth-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.auth-v21 .portal-registration-success-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.auth-v21 .portal-registration-success-actions .portal-auth-submit {
+  margin-top: 0;
+}
+
+.auth-v21 .portal-registration-secondary-link {
+  color: var(--auth-brand);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-v21 .portal-registration-success-pills {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.auth-v21 .portal-registration-success-pills span {
+  border: 1px solid var(--auth-border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--auth-muted);
+}
+
+.auth-v21 .portal-giftcard-claim__register-note {
+  margin: 0 0 18px;
+  border: 1px solid #bcd6ff;
+  border-radius: 10px;
+  background: #eef5ff;
+  color: #174ea6;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 10px 14px;
+}
+
+/* ---------- narrow screens: stack hero over card ---------- */
+
+@media (max-width: 1020px) {
+  .auth-v21-body {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 620px;
+    padding-top: 28px;
+  }
+
+  .auth-v21-hero {
+    padding-top: 0;
+  }
+
+  .auth-v21-hero-illustration {
+    width: min(420px, 100%);
+    margin: 0 auto;
+  }
+
+  .auth-v21-card {
+    padding: 32px 24px 28px;
+  }
+
+  .auth-v21-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .auth-v21-footer-links > * {
+    padding: 2px 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .auth-v21-header {
+    min-height: 60px;
+    padding: 0 18px;
+  }
+
+  .auth-v21-brand strong {
+    font-size: 22px;
+  }
+
+  .auth-v21-brand-section {
+    font-size: 15px;
+  }
+
+  .auth-v21-header-actions {
+    gap: 12px;
+  }
+
+  .auth-v21-header-divider {
+    display: none;
+  }
+
+  .auth-v21-body {
+    padding: 22px 16px 28px;
+  }
+
+  .auth-v21-footer {
+    padding: 18px 16px 24px;
+  }
+
+  .auth-v21 .portal-registration-otp-slots {
+    gap: 7px;
+  }
+
+  .auth-v21 .portal-registration-otp-slots span {
+    height: 50px;
+  }
+}
+
+.auth-v21 .portal-login-register a::after {
+  content: none;
+}
+
+/* Verify step: full card width (legacy layer capped controls at 382px). */
+.auth-v21 .portal-registration-verify-step {
+  padding: 14px 0 8px;
+}
+
+.auth-v21 .portal-registration-otp-field,
+.auth-v21 .portal-registration-otp-control,
+.auth-v21 .portal-registration-otp-slots,
+.auth-v21 .portal-registration-verify-step .portal-auth-submit,
+.auth-v21 .portal-registration-verify-step .portal-inline-error {
+  width: 100%;
+}
+
+.auth-v21 .portal-registration-otp-slots span {
+  width: auto;
+  min-width: 0;
+}
+
+.auth-v21 .portal-registration-verify-step .portal-registration-resend-row {
+  width: auto;
+}
+
+.auth-v21 .portal-registration-timer {
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.auth-v21 .portal-login-submit:disabled,
+.auth-v21 .portal-auth-submit:disabled {
+  background: var(--auth-brand);
+  opacity: 0.55;
+}

@@ -60,7 +60,7 @@ for (const [view, marker] of Object.entries(VIEWS)) {
     await installPerfObservers(page);
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
     await expect(page.getByText(marker).first()).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText('账号登录', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('欢迎回来', { exact: true })).toHaveCount(0);
     await page.waitForTimeout(2500);
     const m = await collectMetrics(page, `mocked-${view}`, testInfo.project.name);
     m.requests = requests;

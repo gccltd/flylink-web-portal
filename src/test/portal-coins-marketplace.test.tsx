@@ -369,8 +369,9 @@ async function loginAndOpenMarketplace(client: UserPortalClient) {
   await waitFor(() => {
     expect(screen.getByRole("button", { name: "登录" })).not.toBeDisabled();
   });
-  const challenge = screen.getByLabelText("防机器人校验") as HTMLInputElement;
-  const match = challenge.placeholder.match(
+  const challenge = screen.getByLabelText("安全验证") as HTMLInputElement;
+  const prompt = document.querySelector(".portal-login-challenge-prompt")?.textContent ?? "";
+  const match = prompt.match(
     /^(\d+)\s+\+\s+(\d+)\s+=\s+\?$/
   );
   if (!match) {
@@ -1898,7 +1899,7 @@ describe("Portal server-backed Marketplace", () => {
     await clickAccountLogout();
 
     expect(removeItem).toHaveBeenCalledWith(PORTAL_COIN_ORDER_STORAGE_KEY);
-    expect(screen.getByRole("heading", { name: "账号登录" }))
+    expect(screen.getByRole("heading", { name: "欢迎回来" }))
       .toBeInTheDocument();
   });
 

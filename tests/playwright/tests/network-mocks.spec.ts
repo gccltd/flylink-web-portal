@@ -16,7 +16,7 @@ test('API 500 on session restore -> error + Retry, page stays usable', async ({ 
   await expect(retry).toBeVisible();
   // Retry is clickable and does not crash the page.
   await retry.click();
-  await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
 });
 
 test('API timeout (30 s blackhole) -> error within the 15 s bound, no infinite hang', async ({ page }) => {
@@ -53,7 +53,7 @@ test('malformed JSON on session restore -> error state, no uncaught exception', 
 test('session restore returning {session:null} -> clean logged-out login, no error banner', async ({ page }) => {
   await page.route(SESSION_URL, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session: null }) }));
   await page.goto('/', { waitUntil: 'load' });
-  await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/暂时无法恢复登录/, { exact: false })).toHaveCount(0);
 });
 
@@ -63,7 +63,7 @@ test('login form renders while session restore is still pending (no blank wait)'
   });
   await page.goto('/', { waitUntil: 'commit' });
   // The login heading must appear well before the 10 s API resolves.
-  await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 5000 });
   await page.unroute(SESSION_URL);
 });
 
@@ -72,12 +72,12 @@ test('image failure (all images aborted) -> page still renders, no pageerror', a
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
   await page.route('**/*.{png,webp,jpg,jpeg,svg,ico}', (route) => route.abort());
   await page.goto('/', { waitUntil: 'load' });
-  await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
   expect(errors).toEqual([]);
 });
 
 test('register page survives API 500 on its session restore too', async ({ page }) => {
   await page.route(SESSION_URL, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
   await page.goto('/register', { waitUntil: 'load' });
-  await expect(page.getByText('创建你的账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('创建账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
 });

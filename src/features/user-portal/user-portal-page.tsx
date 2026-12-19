@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   AppWindow,
   BarChart3,
   CheckCircle2,
@@ -10,12 +11,14 @@ import {
   Copy,
   Download,
   Eye,
+  EyeOff,
   ExternalLink,
   Gift,
   History,
   LayoutGrid,
   LineChart,
   LifeBuoy,
+  Lock,
   Mail,
   Plus,
   QrCode,
@@ -23,7 +26,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
   ShoppingBag,
   TicketPercent,
   WalletCards,
@@ -38,7 +40,6 @@ import { errorMessage } from "../../shared/public/errors";
 import { cn } from "../../shared/public/utils";
 import {
   PublicLocaleSwitch,
-  PublicPreferenceSwitch,
   PublicThemeSwitch,
   usePublicLocalePreference,
   usePublicThemePreference
@@ -67,7 +68,6 @@ import {
 import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
 import { PortalSidebar } from "./layout/portal-sidebar";
-import { PortalTopbar } from "./layout/portal-topbar";
 import {
   buildPortalNotifications,
   markNotificationsSeen,
@@ -91,6 +91,7 @@ import {
   WindowsPlatformIcon,
 } from "./platform-icons";
 import { readStoredPortalCognitoEmail } from "./portal-cognito-auth";
+import { AuthV21Shell } from "./auth-v21-shell";
 import { DashboardHomeError, DashboardHomeSkeleton, DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
 import { clearHomeSnapshots, deriveHomePhase, readHomeSnapshot, writeHomeSnapshot, type HomeSnapshot } from "./dashboard/home-unified";
 import { DashboardRecentOrders } from "./dashboard/dashboard-recent-orders";
@@ -148,6 +149,11 @@ const PortalSetupWizard = lazy(() => import("./guide/portal-setup-wizard").then(
 const PortalSupportDrawer = lazy(() => import("./support/portal-support-drawer").then((module) => ({ default: module.PortalSupportDrawer })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
+// The authenticated topbar (incl. notification bell) never renders on the
+// logged-out first screen, so it loads on demand too instead of riding
+// along with the login bundle. The sidebar stays static: it is the
+// navigation chrome shown the moment a session restores.
+const PortalTopbar = lazy(() => import("./layout/portal-topbar").then((module) => ({ default: module.PortalTopbar })));
 
 type DisplayAuthMode = PortalSession["authMode"];
 
@@ -320,18 +326,18 @@ const portalAuthEntryCopy = {
     usePasskey: "Use passkey",
     returnToLogin: "Back to account sign in",
     loginAria: "User sign in",
-    loginTitle: "Sign in to GCC WebOS",
-    loginDescription: "Welcome back. Enter your credentials to continue.",
+    loginTitle: "Welcome back",
+    loginDescription: "Sign in to FlinkVPN with your email and password",
     welcomeTitle: "Welcome back",
     welcomeDescription: "GCC WebOS keeps your connection private and reliable.",
     trustItems: ["No activity logs", "Encrypted account access", "Plan managed in your account"],
     accountId: "Email",
-    accountPlaceholder: "you@example.com",
+    accountPlaceholder: "Enter your email address",
     password: "Password",
-    passwordPlaceholder: "Enter password",
-    robot: "Anti-bot challenge",
+    passwordPlaceholder: "Enter your password",
+    robot: "Security check",
     robotLoading: "Loading check...",
-    robotAnswer: "Answer",
+    robotAnswer: "Enter the result",
     honeypot: "Company name",
     loadingCheck: "Loading check",
     signingIn: "Signing in...",
@@ -339,7 +345,7 @@ const portalAuthEntryCopy = {
     rememberMe: "Remember me",
     forgotPassword: "Forgot password?",
     noAccount: "Don't have an account?",
-    registerAccount: "Create your account"
+    registerAccount: "Sign up now"
   },
   zh: {
     documentTitle: "飞连用户中心 - 账号登录",
@@ -358,26 +364,26 @@ const portalAuthEntryCopy = {
     usePasskey: "使用通行密钥",
     returnToLogin: "返回账号登录",
     loginAria: "用户登录",
-    loginTitle: "账号登录",
-    loginDescription: "使用账户密码登录，进入用户中心管理套餐、订单和客户端。",
+    loginTitle: "欢迎回来",
+    loginDescription: "使用邮箱和密码登录 FlinkVPN",
     welcomeTitle: "欢迎回来",
     welcomeDescription: "GCC WebOS 会保护你的连接，并保持订阅访问稳定。",
     trustItems: ["不记录活动日志", "账户访问已加密", "订阅只在账户内管理"],
     accountId: "电子邮箱",
-    accountPlaceholder: "you@example.com",
+    accountPlaceholder: "请输入邮箱地址",
     password: "密码",
     passwordPlaceholder: "请输入密码",
-    robot: "防机器人校验",
+    robot: "安全验证",
     robotLoading: "正在加载校验...",
-    robotAnswer: "答案",
+    robotAnswer: "请输入计算结果",
     honeypot: "公司名称",
     loadingCheck: "加载校验中",
     signingIn: "登录中...",
     signIn: "登录",
     rememberMe: "记住我",
     forgotPassword: "忘记密码？",
-    noAccount: "还没有账号？",
-    registerAccount: "注册创建账户"
+    noAccount: "还没有账户？",
+    registerAccount: "立即注册"
   }
 } as const;
 
@@ -2775,40 +2781,22 @@ export function UserPortalPage({
     const hasAuthenticator = secondFactorChallenge.availableFactors.includes("authenticator");
     const hasPasskey = secondFactorChallenge.availableFactors.includes("passkey");
     return (
-      <main className="portal-login-shell portal-login-shell-factor" data-portal-theme={theme}>
-        <aside className="portal-login-side" aria-hidden="true">
-          <div className="portal-login-brand">
-            <span className="portal-login-logo"><ShieldCheck aria-hidden="true" /></span>
-            <strong>GCC WebOS</strong>
-          </div>
-          <div className="portal-login-side-copy">
-            <h2>{authCopy.welcomeTitle}</h2>
-            <p>{authCopy.welcomeDescription}</p>
-            <ul>
-              {authCopy.trustItems.map((item) => (
-                <li key={item}><span />{item}</li>
-              ))}
-            </ul>
-          </div>
-          <p className="portal-login-support">Need help? support@gccwebos.com</p>
-        </aside>
-
-        <section className="portal-login-main" aria-label={authCopy.secondFactorAria}>
-          <PublicPreferenceSwitch
-            ariaLabel={authCopy.preferences}
-            localeAriaLabel={authCopy.language}
-            themeAriaLabel={authCopy.theme}
-            locale={locale}
-            theme={theme}
-            onLocaleChange={setLocale}
-            onThemeChange={setTheme}
-          />
+      <AuthV21Shell
+        locale={locale}
+        onLocaleChange={setLocale}
+        theme={theme}
+        onThemeChange={setTheme}
+        variant="shield"
+        heroTitle={locale === "zh"
+          ? <>安全连接，<span className="auth-v21-accent">隐私优先。</span></>
+          : <>Secure connection, <span className="auth-v21-accent">privacy first.</span></>}
+        heroSubtitle={uiText(locale, "登录用户中心，查看流量、套餐和订单。", "Sign in to your user center to check data, plans and orders.")}
+        ariaLabel={authCopy.secondFactorAria}
+        AdsConsentPanel={AdsConsentPanel}
+      >
           <div className="portal-login-form-card portal-login-factor-card">
-            <div className="portal-login-icon"><ShieldCheck aria-hidden="true" /></div>
-            <div className="portal-login-header">
-              <h1>{authCopy.secondFactorTitle}</h1>
-              <p>{authCopy.secondFactorDescription}</p>
-            </div>
+            <h1 className="auth-v21-card-title">{authCopy.secondFactorTitle}</h1>
+            <p className="auth-v21-card-subtitle">{authCopy.secondFactorDescription}</p>
 
             {hasAuthenticator ? (
               <form className="portal-login-form" onSubmit={submitAuthenticatorSecondFactor}>
@@ -2860,42 +2848,26 @@ export function UserPortalPage({
 
             {secondFactorError ? <div className="alert alert-error portal-login-error">{secondFactorError}</div> : null}
           </div>
-        </section>
-      </main>
+      </AuthV21Shell>
     );
   }
 
   if (!portalSession) {
     const canSubmitPasswordLogin = humanChallengeReady && !humanChallengeLoading;
     return (
-      <main className="portal-login-shell" data-portal-theme={theme}>
-        <aside className="portal-login-side" aria-hidden="true">
-          <div className="portal-login-brand">
-            <span className="portal-login-logo"><ShieldCheck aria-hidden="true" /></span>
-            <strong>GCC WebOS</strong>
-          </div>
-          <div className="portal-login-side-copy">
-            <h2>{authCopy.welcomeTitle}</h2>
-            <p>{authCopy.welcomeDescription}</p>
-            <ul>
-              {authCopy.trustItems.map((item) => (
-                <li key={item}><span />{item}</li>
-              ))}
-            </ul>
-          </div>
-          <p className="portal-login-support">Need help? support@gccwebos.com</p>
-        </aside>
-
-        <section className="portal-login-main" aria-label={authCopy.loginAria}>
-          <PublicPreferenceSwitch
-            ariaLabel={authCopy.preferences}
-            localeAriaLabel={authCopy.language}
-            themeAriaLabel={authCopy.theme}
-            locale={locale}
-            theme={theme}
-            onLocaleChange={setLocale}
-            onThemeChange={setTheme}
-          />
+      <AuthV21Shell
+        locale={locale}
+        onLocaleChange={setLocale}
+        theme={theme}
+        onThemeChange={setTheme}
+        variant="shield"
+        heroTitle={locale === "zh"
+          ? <>安全连接，<span className="auth-v21-accent">隐私优先。</span></>
+          : <>Secure connection, <span className="auth-v21-accent">privacy first.</span></>}
+        heroSubtitle={uiText(locale, "登录用户中心，查看流量、套餐和订单。", "Sign in to your user center to check data, plans and orders.")}
+        ariaLabel={authCopy.loginAria}
+        AdsConsentPanel={AdsConsentPanel}
+      >
           <div className="portal-login-form-card">
             {activeView === "redeem" ? (
               <Suspense fallback={null}>
@@ -2913,10 +2885,8 @@ export function UserPortalPage({
                 />
               </Suspense>
             ) : null}
-            <div className="portal-login-header">
-              <h1>{authCopy.loginTitle}</h1>
-              <p>{authCopy.loginDescription}</p>
-            </div>
+            <h1 className="auth-v21-card-title">{authCopy.loginTitle}</h1>
+            <p className="auth-v21-card-subtitle">{authCopy.loginDescription}</p>
 
             {forgotPasswordOpen && portalClient.requestPasswordReset && portalClient.confirmPasswordReset ? (
               <Suspense fallback={null}>
@@ -2943,17 +2913,21 @@ export function UserPortalPage({
                 "上次注销结果尚未确认。不会自动恢复账户，请重新验证身份后登录。",
                 "The previous sign-out is not confirmed. Your account will not be restored automatically; verify your identity to sign in again.")}</p> : null}
               <label htmlFor="portal-account-id">{authCopy.accountId}</label>
-              <input
-                id="portal-account-id"
-                value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
-                autoComplete="username"
-                placeholder={authCopy.accountPlaceholder}
-                required
-              />
+              <div className="auth-v21-field">
+                <span className="auth-v21-field-icon" aria-hidden="true"><Mail size={18} /></span>
+                <input
+                  id="portal-account-id"
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
+                  autoComplete="username"
+                  placeholder={authCopy.accountPlaceholder}
+                  required
+                />
+              </div>
 
               <label htmlFor="portal-password">{authCopy.password}</label>
-              <div className="portal-login-password-field">
+              <div className="auth-v21-field portal-login-password-field">
+                <span className="auth-v21-field-icon" aria-hidden="true"><Lock size={17} /></span>
                 <input
                   id="portal-password"
                   type={showPassword ? "text" : "password"}
@@ -2965,10 +2939,13 @@ export function UserPortalPage({
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword
+                    ? uiText(locale, "隐藏密码", "Hide password")
+                    : uiText(locale, "显示密码", "Show password")}
+                  aria-pressed={showPassword}
                   onClick={() => setShowPassword((visible) => !visible)}
                 >
-                  <Eye aria-hidden="true" />
+                  {showPassword ? <Eye size={19} aria-hidden="true" /> : <EyeOff size={19} aria-hidden="true" />}
                 </button>
               </div>
 
@@ -2984,7 +2961,7 @@ export function UserPortalPage({
                     onChange={(event) => setRobotAnswer(event.target.value)}
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder={humanChallengeLoading ? authCopy.robotLoading : humanChallenge.prompt}
+                    placeholder={humanChallengeLoading ? authCopy.robotLoading : authCopy.robotAnswer}
                     disabled={!canSubmitPasswordLogin || pending}
                     required
                   />
@@ -3023,6 +3000,7 @@ export function UserPortalPage({
 
               <button className="portal-login-submit" type="submit" disabled={!canSubmitPasswordLogin || pending}>
                 {pending ? authCopy.signingIn : humanChallengeLoading ? authCopy.loadingCheck : authCopy.signIn}
+                <ArrowRight size={18} aria-hidden="true" />
               </button>
               <p className="portal-login-register">
                 <span>{authCopy.noAccount}</span>
@@ -3031,8 +3009,7 @@ export function UserPortalPage({
             </form>
             )}
           </div>
-        </section>
-      </main>
+      </AuthV21Shell>
     );
   }
 
@@ -3126,7 +3103,7 @@ export function UserPortalPage({
             />
           ) : null}
           {!paymentFlowActive ? (
-            <>
+            <Suspense fallback={null}>
               <PortalTopbar
                 locale={locale}
                 pageTitle={activeView === "dashboard" ? uiText(locale, "账户概览", "Account overview") : activeViewCopy.label}
@@ -3156,7 +3133,7 @@ export function UserPortalPage({
                 languageLabel={authCopy.language}
                 themeLabel={authCopy.theme}
               />
-            </>
+            </Suspense>
           ) : null}
 
           {activeView === "dashboard" && giftcardArrival ? (

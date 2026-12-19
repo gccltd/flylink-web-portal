@@ -64,7 +64,7 @@ function PortalOnlyApp() {
   return (
     <>
       {isPortalRegistrationPath(window.location.pathname)
-        ? <Suspense fallback={null}><UserRegistrationPage portalClient={portalClient} /></Suspense>
+        ? <Suspense fallback={null}><UserRegistrationPage portalClient={portalClient} AdsConsentPanel={AdsConsentPreferencePanel} /></Suspense>
         : <UserPortalPage portalClient={portalClient} AdsConsentPanel={AdsConsentPreferencePanel} />}
     </>
   );

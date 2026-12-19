@@ -23,7 +23,7 @@ for (const view of VIEWS) {
     });
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
     // Login heading is the logged-out shell for every view.
-    await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#root').locator('> *').first()).toBeVisible();
     expect(page.url()).toContain(`#portal=${view}`);
     expect(errors, `pageerrors on ${view}`).toEqual([]);
@@ -36,7 +36,7 @@ for (const view of INVALID) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
     await page.goto(view ? `/#portal=${view}` : '/', { waitUntil: 'load' });
-    await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     expect(errors).toEqual([]);
   });
 }
@@ -45,7 +45,7 @@ test('register page loads logged-out with 3-step wizard', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
   await page.goto('/register', { waitUntil: 'load' });
-  await expect(page.getByText('创建你的账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('创建账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('验证邮箱', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('完成', { exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);

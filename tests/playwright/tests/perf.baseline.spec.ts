@@ -31,7 +31,7 @@ for (const view of VIEWS) {
     page.on('requestfailed', (r) => failed.push(r.url()));
     await installPerfObservers(page);
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
-    await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(2500); // let LCP/CLS settle
     const m = await collectMetrics(page, view, testInfo.project.name);
     m.requests = requests;
@@ -51,7 +51,7 @@ test('perf register page', async ({ page }, testInfo) => {
   page.on('request', () => requests++);
   await installPerfObservers(page);
   await page.goto('/register', { waitUntil: 'load' });
-  await expect(page.getByText('创建你的账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('创建账户', { exact: true }).first()).toBeVisible({ timeout: 15000 });
   await page.waitForTimeout(2500);
   const m = await collectMetrics(page, 'register', testInfo.project.name);
   m.requests = requests;
@@ -69,7 +69,7 @@ test('perf cold entry / (no hash)', async ({ page }, testInfo) => {
   page.on('request', () => requests++);
   await installPerfObservers(page);
   await page.goto('/', { waitUntil: 'load' });
-  await expect(page.getByText('账号登录', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
   await page.waitForTimeout(2500);
   const m = await collectMetrics(page, 'root', testInfo.project.name);
   m.requests = requests;
