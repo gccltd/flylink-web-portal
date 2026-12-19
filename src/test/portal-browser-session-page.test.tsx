@@ -29,7 +29,8 @@ test("StrictMode restores once, reads fresh data and preserves safe wallet locat
   await screen.findByRole("navigation", { name: "用户中心导航" });
   expect(c.restoreSession).toHaveBeenCalledTimes(1);
   expect(c.issueHumanChallenge).not.toHaveBeenCalled();
-  expect(screen.getAllByRole("heading", { name: "Coins 钱包", level: 1 }).length).toBeGreaterThan(0);
+  // The topbar (page-title heading) loads on demand after session restore.
+  expect((await screen.findAllByRole("heading", { name: "Coins 钱包", level: 1 })).length).toBeGreaterThan(0);
   expect(window.sessionStorage.length).toBe(0);
 });
 
