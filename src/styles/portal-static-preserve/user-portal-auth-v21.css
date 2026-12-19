@@ -362,9 +362,14 @@
 
 .auth-v21 .portal-login-submit:disabled,
 .auth-v21 .portal-auth-submit:disabled {
-  opacity: 0.55;
+  /* Concept look: solid brand blue even while disabled (login and
+     registration identical); only a slight opacity marks the state,
+     never a pale-blue fill with weak white-text contrast. */
+  background: var(--auth-brand);
+  color: #ffffff;
+  opacity: 0.9;
   cursor: not-allowed;
-  box-shadow: none;
+  box-shadow: 0 10px 24px rgba(21, 92, 255, 0.22);
 }
 
 .auth-v21 .portal-login-secondary {
@@ -600,6 +605,9 @@
 
 .auth-v21 .portal-registration-checkbox a {
   color: var(--auth-brand);
+  /* Single 《…》 in zh, plain text in en; never bold (the legacy
+     layer's font-weight: 900 made 《 look like a double bracket). */
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -903,5 +911,59 @@
 .auth-v21 .portal-login-submit:disabled,
 .auth-v21 .portal-auth-submit:disabled {
   background: var(--auth-brand);
-  opacity: 0.55;
+  color: #ffffff;
+  opacity: 0.9;
+}
+
+/* ---------- desktop breathing room (review item 4) ----------
+   Slightly smaller / higher hero and one step down for the card
+   title and labels, closer to the 1440x900 concept. Layout
+   structure unchanged; narrow screens keep the sizes above. */
+@media (min-width: 1021px) {
+  .auth-v21-body {
+    padding-top: clamp(20px, 3.6vh, 34px);
+  }
+
+  .auth-v21-hero {
+    padding-top: clamp(0px, 1.8vh, 16px);
+  }
+
+  .auth-v21-hero-title {
+    font-size: clamp(28px, 2.8vw, 40px);
+  }
+
+  .auth-v21-hero-subtitle {
+    margin-top: 14px;
+    font-size: 16px;
+  }
+
+  .auth-v21-hero-illustration {
+    width: min(640px, 102%);
+    margin: 2px 0 0 -1%;
+  }
+
+  .auth-v21-card {
+    padding: 32px 44px 28px;
+  }
+
+  .auth-v21 .auth-v21-card-title,
+  .auth-v21 .portal-registration-content h1,
+  .auth-v21 .portal-registration-success h1 {
+    font-size: 28px;
+  }
+
+  .auth-v21 .auth-v21-card-subtitle,
+  .auth-v21 .portal-registration-copy {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .auth-v21 label {
+    margin: 17px 0 8px;
+    font-size: 14px;
+  }
+
+  .auth-v21 .portal-registration-field label {
+    margin-top: 15px;
+  }
 }
