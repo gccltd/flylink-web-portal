@@ -14,10 +14,15 @@ import {
 import type { PortalCoinOffer } from "../features/user-portal/commerce/api-contract";
 import { PortalGiftcardClientError } from "../features/user-portal/giftcard/giftcard-client";
 
+const dom = (globalThis as unknown as { jsdom: { reconfigure(options: {url: string}): void } }).jsdom;
+const originalUrl = window.location.href;
 afterEach(() => {
   cleanup(); vi.clearAllMocks();
   document.cookie = "gccwebos-ad-user-data-consent-v1=; Path=/; Max-Age=0";
   window.sessionStorage.clear();
+  window.localStorage.clear();
+  dom.reconfigure({ url: originalUrl });
+  vi.unstubAllEnvs();
   delete (window as unknown as Record<string, unknown>).dataLayer;
   delete (window as unknown as Record<string, unknown>).gtag;
 });
@@ -231,7 +236,9 @@ async function openConfirmDrawer() {
   return screen.getByRole("dialog", { name: "赠送礼品卡" });
 }
 
-test("purchase success shows claim link + copy, charges once under double click", async () => {
+test.each([false, true])("purchase success shows claim link + copy, charges once under double click (replayed=%s)", async replayed => {
+  vi.stubEnv("PROD", true);
+  dom.reconfigure({ url: "https://portal.flinkvpn.com/web/" });
   document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
   let resolvePurchase: (value: never) => void = () => {};
   const purchase = vi.fn(() => new Promise((resolve) => {
@@ -259,7 +266,7 @@ test("purchase success shows claim link + copy, charges once under double click"
   resolvePurchase({
     purchaseRef: "gcp_1", offerRef: "offer_30_100", priceCoins: 30,
     code: "A".repeat(32), claimEndAt: "2027-03-14T00:00:00.000Z",
-    themeId: "tech-future", status: "pending", replayed: false,
+    themeId: "tech-future", status: "pending", replayed,
   } as never);
   expect(await within(drawer).findByText(/购买成功，已扣除 30 已购 Coins/)).toBeInTheDocument();
   const link = within(drawer).getByLabelText("领取链接") as HTMLInputElement;
@@ -267,20 +274,10 @@ test("purchase success shows claim link + copy, charges once under double click"
   expect(within(drawer).getByRole("button", { name: /复制领取链接/ })).toBeInTheDocument();
   expect(within(drawer).getByText(/领取截止/)).toBeInTheDocument();
   expect(onWalletMutation).toHaveBeenCalledTimes(1);
-  // Only the standalone gift_card_purchase observation event fired,
-  // carrying the Coins price as CNY and never the claim code. It
-  // must NOT fire the Ads Purchase conversion: these Coins were
-  // already counted at wallet recharge, so a Purchase here would
-  // double-count them.
-  const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
-  const observed = layer.filter((e) => e[0] === "event" && e[1] === "gift_card_purchase");
-  expect(observed).toHaveLength(1);
-  expect(observed[0][2]).toMatchObject({
-    transaction_id: "gcp_1", value: 30, currency: "CNY",
-  });
-  expect(observed[0][2]).not.toHaveProperty("send_to");
-  expect(layer.filter((e) => e[0] === "event" && e[1] === "conversion")).toHaveLength(0);
-  expect(JSON.stringify(layer)).not.toContain("vR9_CODj6IgdEIaX8utE");
+  // Spending previously credited Coins must not introduce any new money.
+  const layer = (window as unknown as { dataLayer?: unknown[][] }).dataLayer ?? [];
+  const events = layer.filter(e => e[0] === "event").map(e => Array.from(e));
+  expect(events).toEqual(replayed ? [] : [["event", "gift_card_purchase", {transaction_id: "gcp_1"}]]);
   expect(JSON.stringify(layer)).not.toContain("A".repeat(32));
 });
 

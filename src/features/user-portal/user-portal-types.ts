@@ -226,6 +226,7 @@ export type PortalRegistrationEmailVerificationChallenge = {
 };
 
 export type PortalRegistrationResultBase = {
+  registrationCreated?: boolean;
   status: "registered";
   userRef: string;
   session: PortalSession;

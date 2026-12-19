@@ -1,7 +1,7 @@
 import { Check, Mail, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../shared/public/errors";
-import { trackAdsSignUp } from "../ads-gtag";
+import { createAdsSignUpTracker } from "../ads-gtag";
 import {
   isPortalWelcomeCoinsRegistration,
   PORTAL_REGISTRATION_SESSION_STORAGE_KEY,
@@ -210,6 +210,7 @@ function formatWelcomeBonusExpiry(value: string, locale: "zh" | "en") {
 export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps) {
   const { locale, setLocale } = usePublicLocalePreference();
   const copy = registrationCopy[locale];
+  const [trackSignUp] = useState(createAdsSignUpTracker);
   const [step, setStep] = useState<RegistrationStep>("account");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -307,7 +308,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       });
       if (nextResult.session.transport !== "cookie") persistRegistrationSession(nextResult);
       setResult(nextResult);
-      trackAdsSignUp();
+      trackSignUp(nextResult.registrationCreated === true);
       setStep("complete");
       const claimHash = redeemReturnHash();
       if (nextResult.session.transport === "cookie") broadcastPortalSessionChange();

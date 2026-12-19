@@ -292,6 +292,30 @@ describe("portal cognito first batch (W-001)", () => {
     termsVersion: "v1", privacyVersion: "v1",
   } as never;
 
+  it.each([[201, false, true], [200, false, false], [201, true, false]] as const)(
+    "legacy registration: only new HTTP 201 responses qualify (%i, %s)", async (status, replayed, expected) => {
+      const session = {
+        sessionRef: "portalctx_" + "a".repeat(64), transport: "cookie", userRef: "synthetic",
+        authMethod: "password", issuedAt: "2026-01-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+      };
+      const client = createHttpUserPortalClient({
+        cognitoLoginEnabled: false,
+        fetchFn: async () => Response.json({
+          session, registration: {
+            userRef: session.userRef, replayed,
+            trial: { durationDays: 7, validUntil: session.expiresAt, accessRequestStatus: "not_required" },
+          },
+        }, { status }),
+      });
+      const result = await client.registerTrialAccount({
+        email: "new@example.invalid", password: "synthetic", legalAgreement,
+        emailVerification: { verificationRef: "verify_example", code: "123456" },
+      });
+      expect(result.registrationCreated).toBe(expected);
+      expect(result.status).toBe("registered");
+    },
+  );
+
   it("registration: signUp -> confirm -> login -> provision -> session", async () => {
     const calls: string[] = [];
     const client = createHttpUserPortalClient({
@@ -301,7 +325,7 @@ describe("portal cognito first batch (W-001)", () => {
       cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
       cognitoWriteFetch: async (path, _token, key) => {
         calls.push(`${path}:${key.startsWith("registration-provision-")}`);
-        return new Response("{}", { status: 200 });
+        return Response.json({ registration: { status: "registered", replayed: false } }, { status: 201 });
       },
       cognitoReadFetch: async () => meResponse(),
       cognitoMfaEnabled: async () => false,
@@ -315,20 +339,23 @@ describe("portal cognito first batch (W-001)", () => {
       emailVerification: { verificationRef: "new@example.com", code: "123456" },
     });
     expect(result.status).toBe("registered");
+    expect(result.registrationCreated).toBe(true);
     expect(calls).toEqual([
       "signUp", "confirm",
       "/api/write/v1/me/registration/provision:true",
     ]);
   });
 
-  it("registration resume: already-confirmed confirm falls through to provision", async () => {
+  it.each([
+    [200, true], [200, false], [201, true], [201, undefined],
+  ] as const)("registration resume: successful login with no new conversion (%i, %s)", async (status, replayed) => {
     const client = createHttpUserPortalClient({
       cognitoLoginEnabled: true,
       cognitoConfirmSignUp: async () => {
         throw new Error("cognito_ConfirmSignUp_failed:NotAuthorizedException");
       },
       cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
-      cognitoWriteFetch: async () => new Response("{}", { status: 200 }),
+      cognitoWriteFetch: async () => Response.json({ registration: { status: "registered", replayed } }, { status }),
       cognitoReadFetch: async () => meResponse(),
     });
     const result = await client.registerTrialAccount({
@@ -336,6 +363,7 @@ describe("portal cognito first batch (W-001)", () => {
       emailVerification: { verificationRef: "new@example.com", code: "123456" },
     });
     expect(result.status).toBe("registered");
+    expect(result.registrationCreated).toBe(false);
   });
 
   it("subscription generate/reveal/reset map to BFF writes", async () => {
