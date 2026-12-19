@@ -41,6 +41,15 @@ describe("FlinkVPN user-center V2.1 registration", () => {
     for (const link of screen.getAllByRole("link", { name: /隐私政策/ })) {
       expect(link).toHaveAttribute("href", "https://flinkvpn.com/privacy");
     }
+
+    // Agreement links use a single 《…》 pair, never a doubled bracket.
+    expect(screen.getByRole("link", { name: "《服务条款》" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "《隐私政策》" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /《《|》》/ })).toBeNull();
+
+    // Empty form: the send-code button stays disabled (solid-brand
+    // styling is CSS-only; the disabled semantics must not change).
+    expect(screen.getByRole("button", { name: /发送邮箱验证码/ })).toBeDisabled();
   });
 
   test("blocks sending the code until the agreement is actively checked", async () => {
