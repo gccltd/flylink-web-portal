@@ -3512,13 +3512,13 @@ export function UserPortalPage({
             className="portal-consent-footer"
             aria-label={uiText(locale, "页脚链接", "Footer links")}
           >
-            <a href="https://flinkvpn.com/#/site/info/about" target="_blank" rel="noreferrer">
+            <a href="https://flinkvpn.com/" target="_blank" rel="noreferrer">
               {uiText(locale, "关于我们", "About us")}
             </a>
-            <a href="https://flinkvpn.com/#/site/info/terms" target="_blank" rel="noreferrer">
+            <a href="https://flinkvpn.com/terms" target="_blank" rel="noreferrer">
               {uiText(locale, "服务条款", "Terms of service")}
             </a>
-            <a href="https://flinkvpn.com/#/site/info/privacy" target="_blank" rel="noreferrer">
+            <a href="https://flinkvpn.com/privacy" target="_blank" rel="noreferrer">
               {uiText(locale, "隐私政策", "Privacy policy")}
             </a>
             {portalClient.adsConsent && AdsConsentPanel ? (
