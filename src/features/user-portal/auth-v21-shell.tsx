@@ -196,39 +196,3 @@ export function AuthV21Shell({
     </main>
   );
 }
-
-/** Three-step registration progress (填写信息 → 验证邮箱 → 完成). */
-export function AuthV21Steps({
-  steps,
-  activeStep,
-  ariaLabel
-}: {
-  steps: readonly string[];
-  activeStep: number;
-  ariaLabel: string;
-}) {
-  return (
-    <ol className="auth-v21-steps" aria-label={ariaLabel}>
-      {steps.map((label, index) => {
-        const position = index + 1;
-        const complete = activeStep > position;
-        const current = activeStep === position;
-        return (
-          <li
-            key={label}
-            className={current ? "is-current" : complete ? "is-complete" : ""}
-            aria-current={current ? "step" : undefined}
-          >
-            <span className="auth-v21-step-dot" aria-hidden="true">
-              {complete ? "✓" : position}
-            </span>
-            <span className="auth-v21-step-label">{label}</span>
-            {position < steps.length ? (
-              <span className="auth-v21-step-line" aria-hidden="true" />
-            ) : null}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}

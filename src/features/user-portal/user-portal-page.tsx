@@ -67,8 +67,7 @@ import {
 } from "./recharge";
 import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
-import { PortalSidebar } from "./layout/portal-sidebar";
-import { PortalTopbar } from "./layout/portal-topbar";
+import type { PortalSidebarProps } from "./layout/portal-sidebar";
 import {
   buildPortalNotifications,
   markNotificationsSeen,
@@ -150,6 +149,11 @@ const PortalSetupWizard = lazy(() => import("./guide/portal-setup-wizard").then(
 const PortalSupportDrawer = lazy(() => import("./support/portal-support-drawer").then((module) => ({ default: module.PortalSupportDrawer })));
 const PortalPersonalCenterPanel = lazy(() => import("./profile/portal-personal-center-panel").then((module) => ({ default: module.PortalPersonalCenterPanel })));
 const PortalForgotPasswordForm = lazy(() => import("./portal-password-flows").then((module) => ({ default: module.PortalForgotPasswordForm })));
+// The authenticated chrome (sidebar + topbar incl. notification bell) never
+// renders on the logged-out first screen, so it loads on demand too instead
+// of riding along with the login bundle.
+const PortalSidebar = lazy(() => import("./layout/portal-sidebar").then((module) => ({ default: module.PortalSidebar }))) as ComponentType<PortalSidebarProps<PortalView>>;
+const PortalTopbar = lazy(() => import("./layout/portal-topbar").then((module) => ({ default: module.PortalTopbar })));
 
 type DisplayAuthMode = PortalSession["authMode"];
 
@@ -3079,13 +3083,15 @@ export function UserPortalPage({
           </Suspense>
         ) : null}
         sidebar={
-          <PortalSidebar
-            locale={locale}
-            groups={shellNavGroups}
-            activeView={activeView === "usage" ? "dashboard" : activeView === "setup" ? "start" : activeView}
-            walletBalance={authoritativeWalletBalance}
-            onNavigate={navigatePortalView}
-          />
+          <Suspense fallback={null}>
+            <PortalSidebar
+              locale={locale}
+              groups={shellNavGroups}
+              activeView={activeView === "usage" ? "dashboard" : activeView === "setup" ? "start" : activeView}
+              walletBalance={authoritativeWalletBalance}
+              onNavigate={navigatePortalView}
+            />
+          </Suspense>
         }
       >
           {portalClient.adsConsent && AdsConsentPanel ? (
@@ -3099,7 +3105,7 @@ export function UserPortalPage({
             />
           ) : null}
           {!paymentFlowActive ? (
-            <>
+            <Suspense fallback={null}>
               <PortalTopbar
                 locale={locale}
                 pageTitle={activeView === "dashboard" ? uiText(locale, "账户概览", "Account overview") : activeViewCopy.label}
@@ -3129,7 +3135,7 @@ export function UserPortalPage({
                 languageLabel={authCopy.language}
                 themeLabel={authCopy.theme}
               />
-            </>
+            </Suspense>
           ) : null}
 
           {activeView === "dashboard" && giftcardArrival ? (
