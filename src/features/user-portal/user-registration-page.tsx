@@ -646,11 +646,11 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
         />
         <span>
           {copy.legalPrefix}{" "}
-          <a href="https://flinkvpn.com/#/site/info/terms" target="_blank" rel="noreferrer">
+          <a href="https://flinkvpn.com/terms" target="_blank" rel="noreferrer">
             {locale === "zh" ? `《${copy.terms}》` : copy.terms}
           </a>
           {" "}{copy.legalJoin}{" "}
-          <a href="https://flinkvpn.com/#/site/info/privacy" target="_blank" rel="noreferrer">
+          <a href="https://flinkvpn.com/privacy" target="_blank" rel="noreferrer">
             {locale === "zh" ? `《${copy.privacy}》` : copy.privacy}
           </a>
         </span>

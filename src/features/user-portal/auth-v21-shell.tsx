@@ -166,14 +166,14 @@ export function AuthV21Shell({
       <footer className="auth-v21-footer" aria-label={copy.footerLabel}>
         <span>© 2026 FlinkVPN</span>
         <nav className="auth-v21-footer-links">
-          <a href="https://flinkvpn.com/#/site/info/about" target="_blank" rel="noreferrer">
+          <a href="https://flinkvpn.com/#support" target="_blank" rel="noreferrer">
             <CircleHelp size={15} aria-hidden="true" />
             {copy.help}
           </a>
-          <a href="https://flinkvpn.com/#/site/info/terms" target="_blank" rel="noreferrer">
+          <a href="https://flinkvpn.com/terms" target="_blank" rel="noreferrer">
             {copy.terms}
           </a>
-          <a href="https://flinkvpn.com/#/site/info/privacy" target="_blank" rel="noreferrer">
+          <a href="https://flinkvpn.com/privacy" target="_blank" rel="noreferrer">
             {copy.privacy}
           </a>
           {AdsConsentPanel ? (

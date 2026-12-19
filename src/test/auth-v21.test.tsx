@@ -31,6 +31,18 @@ describe("FlinkVPN user-center V2.1 registration", () => {
     expect(agreement).not.toBeChecked();
   });
 
+  test("terms and privacy links open the site legal pages, not the homepage", () => {
+    render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
+
+    // Agreement links and footer links share the same destinations.
+    for (const link of screen.getAllByRole("link", { name: /服务条款/ })) {
+      expect(link).toHaveAttribute("href", "https://flinkvpn.com/terms");
+    }
+    for (const link of screen.getAllByRole("link", { name: /隐私政策/ })) {
+      expect(link).toHaveAttribute("href", "https://flinkvpn.com/privacy");
+    }
+  });
+
   test("blocks sending the code until the agreement is actively checked", async () => {
     const client = createLocalUserPortalClient();
     const requestCode = vi.spyOn(client, "requestRegistrationEmailVerification");
