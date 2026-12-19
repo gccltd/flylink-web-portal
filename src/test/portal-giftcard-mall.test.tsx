@@ -97,11 +97,14 @@ test("mall: catalog products, no invented reward ratios, single-page editor, wir
   );
   expect(screen.getByRole("heading", { name: "礼品卡商城" })).toBeInTheDocument();
   expect(screen.getByText("购买优惠礼品卡赠送他人")).toBeInTheDocument();
-  // R2 banner zones + flow strip, ratios 待接入 without server config.
-  expect(screen.getByText("购买礼品卡 · 赠好友 · 赢奖励")).toBeInTheDocument();
-  expect(screen.getByText("赠礼折扣")).toBeInTheDocument();
-  expect(screen.getByText("购买者奖励")).toBeInTheDocument();
-  expect(screen.getAllByText("待接入").length).toBeGreaterThanOrEqual(2);
+  // No server reward config -> no discount/reward units and no
+  // internal 待接入 placeholder reaches users (Yi 2026-12-18).
+  expect(screen.getByText("购买礼品卡 · 赠好友")).toBeInTheDocument();
+  expect(screen.queryByText("赠礼折扣")).not.toBeInTheDocument();
+  expect(screen.queryByText("购买者奖励")).not.toBeInTheDocument();
+  expect(screen.queryByText("待接入")).not.toBeInTheDocument();
+  expect(screen.getByText("所赠套餐权益")).toBeInTheDocument();
+  expect(screen.getByText("90 天内领取")).toBeInTheDocument();
   expect(screen.queryByText("选择包装")).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: /赠送礼品卡 100GB 月度礼品卡/ })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "100GB 月度礼品卡" })).not.toBeInTheDocument();
@@ -126,7 +129,7 @@ test("mall: catalog products, no invented reward ratios, single-page editor, wir
   // No server reward config -> no 8折/100%/50% claims anywhere.
   expect(screen.queryByText(/100%/)).not.toBeInTheDocument();
   expect(screen.queryByText(/8折/)).not.toBeInTheDocument();
-  expect(screen.getByText(/服务端配置接入后在此展示/)).toBeInTheDocument();
+  expect(screen.getByText(/好友领取后获得所赠套餐权益/)).toBeInTheDocument();
   expect(screen.getByText(/仅限赠送其他账户，本人不可兑换/)).toBeInTheDocument();
 
   // No duplicate appearance section on the mall page: appearance
@@ -218,8 +221,9 @@ test("my gifts: unwired client keeps the explicit not-connected note, no numbers
   fireEvent.click(screen.getByRole("tab", { name: "我的赠礼" }));
   expect(screen.getByText(/我的赠礼记录接口尚未接入/)).toBeInTheDocument();
   expect(screen.getAllByText("—")).toHaveLength(3);
-  // Rewards stay honestly pending even though purchase is wired.
-  expect(screen.getByText("待接入")).toBeInTheDocument();
+  // No cumulative-rewards placeholder stat.
+  expect(screen.queryByText("累计奖励")).not.toBeInTheDocument();
+  expect(screen.queryByText("待接入")).not.toBeInTheDocument();
 });
 
 async function openConfirmDrawer() {

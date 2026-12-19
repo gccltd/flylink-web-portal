@@ -101,7 +101,8 @@ test('mall default tab, compact banner/cards, themes, single-page editor, paid-c
   await expect(page.getByRole('heading', { name: '礼品卡商城' })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('购买优惠礼品卡赠送他人')).toBeVisible();
   await expect(page.getByRole('tab', { name: '礼品卡商城' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('购买礼品卡 · 赠好友 · 赢奖励')).toBeVisible();
+  await expect(page.getByText('购买礼品卡 · 赠好友', { exact: true })).toBeVisible();
+  await expect(page.getByText('待接入')).toHaveCount(0);
   await expect(page.getByText(/仅限赠送其他账户，本人不可兑换/)).toBeVisible();
   await expect(page.locator('.portal-giftmall__flow')).toHaveCount(0);
   const body = await page.locator('body').innerText();
