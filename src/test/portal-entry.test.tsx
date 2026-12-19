@@ -118,13 +118,13 @@ describe("portal entry boundaries", () => {
     };
     window.history.replaceState(null, "", "/web/");
     render(<UserPortalPage portalClient={createLocalUserPortalClient()} />);
-    await screen.findByRole("heading", { name: /账号登录|Sign in to GCC WebOS/ });
+    await screen.findByRole("heading", { name: /欢迎回来|Welcome back/ });
     expectNoDisplaySwitch();
 
     cleanup();
     window.history.replaceState(null, "", "/web/register/");
     render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
-    await screen.findByRole("heading", { name: /创建你的账户|Create your account/ });
+    await screen.findByRole("heading", { name: /创建账户|Create account/ });
     expectNoDisplaySwitch();
 
     cleanup();

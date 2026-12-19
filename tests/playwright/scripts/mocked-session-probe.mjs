@@ -39,7 +39,7 @@ for (const view of ['dashboard', 'marketplace', 'orders', 'wallet', 'referrals',
   await page.goto(`${BASE}/#portal=${view}`, { waitUntil: 'load', timeout: 30000 });
   await page.waitForTimeout(3000);
   const text = await page.evaluate(() => document.body.innerText.slice(0, 300).replace(/\n+/g, ' | '));
-  const loginVisible = await page.getByText('账号登录', { exact: true }).first().isVisible().catch(() => false);
+  const loginVisible = await page.getByText('欢迎回来', { exact: true }).first().isVisible().catch(() => false);
   console.log(`--- #portal=${view} loginVisible=${loginVisible}\n    ${text}`);
   await page.screenshot({ path: `mocked-${view}.png` });
 }

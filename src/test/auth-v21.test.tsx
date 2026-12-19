@@ -1,0 +1,108 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { UserRegistrationPage } from "../features/user-portal/user-registration-page";
+import { createLocalUserPortalClient } from "../features/user-portal/user-portal-preview-client";
+
+beforeEach(() => {
+  window.localStorage.setItem("gccwebos-site-locale", "zh");
+  window.history.replaceState(null, "", "/web/register/");
+});
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("FlinkVPN user-center V2.1 registration", () => {
+  test("renders the three steps with the agreement unchecked by default", () => {
+    render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
+
+    expect(screen.getByRole("heading", { name: "创建账户" })).toBeInTheDocument();
+    expect(screen.getByText("填写信息")).toBeInTheDocument();
+    expect(screen.getByText("验证邮箱")).toBeInTheDocument();
+    expect(screen.getByText("完成")).toBeInTheDocument();
+    expect(screen.getByText(/至少 8 位，包含大写字母、数字和符号/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /发送邮箱验证码/ })).toBeInTheDocument();
+
+    const agreement = screen.getByRole("checkbox", { name: /我已阅读并同意/ });
+    expect(agreement).not.toBeChecked();
+  });
+
+  test("blocks sending the code until the agreement is actively checked", async () => {
+    const client = createLocalUserPortalClient();
+    const requestCode = vi.spyOn(client, "requestRegistrationEmailVerification");
+    render(<UserRegistrationPage portalClient={client} />);
+
+    fireEvent.change(screen.getByLabelText("电子邮箱"), {
+      target: { value: "v21@example.com" }
+    });
+    fireEvent.change(screen.getByLabelText("设置密码"), {
+      target: { value: "Password1!" }
+    });
+    fireEvent.change(screen.getByLabelText("确认密码"), {
+      target: { value: "Password1!" }
+    });
+    fireEvent.click(screen.getByRole("button", { name: /发送邮箱验证码/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "请先同意服务条款和隐私政策。"
+    );
+    expect(requestCode).not.toHaveBeenCalled();
+  });
+
+  test("verify step accepts a pasted six-digit code and can go back to edit the email", async () => {
+    render(<UserRegistrationPage portalClient={createLocalUserPortalClient()} />);
+
+    fireEvent.change(screen.getByLabelText("电子邮箱"), {
+      target: { value: "v21@example.com" }
+    });
+    fireEvent.change(screen.getByLabelText("设置密码"), {
+      target: { value: "Password1!" }
+    });
+    fireEvent.change(screen.getByLabelText("确认密码"), {
+      target: { value: "Password1!" }
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /我已阅读并同意/ }));
+    fireEvent.click(screen.getByRole("button", { name: /发送邮箱验证码/ }));
+
+    expect(await screen.findByRole("heading", { name: "验证邮箱" })).toBeInTheDocument();
+    expect(screen.getByText(/验证码已发送至/)).toBeInTheDocument();
+    expect(screen.getByText(/有效期剩余/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新发送" })).toBeInTheDocument();
+
+    const codeInput = screen.getByLabelText("邮箱验证码");
+    expect(codeInput).toHaveAttribute("autocomplete", "one-time-code");
+    fireEvent.paste(codeInput, {
+      clipboardData: { getData: () => "12 34-56" }
+    });
+    expect(codeInput).toHaveValue("123456");
+    expect(screen.getByRole("button", { name: /完成注册/ })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /返回修改邮箱/ }));
+    expect(await screen.findByRole("heading", { name: "创建账户" })).toBeInTheDocument();
+    expect(screen.getByLabelText("电子邮箱")).toHaveValue("v21@example.com");
+  });
+
+  test("footer ad-measurement entry opens the existing consent panel on demand", async () => {
+    const panel = vi.fn((props: { openSignal?: number; surface?: string }) => (
+      <div data-testid="consent-panel" data-signal={props.openSignal} data-surface={props.surface} />
+    ));
+    render(
+      <UserRegistrationPage
+        portalClient={createLocalUserPortalClient()}
+        AdsConsentPanel={panel}
+      />
+    );
+
+    // No automatic prompt before the footer entry is used.
+    expect(screen.queryByTestId("consent-panel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "广告统计设置" }));
+
+    const mounted = await screen.findByTestId("consent-panel");
+    expect(mounted).toHaveAttribute("data-surface", "site");
+    expect(Number(mounted.getAttribute("data-signal"))).toBeGreaterThan(0);
+  });
+});

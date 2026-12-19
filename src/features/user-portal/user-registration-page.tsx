@@ -1,4 +1,4 @@
-import { Check, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../shared/public/errors";
 import { trackAdsSignUp } from "../ads-gtag";
@@ -9,12 +9,14 @@ import {
   type PortalRegistrationResult,
   type UserPortalClient
 } from "./user-portal-client";
-import { PublicLocaleSwitch, usePublicLocalePreference } from "./public-locale-switch";
+import { usePublicLocalePreference } from "./public-locale-switch";
+import { AuthV21Shell, AuthV21Steps, type AuthV21AdsConsentPanel } from "./auth-v21-shell";
 import { broadcastPortalSessionChange, redeemReturnHash } from "./portal-browser-session";
 import { portalRoutePath } from "./portal-entry";
 
 type UserRegistrationPageProps = {
   portalClient: UserPortalClient;
+  AdsConsentPanel?: AuthV21AdsConsentPanel;
 };
 
 type RegistrationStep = "account" | "verify" | "complete";
@@ -34,18 +36,24 @@ const registrationCopy = {
     brand: "GCC WebOS",
     support: "Need help? support@gccwebos.com",
     progressTitle: "Create your account",
-    steps: ["Create account", "Verify email", "Ready"],
+    steps: ["Your details", "Verify email", "Done"],
+    heroTitleA: "One account, ",
+    heroTitleB: "easy to manage.",
+    heroSubtitle: "Verify your email to choose a plan and manage your subscription.",
+    successHeroTitleA: "Welcome to ",
+    successHeroTitleB: "FlinkVPN",
+    successHeroSubtitle: "Head to your user center and pick the plan that fits you.",
     stepLabel: (current: number) => `Step ${current} of 3`,
-    accountTitle: "Create your account",
-    accountDescription: "No credit card required. Manage Coins and packages from your account center.",
-    verifyTitle: "Check your inbox",
-    verifyDescription: (email: string) => `We sent a 6-digit code to ${email || "your email"}`,
-    verifyHelp: "Check your spam folder if you do not see the email.",
-    codeTimer: (remaining: string) => `The code expires in ${remaining}.`,
-    resultTitle: "You're ready to connect.",
+    accountTitle: "Create account",
+    accountDescription: "",
+    verifyTitle: "Verify your email",
+    verifySentPrefix: "A code was sent to",
+    verifyHelp: "Enter the 6-digit code. Check your spam folder if you do not see the email.",
+    codeTimer: (remaining: string) => `Expires in ${remaining}`,
+    resultTitle: "Registration complete",
     resultDescription: "Your GCC WebOS account is active.",
     legacyTrialDescription: "Your GCC WebOS account is active. You are on the Starter Trial plan.",
-    loginLink: "Open dashboard",
+    loginLink: "Open user center",
     downloadLink: "Download app",
     trialHint: "Your free trial ends in 7 days. Upgrade anytime from your dashboard.",
     remainingDays: "7 days remaining",
@@ -57,8 +65,11 @@ const registrationCopy = {
     welcomeBonusName: (amount: number) => `${amount} Bonus Coins`,
     fields: {
       email: "Email address",
-      password: "Password",
+      emailPlaceholder: "Enter your email address",
+      password: "Set password",
+      passwordPlaceholder: "Enter a password",
       confirmPassword: "Confirm password",
+      confirmPasswordPlaceholder: "Enter the password again",
       emailCode: "Verification code",
       emailCodePlaceholder: "6-digit code",
       honeypot: "Company name"
@@ -70,13 +81,14 @@ const registrationCopy = {
       number: "One number",
       symbol: "One symbol (!@#$...)"
     },
-    legalPrefix: "I agree to the",
+    legalPrefix: "I have read and agree to the",
+    passwordHint: "At least 8 characters, with an uppercase letter, a number and a symbol",
     terms: "Terms of Service",
     legalJoin: "and",
     privacy: "Privacy Policy",
-    accountSubmit: "Create account",
-    verifySubmit: "Verify code",
-    back: "Back",
+    accountSubmit: "Send email code",
+    verifySubmit: "Complete registration",
+    back: "Back to edit email",
     resendVerification: "Resend code",
     sendingVerification: "Sending code",
     verificationSent: "Email code sent.",
@@ -89,7 +101,7 @@ const registrationCopy = {
     registrationDisabled: "Registration is temporarily paused. Please contact support to have an account created for you.",
     submitting: "Submitting",
     existingAccountPrefix: "Already have an account?",
-    existingAccountAction: "Sign in",
+    existingAccountAction: "Sign in now",
     planBadge: "Starter Trial",
     planName: "7-day trial"
   },
@@ -99,19 +111,25 @@ const registrationCopy = {
     pageAria: "用户注册",
     brand: "GCC WebOS",
     support: "需要帮助？support@gccwebos.com",
-    progressTitle: "创建你的账户",
-    steps: ["创建账户", "验证邮箱", "完成"],
+    progressTitle: "创建账户",
+    steps: ["填写信息", "验证邮箱", "完成"],
+    heroTitleA: "一个账户，",
+    heroTitleB: "轻松管理。",
+    heroSubtitle: "验证邮箱后，即可选购套餐、管理订阅。",
+    successHeroTitleA: "欢迎加入 ",
+    successHeroTitleB: "FlinkVPN",
+    successHeroSubtitle: "前往用户中心，选择适合你的套餐。",
     stepLabel: (current: number) => `第 ${current} 步，共 3 步`,
-    accountTitle: "创建你的账户",
-    accountDescription: "无需信用卡。完成注册后，可在用户中心管理 Coins 和套餐。",
-    verifyTitle: "检查你的邮箱",
-    verifyDescription: (email: string) => `我们已向 ${email || "你的邮箱"} 发送 6 位验证码`,
-    verifyHelp: "如果没有看到邮件，请检查垃圾邮件文件夹。",
-    codeTimer: (remaining: string) => `验证码将在 ${remaining} 后过期。`,
-    resultTitle: "账户已准备好。",
+    accountTitle: "创建账户",
+    accountDescription: "",
+    verifyTitle: "验证邮箱",
+    verifySentPrefix: "验证码已发送至",
+    verifyHelp: "请输入 6 位验证码。未收到时请检查垃圾邮件。",
+    codeTimer: (remaining: string) => `有效期剩余 ${remaining}`,
+    resultTitle: "注册成功",
     resultDescription: "你的 GCC WebOS 账户已激活。",
     legacyTrialDescription: "你的 GCC WebOS 账户已激活，当前为 Starter Trial 方案。",
-    loginLink: "打开用户面板",
+    loginLink: "进入用户中心",
     downloadLink: "下载应用",
     trialHint: "免费试用将在 7 天后结束，可随时在用户面板内升级。",
     remainingDays: "7 天剩余",
@@ -123,8 +141,11 @@ const registrationCopy = {
     welcomeBonusName: (amount: number) => `${amount} 个赠送 Coins`,
     fields: {
       email: "电子邮箱",
-      password: "密码",
+      emailPlaceholder: "请输入邮箱地址",
+      password: "设置密码",
+      passwordPlaceholder: "请输入密码",
       confirmPassword: "确认密码",
+      confirmPasswordPlaceholder: "请再次输入密码",
       emailCode: "邮箱验证码",
       emailCodePlaceholder: "6 位验证码",
       honeypot: "公司名称"
@@ -136,13 +157,14 @@ const registrationCopy = {
       number: "包含一个数字",
       symbol: "包含一个符号（!@#$...）"
     },
-    legalPrefix: "我同意",
+    legalPrefix: "我已阅读并同意",
+    passwordHint: "至少 8 位，包含大写字母、数字和符号",
     terms: "服务条款",
     legalJoin: "和",
     privacy: "隐私政策",
-    accountSubmit: "创建账户",
-    verifySubmit: "验证并开通",
-    back: "返回",
+    accountSubmit: "发送邮箱验证码",
+    verifySubmit: "完成注册",
+    back: "返回修改邮箱",
     resendVerification: "重新发送",
     sendingVerification: "发送中",
     verificationSent: "邮箱验证码已发送。",
@@ -155,7 +177,7 @@ const registrationCopy = {
     registrationDisabled: "注册暂时暂停，请联系支持由管理员为您开通账户。",
     submitting: "提交中",
     existingAccountPrefix: "已有账户？",
-    existingAccountAction: "登录",
+    existingAccountAction: "立即登录",
     planBadge: "Starter Trial",
     planName: "7 天试用"
   }
@@ -207,14 +229,16 @@ function formatWelcomeBonusExpiry(value: string, locale: "zh" | "en") {
   }).format(new Date(value));
 }
 
-export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps) {
+export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegistrationPageProps) {
   const { locale, setLocale } = usePublicLocalePreference();
   const copy = registrationCopy[locale];
   const [step, setStep] = useState<RegistrationStep>("account");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [legalAccepted, setLegalAccepted] = useState(true);
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [emailVerification, setEmailVerification] = useState<PortalRegistrationEmailVerificationChallenge | null>(null);
   const [emailVerificationCode, setEmailVerificationCode] = useState("");
@@ -228,7 +252,6 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
   const normalizedConfirmPassword = confirmPassword.trim();
   const rules = useMemo(() => passwordState(normalizedPassword), [normalizedPassword]);
   const passwordReady = isPasswordReady(rules);
-  const activeStep = step === "account" ? 1 : step === "verify" ? 2 : 3;
   const otpDigits = useMemo(() => splitOtpDigits(emailVerificationCode), [emailVerificationCode]);
   const activeOtpIndex = Math.min(emailVerificationCode.length, 5);
   const countdownLabel = formatCountdown(remainingSeconds);
@@ -326,49 +349,28 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
   }
 
   function renderStepShell(children: ReactNode) {
+    const complete = Boolean(result);
     return (
-      <main className="portal-auth-shell portal-registration-shell">
-        <aside className="portal-registration-sidebar" aria-label={copy.progressTitle}>
-          <div className="portal-registration-sidebar-top">
-            <div className="portal-registration-brand">
-              <span className="portal-registration-logo" aria-hidden="true">
-                <ShieldCheck size={18} strokeWidth={2.4} />
-              </span>
-              <strong>{copy.brand}</strong>
-            </div>
-            <div className="portal-registration-progress">
-              <p>{copy.progressTitle}</p>
-              <ol>
-                {copy.steps.map((label, index) => {
-                  const position = index + 1;
-                  const complete = activeStep > position;
-                  const current = activeStep === position;
-                  return (
-                    <li key={label} className={current ? "is-current" : complete ? "is-complete" : ""}>
-                      <span>{complete ? <Check size={14} strokeWidth={3} /> : position}</span>
-                      <strong>{label}</strong>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </div>
-          <p className="portal-registration-support">{copy.support}</p>
-        </aside>
-        <section className="portal-registration-main" aria-label={copy.pageAria}>
-          <div className="portal-registration-display-controls">
-            <PublicLocaleSwitch ariaLabel={copy.language} locale={locale} onLocaleChange={setLocale} />
-          </div>
-          {redeemReturnHash() ? (
-            <p className="portal-giftcard-claim__register-note" role="status">
-              {locale === "zh"
-                ? "你正在领取礼品卡：注册完成后将自动回到领取页，礼品卡码会保留。"
-                : "You are claiming a gift card: after registering you will return to the claim page automatically, with your code kept."}
-            </p>
-          ) : null}
-          {children}
-        </section>
-      </main>
+      <AuthV21Shell
+        locale={locale}
+        onLocaleChange={setLocale}
+        variant={complete ? "shield" : "envelope"}
+        heroTitle={complete
+          ? <>{copy.successHeroTitleA}<span className="auth-v21-accent">{copy.successHeroTitleB}</span></>
+          : <>{copy.heroTitleA}<span className="auth-v21-accent">{copy.heroTitleB}</span></>}
+        heroSubtitle={complete ? copy.successHeroSubtitle : copy.heroSubtitle}
+        ariaLabel={copy.pageAria}
+        AdsConsentPanel={AdsConsentPanel}
+      >
+        {redeemReturnHash() ? (
+          <p className="portal-giftcard-claim__register-note" role="status">
+            {locale === "zh"
+              ? "你正在领取礼品卡：注册完成后将自动回到领取页，礼品卡码会保留。"
+              : "You are claiming a gift card: after registering you will return to the claim page automatically, with your code kept."}
+          </p>
+        ) : null}
+        {children}
+      </AuthV21Shell>
     );
   }
 
@@ -378,10 +380,10 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
       : null;
     return renderStepShell(
       <div className="portal-registration-success">
-        <div className="portal-registration-success-logo" aria-hidden="true">
+        <AuthV21Steps steps={copy.steps} activeStep={3} ariaLabel={copy.stepLabel(3)} />
+        <div className="auth-v21-success-badge" aria-hidden="true">
           <span>✓</span>
         </div>
-        <p className="portal-registration-step-label">{copy.stepLabel(3)}</p>
         <h1>{copy.resultTitle}</h1>
         <p>{welcomeBonus
           ? copy.welcomeBonusDescription(welcomeBonus.amountUnits)
@@ -389,6 +391,7 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
         <div className="portal-registration-success-actions">
           <a className="portal-auth-submit portal-registration-login-link" href={portalRoutePath("login") + redeemReturnHash()}>
             {copy.loginLink}
+            <ArrowRight size={18} aria-hidden="true" />
           </a>
           <a className="portal-registration-secondary-link" href="#/site/download">
             {copy.downloadLink}
@@ -433,23 +436,27 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
   if (step === "verify") {
     return renderStepShell(
       <form className="portal-registration-content portal-registration-verify-step" onSubmit={submitRegistration}>
-        <div className="portal-registration-mail-icon" aria-hidden="true">
-          <Mail size={16} strokeWidth={2.4} />
-        </div>
-        <p className="portal-registration-step-label">{copy.stepLabel(2)}</p>
         <h1>{copy.verifyTitle}</h1>
-        <p className="portal-registration-copy">{copy.verifyDescription(email)}</p>
-        <p className="portal-registration-timer">{copy.codeTimer(countdownLabel)}</p>
+        <AuthV21Steps steps={copy.steps} activeStep={2} ariaLabel={copy.stepLabel(2)} />
+        <p className="portal-registration-verify-copy">
+          {copy.verifySentPrefix}{" "}
+          <strong>{email}</strong>
+        </p>
+        <p className="portal-registration-email-help">{copy.verifyHelp}</p>
         <div className="portal-registration-otp-field">
-          <label className="portal-registration-otp-label" htmlFor="portal-registration-email-code">
-            {copy.fields.emailCode}
-          </label>
           <div className="portal-registration-otp-control">
             <input
               id="portal-registration-email-code"
               className="portal-registration-otp-input"
               value={emailVerificationCode}
               onChange={(event) => setEmailVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+                if (pasted) {
+                  event.preventDefault();
+                  setEmailVerificationCode(pasted);
+                }
+              }}
               aria-label={copy.fields.emailCode}
               autoComplete="one-time-code"
               inputMode="numeric"
@@ -471,81 +478,127 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
             </div>
           </div>
         </div>
+        <div className="portal-registration-timer-row">
+          <p className="portal-registration-timer">
+            <Clock size={15} aria-hidden="true" />
+            {copy.codeTimer(countdownLabel)}
+          </p>
+          <span className="portal-registration-resend-row">
+            <button
+              type="button"
+              disabled={verificationPending}
+              onClick={requestEmailVerification}
+            >
+              {verificationPending ? copy.sendingVerification : copy.resendVerification}
+            </button>
+          </span>
+        </div>
+        {error ? <p className="portal-inline-error" role="alert">{error}</p> : null}
         <button
           className="portal-auth-submit"
           type="submit"
           disabled={pending || emailVerificationCode.trim().length < 6}
         >
           {pending ? copy.submitting : copy.verifySubmit}
+          <ArrowRight size={18} aria-hidden="true" />
         </button>
-        <div className="portal-registration-resend-row">
+        <p className="auth-v21-back-row">
           <button
             type="button"
-            disabled={verificationPending}
-            onClick={requestEmailVerification}
+            className="auth-v21-back-link"
+            onClick={() => {
+              setStep("account");
+              setEmailVerificationCode("");
+              setError(null);
+            }}
           >
-            {verificationPending ? copy.sendingVerification : copy.resendVerification}
+            <ArrowLeft size={16} aria-hidden="true" />
+            {copy.back}
           </button>
-        </div>
-        <p className="portal-registration-email-help">{copy.verifyHelp}</p>
-        {error ? <p className="portal-inline-error" role="alert">{error}</p> : null}
+        </p>
       </form>
     );
   }
 
   return renderStepShell(
     <form className="portal-registration-content portal-registration-account-step" onSubmit={continueFromAccount}>
-      <p className="portal-registration-step-label">{copy.stepLabel(1)}</p>
       <h1>{copy.accountTitle}</h1>
-      <p className="portal-registration-copy">{copy.accountDescription}</p>
+      <AuthV21Steps steps={copy.steps} activeStep={1} ariaLabel={copy.stepLabel(1)} />
       <div className="portal-registration-field">
         <label htmlFor="portal-registration-email">{copy.fields.email}</label>
-        <input
-          id="portal-registration-email"
-          type="email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            setEmailVerification(null);
-            setEmailVerificationCode("");
-            setVerificationExpiresAtMs(null);
-            setRemainingSeconds(0);
-          }}
-          placeholder="you@example.com"
-          autoComplete="email"
-          required
-        />
+        <div className="auth-v21-field">
+          <span className="auth-v21-field-icon" aria-hidden="true"><Mail size={18} /></span>
+          <input
+            id="portal-registration-email"
+            type="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setEmailVerification(null);
+              setEmailVerificationCode("");
+              setVerificationExpiresAtMs(null);
+              setRemainingSeconds(0);
+            }}
+            placeholder={copy.fields.emailPlaceholder}
+            autoComplete="email"
+            required
+          />
+        </div>
       </div>
       <div className="portal-registration-field">
         <label htmlFor="portal-registration-password">{copy.fields.password}</label>
-        <input
-          id="portal-registration-password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          autoComplete="new-password"
-          required
-        />
+        <div className="auth-v21-field portal-login-password-field">
+          <span className="auth-v21-field-icon" aria-hidden="true"><Lock size={17} /></span>
+          <input
+            id="portal-registration-password"
+            type={showPassword ? "text" : "password"}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder={copy.fields.passwordPlaceholder}
+            autoComplete="new-password"
+            required
+          />
+          <button
+            type="button"
+            className="auth-v21-eye"
+            aria-label={showPassword
+              ? locale === "zh" ? "隐藏密码" : "Hide password"
+              : locale === "zh" ? "显示密码" : "Show password"}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((visible) => !visible)}
+          >
+            {showPassword ? <Eye size={19} aria-hidden="true" /> : <EyeOff size={19} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
-      <div className="portal-registration-rules">
-        {Object.entries(copy.passwordRules).map(([key, label]) => (
-          key === "label" ? null :
-          <span key={key} className={rules[key as keyof typeof rules] ? "is-valid" : ""}>
-            <i aria-hidden="true">{rules[key as keyof typeof rules] ? "✓" : ""}</i>
-            {label}
-          </span>
-        ))}
-      </div>
+      <p className="auth-v21-password-hint">
+        <span className={passwordReady ? "is-valid" : ""}>{copy.passwordHint}</span>
+      </p>
       <div className="portal-registration-field">
         <label htmlFor="portal-registration-confirm-password">{copy.fields.confirmPassword}</label>
-        <input
-          id="portal-registration-confirm-password"
-          type="password"
-          value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-          autoComplete="new-password"
-          required
-        />
+        <div className="auth-v21-field portal-login-password-field">
+          <span className="auth-v21-field-icon" aria-hidden="true"><Lock size={17} /></span>
+          <input
+            id="portal-registration-confirm-password"
+            type={showConfirmPassword ? "text" : "password"}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder={copy.fields.confirmPasswordPlaceholder}
+            autoComplete="new-password"
+            required
+          />
+          <button
+            type="button"
+            className="auth-v21-eye"
+            aria-label={showConfirmPassword
+              ? locale === "zh" ? "隐藏确认密码" : "Hide confirm password"
+              : locale === "zh" ? "显示确认密码" : "Show confirm password"}
+            aria-pressed={showConfirmPassword}
+            onClick={() => setShowConfirmPassword((visible) => !visible)}
+          >
+            {showConfirmPassword ? <Eye size={19} aria-hidden="true" /> : <EyeOff size={19} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
       <label className="portal-registration-checkbox">
         <input
@@ -555,17 +608,23 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
         />
         <span>
           {copy.legalPrefix}{" "}
-          <a href="#/site/info/terms">{copy.terms}</a>
+          <a href="https://flinkvpn.com/#/site/info/terms" target="_blank" rel="noreferrer">
+            {locale === "zh" ? `《${copy.terms}》` : copy.terms}
+          </a>
           {" "}{copy.legalJoin}{" "}
-          <a href="#/site/info/privacy">{copy.privacy}</a>
+          <a href="https://flinkvpn.com/#/site/info/privacy" target="_blank" rel="noreferrer">
+            {locale === "zh" ? `《${copy.privacy}》` : copy.privacy}
+          </a>
         </span>
       </label>
+      {error ? <p className="portal-inline-error" role="alert">{error}</p> : null}
       <button
         className="portal-auth-submit"
         type="submit"
         disabled={verificationPending || !email.trim() || !password.trim() || !confirmPassword.trim()}
       >
         {verificationPending ? copy.sendingVerification : copy.accountSubmit}
+        <ArrowRight size={18} aria-hidden="true" />
       </button>
       <label className="portal-honeypot" htmlFor="portal-registration-company">{copy.fields.honeypot}</label>
       <input
@@ -577,9 +636,8 @@ export function UserRegistrationPage({ portalClient }: UserRegistrationPageProps
         tabIndex={-1}
         autoComplete="off"
       />
-      {error ? <p className="portal-inline-error" role="alert">{error}</p> : null}
       <p className="portal-registration-signin">
-        {copy.existingAccountPrefix} <a href={portalRoutePath("login") + redeemReturnHash()}>{copy.existingAccountAction} →</a>
+        {copy.existingAccountPrefix} <a href={portalRoutePath("login") + redeemReturnHash()}>{copy.existingAccountAction}</a>
       </p>
     </form>
   );
