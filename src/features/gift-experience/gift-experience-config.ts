@@ -24,6 +24,7 @@ import {
   type PortalGiftcardThemeId,
   type PortalGiftcardThemeSnapshot,
 } from "../user-portal/giftcard/giftcard-theme";
+import { publicAssetUrl } from "../../shared/public-asset";
 
 export type NovaGiftThemeId = "tech" | "pink" | "gold";
 export type GiftExperienceMode = "preview" | "claim-success" | "replay";
@@ -64,10 +65,10 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       "--gift-shine": "#4369ff", "--gift-surface": "#172761",
     },
     fallbackWebp: {
-      base: "/assets/gift-experience/snap-tech-base.webp",
-      lid: "/assets/gift-experience/snap-tech-lid.webp",
+      base: publicAssetUrl("/assets/gift-experience/snap-tech-base.webp"),
+      lid: publicAssetUrl("/assets/gift-experience/snap-tech-lid.webp"),
     },
-    cardFaceArt: "/assets/gift-experience/card-tech.webp",
+    cardFaceArt: publicAssetUrl("/assets/gift-experience/card-tech.webp"),
     soundTheme: "tech",
   },
   "cute-flink": {
@@ -83,10 +84,10 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       "--gift-shine": "#fa68d2", "--gift-surface": "#60204f",
     },
     fallbackWebp: {
-      base: "/assets/gift-experience/snap-pink-base.webp",
-      lid: "/assets/gift-experience/snap-pink-lid.webp",
+      base: publicAssetUrl("/assets/gift-experience/snap-pink-base.webp"),
+      lid: publicAssetUrl("/assets/gift-experience/snap-pink-lid.webp"),
     },
-    cardFaceArt: "/assets/gift-experience/card-pink.webp",
+    cardFaceArt: publicAssetUrl("/assets/gift-experience/card-pink.webp"),
     soundTheme: "pink",
   },
   "black-gold": {
@@ -102,10 +103,10 @@ export const GIFT_EXPERIENCE_THEMES: Record<PortalGiftcardThemeId, GiftExperienc
       "--gift-shine": "#ff9e36", "--gift-surface": "#56341c",
     },
     fallbackWebp: {
-      base: "/assets/gift-experience/snap-gold-base.webp",
-      lid: "/assets/gift-experience/snap-gold-lid.webp",
+      base: publicAssetUrl("/assets/gift-experience/snap-gold-base.webp"),
+      lid: publicAssetUrl("/assets/gift-experience/snap-gold-lid.webp"),
     },
-    cardFaceArt: "/assets/gift-experience/card-gold.webp",
+    cardFaceArt: publicAssetUrl("/assets/gift-experience/card-gold.webp"),
     soundTheme: "gold",
   },
 };

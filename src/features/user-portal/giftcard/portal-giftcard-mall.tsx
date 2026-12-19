@@ -31,6 +31,7 @@ import {
 } from "./giftcard-mall-model";
 import { PortalGiftcardPanel } from "./portal-giftcard-panel";
 import { trackAdsGiftCardPurchase } from "../../ads-gtag";
+import { publicAssetUrl } from "../../../shared/public-asset";
 
 // Gift card mall (P1 + P1-R2 visual pass, data-driven).
 //
@@ -44,9 +45,9 @@ import { trackAdsGiftCardPurchase } from "../../ads-gtag";
 //   (2026-12-14): paid Coins only, buyer cannot redeem, 90-day claim
 //   window, claim link + QR minted only from a confirmed purchase
 //   response. There is still no server reward-ratio config in
-//   production (rewardConfig is never passed by the page), so the
-//   banner/card reward units read 待接入 instead of invented
-//   折扣/奖励 percentages.
+//   production (rewardConfig is never passed by the page), so no
+//   discount/reward units render at all — never invented 折扣/奖励
+//   percentages and never internal 待接入 placeholders.
 // - Only three appearances have a backend snapshot id
 //   (tech-future / cute-flink / black-gold); the other three are
 //   labelled 待接入 and cannot run the Nova dynamic preview.
@@ -264,7 +265,7 @@ function CardFace(props: {
   return (
     <div className={`portal-giftmall__face ${props.className ?? ""}`}
       style={{ background: appearance.gradient, color: appearance.ink }}>
-      <img src={appearance.art} alt="" aria-hidden="true"
+      <img src={publicAssetUrl(appearance.art)} alt="" aria-hidden="true"
         loading="lazy" decoding="async" width={1456} height={864} />
       <div className="portal-giftmall__face-text">
         <strong>{headline}</strong>
@@ -491,26 +492,34 @@ export function PortalGiftcardMall(props: Props) {
     { id: "mine", zh: "我的赠礼", en: "My Gifts" },
   ];
 
-  const bannerBenefits = [
-    {
-      label: zh ? "赠礼折扣" : "Gift discount",
-      value: rewardConfig
-        ? (zh ? `享 ${100 - rewardConfig.discountPercent}% 价格` : `${rewardConfig.discountPercent}% off`)
-        : (zh ? "待接入" : "Pending"),
-    },
-    {
-      label: zh ? "好友权益" : "Friend benefit",
-      value: rewardConfig
-        ? (zh ? `${rewardConfig.recipientRewardPercent}% 领取奖励` : `${rewardConfig.recipientRewardPercent}% claim reward`)
-        : (zh ? "所赠套餐权益" : "Gifted plan benefit"),
-    },
-    {
-      label: zh ? "购买者奖励" : "Buyer reward",
-      value: rewardConfig
-        ? (zh ? `${rewardConfig.buyerRewardPercent}% 资源奖励` : `${rewardConfig.buyerRewardPercent}% resource reward`)
-        : (zh ? "待接入" : "Pending"),
-    },
-  ];
+  // No server reward config -> no discount/reward units at all:
+  // internal 待接入 placeholders must never reach users (Yi
+  // 2026-12-18 screenshot). Only the real friend benefit shows.
+  const bannerBenefits = rewardConfig
+    ? [
+      {
+        label: zh ? "赠礼折扣" : "Gift discount",
+        value: zh ? `享 ${100 - rewardConfig.discountPercent}% 价格` : `${rewardConfig.discountPercent}% off`,
+      },
+      {
+        label: zh ? "好友权益" : "Friend benefit",
+        value: zh ? `${rewardConfig.recipientRewardPercent}% 领取奖励` : `${rewardConfig.recipientRewardPercent}% claim reward`,
+      },
+      {
+        label: zh ? "购买者奖励" : "Buyer reward",
+        value: zh ? `${rewardConfig.buyerRewardPercent}% 资源奖励` : `${rewardConfig.buyerRewardPercent}% resource reward`,
+      },
+    ]
+    : [
+      {
+        label: zh ? "好友权益" : "Friend benefit",
+        value: zh ? "所赠套餐权益" : "Gifted plan benefit",
+      },
+      {
+        label: zh ? "领取期限" : "Claim window",
+        value: zh ? "90 天内领取" : "Claim within 90 days",
+      },
+    ];
 
   return (
     <section className="portal-giftmall" aria-label={zh ? "礼品卡商城" : "Gift card mall"}>
@@ -561,9 +570,6 @@ export function PortalGiftcardMall(props: Props) {
                 value: myGiftsState.kind === "ready" ? myGiftsState.data.stats.pending : "—" },
               { label: zh ? "已领取" : "Claimed",
                 value: myGiftsState.kind === "ready" ? myGiftsState.data.stats.claimed : "—" },
-              // Reward rules are still not configured server-side;
-              // this stays an honest 待接入, never an invented number.
-              { label: zh ? "累计奖励" : "Rewards", value: zh ? "待接入" : "Pending" },
             ].map((stat) => (
               <div key={stat.label} className="portal-giftmall__stat">
                 <span>{stat.label}</span>
@@ -691,19 +697,21 @@ export function PortalGiftcardMall(props: Props) {
         <>
           <div className="portal-giftmall__banner">
             <div className="portal-giftmall__banner-main">
-              <img src="/assets/giftcard-themes/tech-future.webp" alt=""
+              <img src={publicAssetUrl("/assets/giftcard-themes/tech-future.webp")} alt=""
                 aria-hidden="true" loading="lazy" decoding="async"
                 width={144} height={144} />
               <div>
-                <strong>{zh ? "购买礼品卡 · 赠好友 · 赢奖励" : "Buy a gift card · gift a friend · earn rewards"}</strong>
+                <strong>{rewardConfig
+                    ? (zh ? "购买礼品卡 · 赠好友 · 赢奖励" : "Buy a gift card · gift a friend · earn rewards")
+                    : (zh ? "购买礼品卡 · 赠好友" : "Buy a gift card · gift a friend")}</strong>
                 <p>
                   {rewardConfig
                     ? (zh
                       ? "优惠与奖励按服务端活动配置展示，购买时以确认订单为准。"
                       : "Discounts and rewards follow the server campaign config; the confirmed order governs.")
                     : (zh
-                      ? "优惠与奖励比例以活动规则为准，服务端配置接入后在此展示。"
-                      : "Discount and reward rates follow the campaign rules and will show here once server config is connected.")}
+                      ? "好友领取后获得所赠套餐权益，购买时以确认订单为准。"
+                      : "Your friend gets the gifted plan benefit; the confirmed order governs.")}
                 </p>
                 <p className="portal-giftmall__banner-note">
                   <ShieldCheck aria-hidden="true" />
@@ -821,7 +829,7 @@ export function PortalGiftcardMall(props: Props) {
                       onClick={() => { setAppearanceId(item.id); setPurchaseState({ kind: "idle" }); }}>
                       <span className="portal-giftmall__theme-thumb"
                         style={{ background: item.gradient }}>
-                        <img src={item.art} alt="" aria-hidden="true"
+                        <img src={publicAssetUrl(item.art)} alt="" aria-hidden="true"
                           loading="lazy" decoding="async" width={320} height={200} />
                         {active ? (
                           <em className="portal-giftmall__check" aria-hidden="true">

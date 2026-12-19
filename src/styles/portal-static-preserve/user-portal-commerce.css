@@ -7469,7 +7469,7 @@
 .portal-v2-shell .portal-giftmall__flow li { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .portal-v2-shell .portal-giftmall__flow li > span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: #eaf2ff; color: #2878f0; font-size: 12px; font-weight: 700; }
 .portal-v2-shell .portal-giftmall__flow li svg { width: 16px; height: 16px; color: #b7c6dd; }
-.portal-v2-shell .portal-giftmall__flow-note { margin-left: auto; color: #7586a2; font-size: 12px; font-weight: 400; }
+.portal-v2-shell .portal-giftmall__flow-note { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; color: #7586a2; font-size: 12px; font-weight: 400; }
 
 .portal-v2-shell .portal-giftmall__filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .portal-v2-shell .portal-giftmall__filters button { border: 1px solid #dce5f2; border-radius: 999px; background: #ffffff; padding: 7px 16px; color: #7586a2; font-weight: 600; cursor: pointer; }
@@ -7506,7 +7506,7 @@
 .portal-v2-shell .portal-giftmall__notice { display: flex; align-items: center; gap: 8px; border: 1px solid #dce5f2; border-radius: 13px; background: #f4f8fe; padding: 16px; color: #7586a2; margin: 0; }
 .portal-v2-shell .portal-giftmall__notice svg { width: 18px; height: 18px; flex: 0 0 auto; color: #2878f0; }
 .portal-v2-shell .portal-giftmall__mine { display: grid; gap: 16px; }
-.portal-v2-shell .portal-giftmall__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.portal-v2-shell .portal-giftmall__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .portal-v2-shell .portal-giftmall__stat { display: grid; gap: 4px; border: 1px solid #e4ebf5; border-radius: 14px; background: #ffffff; padding: 16px; }
 .portal-v2-shell .portal-giftmall__stat span { color: #7586a2; font-size: 12px; }
 .portal-v2-shell .portal-giftmall__stat strong { font-size: 24px; }

@@ -36,6 +36,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { PortalGiftcardThemeId } from "../../user-portal/giftcard/giftcard-theme";
+import { publicAssetUrl } from "../../../shared/public-asset";
 import {
   GIFT_EXPERIENCE_TIMELINE, resolveGiftExperienceBaseDpr,
 } from "../gift-experience-config";
@@ -118,9 +119,9 @@ const PALETTES: number[][] = [
 ];
 
 const CARD_FACE_ART = [
-  "/assets/gift-experience/card-tech.webp",
-  "/assets/gift-experience/card-pink.webp",
-  "/assets/gift-experience/card-gold.webp",
+  publicAssetUrl("/assets/gift-experience/card-tech.webp"),
+  publicAssetUrl("/assets/gift-experience/card-pink.webp"),
+  publicAssetUrl("/assets/gift-experience/card-gold.webp"),
 ];
 // Scrim over the baked headline zone of the Nova art, per theme.
 const FACE_SCRIMS = ["rgba(3,16,52,", "rgba(255,241,247,", "rgba(8,7,5,"];

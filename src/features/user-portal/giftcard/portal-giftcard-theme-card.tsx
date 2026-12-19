@@ -5,6 +5,7 @@ import {
   resolveGiftcardTheme,
   type PortalGiftcardThemeSnapshot,
 } from "./giftcard-theme";
+import { publicAssetUrl } from "../../../shared/public-asset";
 
 type Props = {
   locale: "zh" | "en";
@@ -100,7 +101,7 @@ export function PortalGiftcardThemeCard({
       ) : (
         <img
           className="portal-giftcard-theme-card__art"
-          src={meta.art}
+          src={publicAssetUrl(meta.art)}
           alt=""
           aria-hidden="true"
           draggable={false}
