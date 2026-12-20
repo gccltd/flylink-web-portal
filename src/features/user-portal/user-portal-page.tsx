@@ -37,6 +37,7 @@ import { ModalFrame } from "../../shared/public/modal-frame";
 import { createSecurePortalSetupIdempotencyKey } from "./secure-idempotency-key";
 import { copyText } from "../../shared/public/clipboard";
 import { errorMessage } from "../../shared/public/errors";
+import { portalAuthErrorMessage, type PortalAuthErrorContext } from "./portal-auth-errors";
 import { cn } from "../../shared/public/utils";
 import {
   PublicLocaleSwitch,
@@ -643,30 +644,13 @@ function expiryDisplay(created: CreatedSubscription | null, lifecycle: Subscript
     : `${formatDateTime(created.request.expiresAt, locale)} 到期`;
 }
 
-function portalUiErrorMessage(error: unknown, fallback: string, locale: PortalAuthLocale) {
-  const message = errorMessage(error, fallback).trim();
-  const normalized = message.toLowerCase();
-  const isChinese = locale === "zh";
-
-  if (normalized === "too many requests" || normalized.includes("rate_limited")) {
-    return isChinese ? "请求过于频繁，请稍后再试。" : "Too many attempts. Please try again later.";
-  }
-  if (normalized === "failed to fetch" || normalized === "networkerror when attempting to fetch resource.") {
-    return isChinese ? "网络连接失败，请检查网络后重试。" : "Network connection failed. Check your connection and try again.";
-  }
-  if (normalized === "portal request failed") {
-    return isChinese ? "服务暂时不可用，请稍后再试。" : "Service is temporarily unavailable. Please try again later.";
-  }
-  if (normalized === "human_verification_failed") {
-    return isChinese ? "防机器人校验失败，请重新完成校验。" : "Anti-bot verification failed. Please try again.";
-  }
-  if (normalized.includes("payment_provider_checkout_unavailable")) {
-    return isChinese
-      ? "暂时无法打开付款页面，请稍后重新提交订单。"
-      : "The payment page is not available yet. Try again shortly.";
-  }
-
-  return message || fallback;
+function portalUiErrorMessage(
+  error: unknown,
+  fallback: string,
+  locale: PortalAuthLocale,
+  context: PortalAuthErrorContext = "generic",
+) {
+  return portalAuthErrorMessage(error, locale, fallback, context);
 }
 
 function subscriptionResetErrorMessage(error: unknown, locale: PortalAuthLocale) {
@@ -1544,17 +1528,17 @@ function buildHumanVerification(
   honeypot: string
 ) {
   if (honeypot.trim()) {
-    throw new Error("防机器人校验失败。");
+    throw new Error("human_verification_failed");
   }
   const normalizedAnswer = challengeAnswer.trim();
   if (!normalizedAnswer) {
-    throw new Error("请完成防机器人校验。");
+    throw new Error("human_verification_required");
   }
   if (!challenge.challengeId.trim()) {
-    throw new Error("防机器人校验尚未加载，请稍后重试。");
+    throw new Error("human_verification_loading");
   }
   if (typeof challenge.answer === "string" && normalizedAnswer !== challenge.answer) {
-    throw new Error("请完成防机器人校验。");
+    throw new Error("human_verification_wrong");
   }
   return {
     challengeId: challenge.challengeId,
@@ -2116,7 +2100,7 @@ export function UserPortalPage({
     let hydrationIsCurrent: (() => boolean) | null = null;
     try {
       if (!humanChallengeReady || humanChallengeLoading) {
-        throw new Error("防机器人校验尚未加载，请稍后重试。");
+        throw new Error("human_verification_loading");
       }
       const humanVerification = buildHumanVerification(humanChallenge, robotAnswer, robotTrap);
       const result = await portalClient.authenticate({
@@ -2142,7 +2126,7 @@ export function UserPortalPage({
       await hydration.promise;
     } catch (requestError) {
       if (hydrationIsCurrent && !hydrationIsCurrent()) return;
-      setAuthError(portalUiErrorMessage(requestError, "操作失败。", locale));
+      setAuthError(portalUiErrorMessage(requestError, uiText(locale, "登录失败，请稍后重试。", "Sign-in failed. Please try again later."), locale, "login"));
       setRobotAnswer("");
       void refreshHumanChallenge();
     } finally {
@@ -2175,7 +2159,7 @@ export function UserPortalPage({
       await hydration.promise;
     } catch (requestError) {
       if (hydrationIsCurrent && !hydrationIsCurrent()) return;
-      setSecondFactorError(portalUiErrorMessage(requestError, "二次验证失败。", locale));
+      setSecondFactorError(portalUiErrorMessage(requestError, uiText(locale, "二次验证失败。", "Second-factor verification failed."), locale, "secondFactor"));
       setSecondFactorCode("");
     } finally {
       if (!hydrationIsCurrent || hydrationIsCurrent()) {
