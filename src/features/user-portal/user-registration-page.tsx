@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { errorMessage } from "../../shared/public/errors";
+import { portalAuthErrorMessage } from "./portal-auth-errors";
 import { trackAdsSignUp } from "../ads-gtag";
 import {
   isPortalWelcomeCoinsRegistration,
@@ -325,7 +325,7 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
       setEmailVerificationCode("");
       setStep("verify");
     } catch (caughtError) {
-      setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : errorMessage(caughtError, copy.verificationSendError));
+      setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : portalAuthErrorMessage(caughtError, locale, copy.verificationSendError, "register"));
     } finally {
       setVerificationPending(false);
     }
@@ -380,7 +380,7 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
         window.location.assign(portalRoutePath("login"));
       } else redirectToPortal();
     } catch (caughtError) {
-      setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : errorMessage(caughtError, copy.submitError));
+      setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : portalAuthErrorMessage(caughtError, locale, copy.submitError, "register"));
     } finally {
       setPending(false);
     }

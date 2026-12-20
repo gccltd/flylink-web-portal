@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Eye } from "lucide-react";
+import { portalAuthErrorMessage } from "./portal-auth-errors";
 
 export type PortalPasswordLocale = "zh" | "en";
 
@@ -51,7 +52,7 @@ export function PortalForgotPasswordForm({
         "如果该邮箱已注册，验证码已发送到邮箱，请查收（包括垃圾邮件）。",
         "If this email is registered, a code has been sent. Check your inbox and spam folder."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : text(locale, "验证码发送失败，请稍后重试。", "Could not send the code. Try again later."));
+      setError(portalAuthErrorMessage(err, locale, text(locale, "验证码发送失败，请稍后重试。", "Could not send the code. Try again later."), "forgot"));
     } finally { setPending(false); }
   }
 
@@ -70,7 +71,7 @@ export function PortalForgotPasswordForm({
       setNewPassword(""); setConfirmPassword(""); setCode("");
       setNotice(text(locale, "密码已重置，请用新密码登录。", "Password reset. Sign in with your new password."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : text(locale, "密码重置失败，请稍后重试。", "Password reset failed. Try again later."));
+      setError(portalAuthErrorMessage(err, locale, text(locale, "密码重置失败，请稍后重试。", "Password reset failed. Try again later."), "forgot"));
     } finally { setPending(false); }
   }
 
@@ -140,7 +141,7 @@ export function PortalChangePasswordForm({
       setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
       setNotice(text(locale, "密码已修改。", "Password changed."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : text(locale, "修改密码失败，请稍后重试。", "Could not change password. Try again later."));
+      setError(portalAuthErrorMessage(err, locale, text(locale, "修改密码失败，请稍后重试。", "Could not change password. Try again later."), "changePassword"));
     } finally { setPending(false); }
   }
 
