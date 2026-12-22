@@ -99,7 +99,6 @@ import {
   clearCapturedDesktopLoginRequest,
   type DesktopLoginCapture,
 } from "./desktop-login";
-import { DesktopLoginConfirmPage } from "./desktop-login-confirm";
 import { DashboardHomeError, DashboardHomeSkeleton, DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
 import { clearHomeSnapshots, deriveHomePhase, readHomeSnapshot, writeHomeSnapshot, type HomeSnapshot } from "./dashboard/home-unified";
 import { DashboardRecentOrders } from "./dashboard/dashboard-recent-orders";
@@ -145,6 +144,7 @@ import type {
 // demand as separate chunks. The fallback renders nothing: these panels
 // already own their loading/error states once mounted, and no new copy or
 // visual is introduced while a chunk loads.
+const DesktopLoginConfirmPage = lazy(() => import("./desktop-login-confirm").then((module) => ({ default: module.DesktopLoginConfirmPage })));
 const MarketplacePanel = lazy(() => import("./portal-marketplace-panel").then((module) => ({ default: module.MarketplacePanel })));
 const ReferralRewardsPanel = lazy(() => import("./referrals/portal-referral-panel").then((module) => ({ default: module.ReferralRewardsPanel })));
 const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then((module) => ({ default: module.PortalOrdersPanel })));
@@ -2814,6 +2814,7 @@ export function UserPortalPage({
 
   if (desktopLogin.kind === "invalid") {
     return (
+      <Suspense fallback={null}>
       <DesktopLoginConfirmPage
         locale={locale}
         onLocaleChange={setLocale}
@@ -2827,6 +2828,7 @@ export function UserPortalPage({
         onCancel={cancelDesktopLogin}
         AdsConsentPanel={AdsConsentPanel}
       />
+      </Suspense>
     );
   }
 
@@ -3091,6 +3093,7 @@ export function UserPortalPage({
 
   if (desktopLogin.kind === "valid") {
     return (
+      <Suspense fallback={null}>
       <DesktopLoginConfirmPage
         locale={locale}
         onLocaleChange={setLocale}
@@ -3104,6 +3107,7 @@ export function UserPortalPage({
         onCancel={cancelDesktopLogin}
         AdsConsentPanel={AdsConsentPanel}
       />
+      </Suspense>
     );
   }
 
