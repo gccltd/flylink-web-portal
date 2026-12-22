@@ -93,6 +93,12 @@ import {
 } from "./platform-icons";
 import { readStoredPortalCognitoEmail } from "./portal-cognito-auth";
 import { AuthV21Shell } from "./auth-v21-shell";
+import {
+  buildDesktopLoopbackUrl,
+  captureDesktopLoginRequest,
+  clearCapturedDesktopLoginRequest,
+  type DesktopLoginCapture,
+} from "./desktop-login";
 import { DashboardHomeError, DashboardHomeSkeleton, DashboardOverviewCard } from "./dashboard/dashboard-overview-card";
 import { clearHomeSnapshots, deriveHomePhase, readHomeSnapshot, writeHomeSnapshot, type HomeSnapshot } from "./dashboard/home-unified";
 import { DashboardRecentOrders } from "./dashboard/dashboard-recent-orders";
@@ -138,6 +144,7 @@ import type {
 // demand as separate chunks. The fallback renders nothing: these panels
 // already own their loading/error states once mounted, and no new copy or
 // visual is introduced while a chunk loads.
+const DesktopLoginConfirmPage = lazy(() => import("./desktop-login-confirm").then((module) => ({ default: module.DesktopLoginConfirmPage })));
 const MarketplacePanel = lazy(() => import("./portal-marketplace-panel").then((module) => ({ default: module.MarketplacePanel })));
 const ReferralRewardsPanel = lazy(() => import("./referrals/portal-referral-panel").then((module) => ({ default: module.ReferralRewardsPanel })));
 const PortalOrdersPanel = lazy(() => import("./orders/portal-orders-panel").then((module) => ({ default: module.PortalOrdersPanel })));
@@ -1586,6 +1593,16 @@ export function UserPortalPage({
   const { theme, setTheme } = usePublicThemePreference();
   const authCopy = portalAuthEntryCopy[locale];
   const [portalSession, setPortalSession] = useState<PortalSession | null>(null);
+  // Desktop web-login handoff: captured (and stripped from the
+  // address bar) on first render, then held in state so it survives
+  // the in-page login and second factor. It only ever reaches the
+  // backend from the explicit confirm click below.
+  const [desktopLogin, setDesktopLogin] = useState<DesktopLoginCapture>(
+    () => captureDesktopLoginRequest(),
+  );
+  const [desktopLoginPending, setDesktopLoginPending] = useState(false);
+  const [desktopLoginError, setDesktopLoginError] = useState("");
+  const desktopLoginIdempotencyKeyRef = useRef<string | null>(null);
   const [sessionPhase, setSessionPhase] = useState<"restoring" | "anonymous" | "authenticated" | "unavailable" | "logging_out" | "logout_failed">(
     portalClient.restoreSession && readPendingPortalLogout() ? "logout_failed" : portalClient.restoreSession && !initialSession ? "restoring" : "anonymous"
   );
@@ -2710,6 +2727,56 @@ export function UserPortalPage({
     setSupportResult(null);
   }
 
+  const desktopLoginEmail = portalSession
+    ? (portalSession.displayName.includes("@")
+      ? portalSession.displayName
+      : readStoredPortalCognitoEmail() ?? "")
+    : "";
+
+  function cancelDesktopLogin() {
+    // Cancel/dismiss never calls the backend.
+    clearCapturedDesktopLoginRequest();
+    desktopLoginIdempotencyKeyRef.current = null;
+    setDesktopLogin({ kind: "none" });
+    setDesktopLoginError("");
+  }
+
+  async function confirmDesktopLogin() {
+    if (desktopLogin.kind !== "valid" || desktopLoginPending) return;
+    if (!portalClient.desktopLogin || !desktopLoginEmail) {
+      setDesktopLoginError(uiText(locale,
+        "桌面客户端网页登录暂不可用，请回到桌面客户端重新发起。",
+        "Desktop web sign-in is unavailable right now. Start again from the desktop client."));
+      return;
+    }
+    setDesktopLoginPending(true);
+    setDesktopLoginError("");
+    // One key per pending request, reused on retry, so a lost
+    // response cannot mint a second code for the same consent.
+    desktopLoginIdempotencyKeyRef.current ??=
+      `desktop-login-${createSecurePortalSetupIdempotencyKey()}`;
+    try {
+      const { code } = await portalClient.desktopLogin.confirm({
+        state: desktopLogin.request.state,
+        codeChallenge: desktopLogin.request.codeChallenge,
+        redirectPort: desktopLogin.request.redirectPort,
+        email: desktopLoginEmail,
+        idempotencyKey: desktopLoginIdempotencyKeyRef.current,
+      });
+      const loopbackUrl = buildDesktopLoopbackUrl(desktopLogin.request, code);
+      clearCapturedDesktopLoginRequest();
+      desktopLoginIdempotencyKeyRef.current = null;
+      window.location.assign(loopbackUrl);
+    } catch {
+      if (mountedRef.current) {
+        setDesktopLoginPending(false);
+        setDesktopLoginError(uiText(locale,
+          "确认失败，桌面客户端还没有登录。请重试，或回到桌面客户端重新发起。",
+          "Confirmation failed and the desktop client is not signed in yet. Retry, or start again from the desktop client."));
+      }
+    }
+  }
+
   function invalidateSession() {
     bootstrapBlockedRef.current = true;
     clearSessionView();
@@ -2743,6 +2810,26 @@ export function UserPortalPage({
     } else {
       setSessionPhase("anonymous");
     }
+  }
+
+  if (desktopLogin.kind === "invalid") {
+    return (
+      <Suspense fallback={null}>
+      <DesktopLoginConfirmPage
+        locale={locale}
+        onLocaleChange={setLocale}
+        theme={theme}
+        onThemeChange={setTheme}
+        email=""
+        invalid
+        pending={false}
+        error=""
+        onConfirm={() => {}}
+        onCancel={cancelDesktopLogin}
+        AdsConsentPanel={AdsConsentPanel}
+      />
+      </Suspense>
+    );
   }
 
   if (!portalSession && ["logging_out", "logout_failed"].includes(sessionPhase)) {
@@ -2871,6 +2958,13 @@ export function UserPortalPage({
             ) : null}
             <h1 className="auth-v21-card-title">{authCopy.loginTitle}</h1>
             <p className="auth-v21-card-subtitle">{authCopy.loginDescription}</p>
+            {desktopLogin.kind === "valid" ? (
+              <p role="status" className="portal-login-error">
+                {uiText(locale,
+                  "你正在为桌面客户端登录。登录后会请你确认，确认前桌面客户端不会获得你的账号。",
+                  "You are signing in for the desktop client. You will be asked to confirm after sign-in; the desktop client gets nothing before that.")}
+              </p>
+            ) : null}
 
             {forgotPasswordOpen && portalClient.requestPasswordReset && portalClient.confirmPasswordReset ? (
               <Suspense fallback={null}>
@@ -2994,6 +3088,26 @@ export function UserPortalPage({
             )}
           </div>
       </AuthV21Shell>
+    );
+  }
+
+  if (desktopLogin.kind === "valid") {
+    return (
+      <Suspense fallback={null}>
+      <DesktopLoginConfirmPage
+        locale={locale}
+        onLocaleChange={setLocale}
+        theme={theme}
+        onThemeChange={setTheme}
+        email={desktopLoginEmail}
+        invalid={false}
+        pending={desktopLoginPending}
+        error={desktopLoginError}
+        onConfirm={() => void confirmDesktopLogin()}
+        onCancel={cancelDesktopLogin}
+        AdsConsentPanel={AdsConsentPanel}
+      />
+      </Suspense>
     );
   }
 

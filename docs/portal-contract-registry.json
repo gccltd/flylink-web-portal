@@ -44,7 +44,8 @@
     "/api/write/v1/me/giftcard/preview",
     "/api/write/v1/me/support-requests",
     "/api/write/v1/me/support-requests/{ref}/messages",
-    "/api/write/v1/me/ads-consent"
+    "/api/write/v1/me/ads-consent",
+    "/api/write/v1/desktop-login/confirm"
   ],
   "writeSurfaceReads": [
     "/api/write/v1/me/giftcard/my-gifts"
@@ -57,6 +58,7 @@
     { "surface": "commerce model", "state": "no Worker projection yet; legacy panel degradation registered, orders remain readable" },
     { "surface": "checkout refund (self-service)", "state": "BFF route exists server-side; Web entry not wired in this batch, refund via support/Admin" },
     { "surface": "giftcard redeem relay", "state": "Worker POST /v1/me/giftcard/redeem merged behind default-off write gate (batch 2); BFF write-proxy/relay route and authority registry entry still pending in main repo; Web entry wired and presents 404/503 as not enabled until then" },
-    { "surface": "giftcard mall purchase", "state": "Web wired 2026-12-14 (purchase/my-gifts/reissue via relay, write ingress injected by portal proxy); backend routes land in parallel in main repo, Worker gate state governs availability; my-gifts is a GET on the write surface, Bearer only" }
+    { "surface": "giftcard mall purchase", "state": "Web wired 2026-12-14 (purchase/my-gifts/reissue via relay, write ingress injected by portal proxy); backend routes land in parallel in main repo, Worker gate state governs availability; my-gifts is a GET on the write surface, Bearer only" },
+    { "surface": "desktop web-login confirm", "state": "Web wired 2026-12-22 (consent page + loopback handoff); backend route gated by DESKTOP_WEB_LOGIN_ENABLED default off in Worker and BWH write proxy, 503 desktop_login_unavailable until Yi enables it; redeem/refresh/revoke are desktop-direct, never portal BFF" }
   ]
 }

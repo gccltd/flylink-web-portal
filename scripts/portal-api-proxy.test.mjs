@@ -1018,3 +1018,68 @@ test("BFF ads-consent write forwards to the relay with server-injected ingress; 
   assert.deepEqual(JSON.parse(noEnv.body), { error: "portal_relay_not_configured" });
   assert.equal(captured.length, 1);
 });
+
+test("BFF desktop-login confirm proxies to portal upstream; redeem stays closed", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({
+        status: 503,
+        body: { error: { code: "desktop_login_unavailable" } },
+      });
+    },
+  });
+  const res = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/desktop-login/confirm",
+    method: "POST",
+    body: {
+      state: "A".repeat(43),
+      codeChallenge: "b".repeat(43),
+      redirectPort: 53123,
+      email: "a@example.com",
+    },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "desktop-login-1234567890",
+      cookie: "__Host-PortalSession=" + "a".repeat(43),
+    },
+  }), res);
+  // The proxy forwards; the backend flag (default off) answers 503.
+  assert.equal(res.statusCode, 503);
+  assert.equal(captured.length, 1);
+  assert.equal(
+    captured[0].url,
+    "https://portal.gccwebos.com/api/write/v1/desktop-login/confirm",
+  );
+  assert.equal(
+    captured[0].options.headers.get("idempotency-key"),
+    "desktop-login-1234567890",
+  );
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), null);
+
+  // Redeem/refresh/revoke are desktop-direct: never portal BFF routes.
+  for (const path of [
+    "v1/desktop-login/redeem",
+    "v1/desktop-login/refresh",
+    "v1/desktop-login/revoke",
+  ]) {
+    const blocked = makeResponse();
+    await handler(makeBffRequest({
+      surface: "write",
+      path,
+      method: "POST",
+      body: {},
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "desktop-login-1234567890",
+      },
+    }), blocked);
+    assert.equal(blocked.statusCode, 403, path);
+  }
+  assert.equal(captured.length, 1);
+});
