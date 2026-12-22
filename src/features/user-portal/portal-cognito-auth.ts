@@ -478,6 +478,10 @@ export const PORTAL_WRITE_PATHS = [
   // Ads consent decision (2026-12-14): body is only {decision}; the
   // account is resolved server-side from the Cognito binding.
   "/api/write/v1/me/ads-consent",
+  // Desktop web-login confirm (2026-12-22): body carries the PKCE
+  // challenge/state/port/email; the one-time code comes back once.
+  // Backend-gated by DESKTOP_WEB_LOGIN_ENABLED (default off).
+  "/api/write/v1/desktop-login/confirm",
 ] as const;
 
 // Dynamic write paths (one id segment), same allowlist discipline
@@ -512,7 +516,7 @@ export async function portalWriteFetch(
   path: string,
   accessToken: string,
   idempotencyKey: string,
-  body: Record<string, string>,
+  body: Record<string, string | number>,
   fetchImpl: FetchLike = fetch,
 ): Promise<Response> {
   if (!(PORTAL_WRITE_PATHS as readonly string[]).includes(path)

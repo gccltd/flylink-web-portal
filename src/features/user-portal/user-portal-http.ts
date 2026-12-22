@@ -768,7 +768,7 @@ export function createHttpUserPortalClient(
   const cognitoRead = options.cognitoReadFetch
     ?? ((path: string, accessToken: string) => portalReadFetch(path, accessToken, options.fetchFn ?? fetch));
   const cognitoWrite = options.cognitoWriteFetch
-    ?? ((path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) =>
+    ?? ((path: string, accessToken: string, idempotencyKey: string, body: Record<string, string | number>) =>
       portalWriteFetch(path, accessToken, idempotencyKey, body, options.fetchFn ?? fetch));
   const cognitoAssistant = options.cognitoAssistantFetch
     ?? ((path: string, accessToken: string,
@@ -1117,6 +1117,40 @@ export function createHttpUserPortalClient(
           body: JSON.stringify({ adUserData: input.adUserData })
         });
         return mapPortalAdsConsent(body.consent);
+      }
+    },
+    desktopLogin: {
+      async confirm(input) {
+        // Desktop web-login confirm (contract 2026-12-22). Cognito
+        // surface only: the Bearer token is the authorization, and
+        // the backend re-verifies binding + active account before
+        // minting the one-time code. Flag-off backends answer 503
+        // desktop_login_unavailable, surfaced as a plain retry error.
+        if (!cognitoEnabled) {
+          throw portalError("桌面客户端网页登录暂不可用，请稍后再试。");
+        }
+        const response = await cognitoWrite(
+          "/api/write/v1/desktop-login/confirm",
+          await cognitoAccessToken(),
+          input.idempotencyKey ?? `desktop-login-${crypto.randomUUID()}`,
+          {
+            state: input.state,
+            codeChallenge: input.codeChallenge,
+            redirectPort: input.redirectPort,
+            email: input.email,
+          },
+        );
+        const body = await response.json().catch(() => ({})) as {
+          code?: unknown; expiresAtMs?: unknown;
+        };
+        if (!response.ok
+          || typeof body.code !== "string"
+          || !/^[A-Za-z0-9_-]{16,128}$/u.test(body.code)
+          || typeof body.expiresAtMs !== "number"
+          || !Number.isFinite(body.expiresAtMs)) {
+          throw portalError("桌面客户端登录确认失败，请回到桌面客户端重新发起。");
+        }
+        return { code: body.code, expiresAtMs: body.expiresAtMs };
       }
     },
     async issueHumanChallenge(input = {}) {

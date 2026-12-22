@@ -140,6 +140,12 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
   "/api/write/v1/me/ads-consent",
+  // Desktop web-login confirm (2026-12-22): generic BFF write to the
+  // portal upstream (BWH write proxy -> relay -> Worker), Bearer +
+  // Idempotency-Key forwarded, no cookie. The backend flag
+  // DESKTOP_WEB_LOGIN_ENABLED (default off) governs availability;
+  // redeem/refresh/revoke are desktop-direct and never enter here.
+  "/api/write/v1/desktop-login/confirm",
   ASSISTANT_BFF_PATH,
 ]);
 

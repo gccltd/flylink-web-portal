@@ -561,6 +561,20 @@ export type PortalPasskeyExport = {
   };
 };
 
+// Desktop web-login confirm (contract 2026-12-22): mints the one-time
+// code the portal hands to the desktop loopback listener. Only the
+// HTTP client implements it, and only on the Cognito surface; the
+// backend additionally gates it behind DESKTOP_WEB_LOGIN_ENABLED.
+export type PortalDesktopLoginClient = {
+  confirm(input: {
+    state: string;
+    codeChallenge: string;
+    redirectPort: number;
+    email: string;
+    idempotencyKey?: string;
+  }): Promise<{ code: string; expiresAtMs: number }>;
+};
+
 export type UserPortalClient = {
   // True when this client runs the Cognito/BFF surface; UI uses it to
   // pick BFF-backed entries instead of fake ones that fail on submit.
@@ -576,6 +590,7 @@ export type UserPortalClient = {
   support?: PortalSupportClient;
   recharge?: PortalRechargeClient;
   adsConsent?: PortalAdsConsentClient;
+  desktopLogin?: PortalDesktopLoginClient;
   issueHumanChallenge(input?: PortalHumanChallengeRequestInput): Promise<PortalHumanVerificationChallenge>;
   requestEmailCode(input: PortalEmailCodeRequestInput): Promise<PortalEmailCodeChallenge>;
   requestRegistrationEmailVerification(
@@ -638,7 +653,7 @@ export type HttpUserPortalClientOptions = {
   cognitoLogin?: (email: string, password: string) => Promise<{ accessToken: string; expiresAtMs: number }>;
   cognitoRefresh?: (email: string) => Promise<{ accessToken: string; expiresAtMs: number }>;
   cognitoReadFetch?: (path: string, accessToken: string) => Promise<Response>;
-  cognitoWriteFetch?: (path: string, accessToken: string, idempotencyKey: string, body: Record<string, string>) => Promise<Response>;
+  cognitoWriteFetch?: (path: string, accessToken: string, idempotencyKey: string, body: Record<string, string | number>) => Promise<Response>;
   cognitoAssistantFetch?: (path: string, accessToken: string, body: { messages: Array<{ role: "user" | "assistant"; text: string }> }, signal?: AbortSignal) => Promise<Response>;
   cognitoGiftcardMyGiftsFetch?: (path: string, accessToken: string) => Promise<Response>;
   cognitoStoredEmail?: () => string | null;
