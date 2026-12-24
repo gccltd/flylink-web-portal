@@ -107,7 +107,7 @@ describe("FlinkVPN user-center V2.1 registration", () => {
     expect(screen.getByLabelText("电子邮箱")).toHaveValue("v21@example.com");
   });
 
-  test("footer ad-measurement entry opens the existing consent panel on demand", async () => {
+  test("registration shows the consent panel before submit; footer entry reopens it", async () => {
     const panel = vi.fn((props: { openSignal?: number; surface?: string }) => (
       <div data-testid="consent-panel" data-signal={props.openSignal} data-surface={props.surface} />
     ));
@@ -118,12 +118,16 @@ describe("FlinkVPN user-center V2.1 registration", () => {
       />
     );
 
-    // No automatic prompt before the footer entry is used.
-    expect(screen.queryByTestId("consent-panel")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "广告统计设置" }));
-
-    const mounted = await screen.findByTestId("consent-panel");
+    // Advanced Consent Mode: the prompt is mounted up front on the
+    // registration page (before any submit), not hidden behind the
+    // footer entry. Signal 0 = automatic first prompt.
+    const mounted = screen.getByTestId("consent-panel");
     expect(mounted).toHaveAttribute("data-surface", "site");
-    expect(Number(mounted.getAttribute("data-signal"))).toBeGreaterThan(0);
+    expect(Number(mounted.getAttribute("data-signal"))).toBe(0);
+    expect(screen.getByRole("button", { name: /发送邮箱验证码/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "广告统计设置" }));
+    expect(Number(screen.getByTestId("consent-panel").getAttribute("data-signal")))
+      .toBeGreaterThan(0);
   });
 });

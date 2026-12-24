@@ -53,10 +53,14 @@ describe("Ads consent preference panel", () => {
     );
 
     expect(screen.getByText("隐私与 Cookie")).toBeInTheDocument();
-    expect(screen.getByText("用于衡量广告效果，改进服务体验。")).toBeInTheDocument();
+    expect(screen.getByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "了解更多" }));
     expect(screen.getByText(/GCLID/u)).toBeInTheDocument();
     expect(screen.getByText(/不启用个性化广告/u)).toBeInTheDocument();
+    // Advanced Consent Mode copy: cookieless ping before consent,
+    // ad cookies only after consent (zh + en surfaces share this).
+    expect(screen.getByText(/未同意或拒绝时.*不存 Cookie.*匿名衡量信号/u)).toBeInTheDocument();
+    expect(screen.getByText(/只有同意后才会存广告 Cookie/u)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "同意" }));
     expect(readAdsUserDataConsent()).toBe("granted");
@@ -64,11 +68,17 @@ describe("Ads consent preference panel", () => {
 
     // Footer-style reopen shows the confirmed state, then withdrawal.
     rerender(<AdsConsentPreferencePanel locale="zh" surface="site" openSignal={1} />);
-    expect(await screen.findByText("已启用广告效果衡量。")).toBeInTheDocument();
+    expect(await screen.findByText("已同意：广告 Cookie 已开启，用于衡量广告效果。")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "修改" }));
     fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
     expect(readAdsUserDataConsent()).toBe("denied");
     await waitFor(() => expect(screen.queryByText("隐私与 Cookie")).toBeNull());
+    // Decision changes are wired to gtag consent updates: granted
+    // on allow, then denied on withdrawal.
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const updates = layer.filter((e) => e[0] === "consent" && e[1] === "update")
+      .map((e) => (e[2] as { ad_storage: string }).ad_storage);
+    expect(updates.slice(-2)).toEqual(["granted", "denied"]);
   });
 
   test("Portal unknown floats in after the visual delay, not immediately", async () => {
@@ -89,7 +99,7 @@ describe("Ads consent preference panel", () => {
 
     // Silent read first: nothing shown while loading / delaying.
     expect(screen.queryByText("隐私与 Cookie")).toBeNull();
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。", {}, { timeout: 3000 }))
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
     expect(client.getConsent).toHaveBeenCalledWith({ sessionRef });
     // A granted browser cookie never substitutes for account consent.
@@ -118,7 +128,7 @@ describe("Ads consent preference panel", () => {
     expect(screen.queryByText("隐私与 Cookie")).toBeNull();
 
     rerender(<AdsConsentPreferencePanel {...props} openSignal={1} />);
-    expect(await screen.findByText("已启用广告效果衡量。")).toBeInTheDocument();
+    expect(await screen.findByText("已同意：广告 Cookie 已开启，用于衡量广告效果。")).toBeInTheDocument();
     // Manual open re-reads the real server state.
     expect(client.getConsent).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "修改" }));
@@ -144,7 +154,7 @@ describe("Ads consent preference panel", () => {
     await sleep(1250);
     expect(screen.queryByText("隐私与 Cookie")).toBeNull();
     rerender(<AdsConsentPreferencePanel {...props} openSignal={1} />);
-    expect(await screen.findByText("已关闭广告效果衡量。")).toBeInTheDocument();
+    expect(await screen.findByText("已拒绝：不存广告 Cookie，仅发送匿名衡量信号。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "修改" })).toBeInTheDocument();
   });
 
@@ -212,12 +222,12 @@ describe("Ads consent preference panel", () => {
         adsConsentClient={client}
       />
     );
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。", {}, { timeout: 3000 }))
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "同意" }));
     // No optimistic update while the write is in flight.
-    expect(screen.getByText("用于衡量广告效果，改进服务体验。")).toBeInTheDocument();
-    expect(screen.queryByText("已启用广告效果衡量。")).toBeNull();
+    expect(screen.getByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
+    expect(screen.queryByText("已同意：广告 Cookie 已开启，用于衡量广告效果。")).toBeNull();
     await act(async () => { resolveWrite(consentState("granted")); });
     await waitFor(() => expect(screen.queryByText("隐私与 Cookie")).toBeNull());
     expect(client.setConsent).toHaveBeenCalledWith({ sessionRef, adUserData: true });
@@ -242,12 +252,12 @@ describe("Ads consent preference panel", () => {
         adsConsentClient={client}
       />
     );
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。", {}, { timeout: 3000 }))
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/保存失败，请重试/u);
     // Still not-selected, buttons usable again.
-    expect(screen.getByText("用于衡量广告效果，改进服务体验。")).toBeInTheDocument();
+    expect(screen.getByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
     await waitFor(() => expect(screen.queryByText("隐私与 Cookie")).toBeNull());
     expect(attempts).toBe(2);
@@ -274,12 +284,12 @@ describe("Ads consent preference panel", () => {
     );
     expect(await screen.findByText("读取失败，请稍后重试。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
-    expect(screen.queryByText("用于衡量广告效果，改进服务体验。")).toBeNull();
+    expect(screen.queryByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeNull();
     expect(screen.queryByRole("button", { name: "同意" })).toBeNull();
     expect(readPortalAdsClickForPurchase(sessionRef)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。")).toBeInTheDocument();
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "同意" })).toBeInTheDocument();
   });
 
@@ -298,7 +308,7 @@ describe("Ads consent preference panel", () => {
     const { rerender, unmount } = render(
       <AdsConsentPreferencePanel {...props} openSignal={0} />
     );
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。", {}, { timeout: 3000 }))
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "关闭弹窗" }));
     await waitFor(() => expect(screen.queryByText("隐私与 Cookie")).toBeNull());
@@ -318,7 +328,7 @@ describe("Ads consent preference panel", () => {
 
     // Footer entry still reopens it manually.
     second.rerender(<AdsConsentPreferencePanel {...props} openSignal={1} />);
-    expect(await screen.findByText("用于衡量广告效果，改进服务体验。")).toBeInTheDocument();
+    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
     expect(rerender).toBeDefined();
   });
 

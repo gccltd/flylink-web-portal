@@ -9,6 +9,7 @@ import {
   type AdsUserDataConsent
 } from "./ads-attribution";
 import type { PortalAdsConsentClient } from "./ads-attribution-contract";
+import { updateAdsConsent } from "./ads-gtag";
 
 type PanelLocale = "zh" | "en" | "auto";
 type PanelSurface = "site" | "portal";
@@ -230,6 +231,10 @@ export function AdsConsentPreferencePanel({
         void adsConsentClient.getConsent({ sessionRef }).then((state) => {
           if (cancelled || requestVersionRef.current !== requestVersion) return;
           setPortalAdsServerConsent(sessionRef, state.decision);
+          // Advanced Consent Mode: gtag mirrors the confirmed
+          // account decision (granted = ad cookies, else cookieless
+          // pings). Click-ID binding stays consent-only.
+          updateAdsConsent(state.decision === "granted");
           if (state.decision !== "granted") clearAdsClickData();
           const nextPhase = phaseFromDecision(state.decision);
           setPhase(nextPhase);
@@ -246,8 +251,9 @@ export function AdsConsentPreferencePanel({
         }).catch(() => {
           if (cancelled || requestVersionRef.current !== requestVersion) return;
           setPortalAdsServerConsent(sessionRef, "unknown");
+          updateAdsConsent(false);
           clearAdsClickData();
-          // A failed read is NOT "not selected": keep measurement off
+          // A failed read is NOT "not selected": keep ad cookies off
           // and say so plainly, with a retry.
           setPhase("unavailable");
           if (mode === "initial") scheduleAutoShow();
@@ -284,6 +290,7 @@ export function AdsConsentPreferencePanel({
 
     const syncConsent = () => {
       const next = readAdsUserDataConsent();
+      updateAdsConsent(next === "granted");
       setPhase(phaseFromDecision(next));
       if (next !== "granted") clearAdsClickData();
       if (next !== "unknown" && !manualOpenRef.current) setVisibility("hidden");
@@ -364,6 +371,7 @@ export function AdsConsentPreferencePanel({
         if (requestVersionRef.current !== requestVersion) return;
         if (state.decision !== next) throw new Error("Consent decision was not confirmed.");
         setPortalAdsServerConsent(sessionRef, state.decision);
+        updateAdsConsent(state.decision === "granted");
         if (state.decision === "denied") clearAdsClickData();
         setPhase(phaseFromDecision(state.decision));
         setEditing(false);
@@ -378,12 +386,13 @@ export function AdsConsentPreferencePanel({
       }).catch(() => {
         if (requestVersionRef.current !== requestVersion) return;
         setPortalAdsServerConsent(sessionRef, "unknown");
+        updateAdsConsent(false);
         if (next === "denied") clearAdsClickData();
         // Keep the previous confirmed phase and the current choice;
         // the user can simply retry.
         setMessage(zh
-          ? "保存失败，请重试。广告衡量保持关闭。"
-          : "Saving failed. Please retry. Ad measurement stays off.");
+          ? "保存失败，请重试。广告 Cookie 保持关闭，仅发送匿名衡量信号。"
+          : "Saving failed. Please retry. Ad cookies stay off; only anonymous measurement pings are sent.");
       }).finally(() => {
         if (requestVersionRef.current === requestVersion) {
           pendingConsentWriteRef.current = false;
@@ -395,11 +404,12 @@ export function AdsConsentPreferencePanel({
 
     const saved = setAdsUserDataConsent(next);
     const actual = readAdsUserDataConsent();
+    updateAdsConsent(actual === "granted");
     setPhase(phaseFromDecision(actual));
     if (!saved) {
       setMessage(zh
-        ? "无法保存隐私偏好；当前页面已停止广告衡量，请检查浏览器 Cookie 设置后重试。"
-        : "The preference could not be saved. Measurement is stopped on this page; check browser cookie settings and try again.");
+        ? "无法保存隐私偏好；当前页面不存广告 Cookie、仅发送匿名衡量信号，请检查浏览器 Cookie 设置后重试。"
+        : "The preference could not be saved. No ad cookies are stored on this page and only anonymous measurement pings are sent; check browser cookie settings and try again.");
       return;
     }
     setMessage("");
@@ -417,16 +427,16 @@ export function AdsConsentPreferencePanel({
   const description = phase === "loading"
     ? (zh ? "正在读取授权状态…" : "Loading your consent status…")
     : phase === "allowed"
-      ? (zh ? "已启用广告效果衡量。" : "Ad measurement is on.")
+      ? (zh ? "已同意：广告 Cookie 已开启，用于衡量广告效果。" : "Allowed: ad cookies are on to measure ad performance.")
       : phase === "denied"
-        ? (zh ? "已关闭广告效果衡量。" : "Ad measurement is off.")
+        ? (zh ? "已拒绝：不存广告 Cookie，仅发送匿名衡量信号。" : "Declined: no ad cookies are stored; only anonymous measurement pings are sent.")
         : phase === "unavailable"
           ? (zh ? "读取失败，请稍后重试。" : "Could not load your status. Please retry shortly.")
           : phase === "unsupported"
             ? (zh ? "当前环境暂不支持此设置。" : "This setting is not supported here yet.")
             : (zh
-              ? "用于衡量广告效果，改进服务体验。"
-              : "Used to measure ad performance and improve the service.");
+              ? "用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。"
+              : "Used to measure ad performance. Without consent we only send anonymous cookieless pings; ad cookies are stored only if you allow.");
 
   const showChoiceButtons = phase === "not_selected" || editing;
   const showModifyButton = (phase === "allowed" || phase === "denied") && !editing;
@@ -510,8 +520,8 @@ export function AdsConsentPreferencePanel({
         <div className="ads-consent-panel__details-inner">
           <p>
             {zh
-              ? "我们使用 Google Ads 衡量广告效果。同意后，授权范围内的广告点击标识（如 GCLID、GBRAID、WBRAID）会用于判断广告是否带来购买；不启用个性化广告。拒绝不影响账户、购买及 VPN 服务。"
-              : "We use Google Ads to measure ad performance. With your consent, ad click identifiers within the authorized scope (such as GCLID, GBRAID, WBRAID) help us tell whether an ad led to a purchase. Ad personalization stays off. Declining does not affect your account, purchases, or VPN service."}
+              ? "我们使用 Google Ads 衡量广告效果。未同意或拒绝时，Google 只会收到不存 Cookie、已脱敏的匿名衡量信号，不会写入广告 Cookie，也不会把广告点击标识绑定到你的账户；只有同意后才会存广告 Cookie，并把授权范围内的广告点击标识（如 GCLID、GBRAID、WBRAID）用于判断广告是否带来注册或购买。不启用个性化广告。拒绝不影响账户、购买及 VPN 服务。"
+              : "We use Google Ads to measure ad performance. Without consent, or if you decline, Google only receives anonymous, redacted measurement pings that store no cookies, and ad click identifiers are never bound to your account. Ad cookies are stored only with your consent, when ad click identifiers within the authorized scope (such as GCLID, GBRAID, WBRAID) help us tell whether an ad led to a registration or purchase. Ad personalization stays off. Declining does not affect your account, purchases, or VPN service."}
           </p>
         </div>
       </div>

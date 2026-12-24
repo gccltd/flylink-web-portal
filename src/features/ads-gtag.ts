@@ -1,9 +1,12 @@
 import { readAdsUserDataConsent } from "./ads-attribution";
 
-// Google Ads conversion measurement (gtag.js). Consent-gated: the tag is
-// only loaded after the user granted ad user-data consent, matching the
-// existing ads-attribution consent model. Conversion labels are the
-// account's public tag labels (Ads UI > Goals > Conversions), baked in
+// Google Ads conversion measurement (gtag.js) in Advanced Consent
+// Mode: the tag loads immediately with every consent type denied by
+// default, so Google receives only cookieless, redacted pings until
+// the user grants ad user-data consent; only then are ad cookies
+// stored. This does NOT widen ads-attribution: click-ID capture and
+// server-side binding stay strictly consent-gated there.
+// Conversion labels are the account's public tag labels (Ads UI > Goals > Conversions), baked in
 // as defaults so every surface (portal + web) emits send_to even when
 // a project's build env omits them — the portal build previously
 // shipped without the signup label, so registrations there never
@@ -39,20 +42,43 @@ function signupConversionLabel(): string | undefined {
 }
 
 let loaded = false;
+// Last consent state pushed to gtag (null = nothing pushed yet).
+// Dedupes updateAdsConsent so focus/resume re-reads in the consent
+// panel do not spam consent updates.
+let appliedConsent: boolean | null = null;
+// Explicit decision handed to updateAdsConsent before the tag loaded
+// (e.g. the portal server decision, which may differ from the site
+// cookie): init honours it over the cookie so the config ping never
+// fires under a stale granted state.
+let consentOverride: boolean | null = null;
+
+function consentState(granted: boolean) {
+  return {
+    ad_storage: granted ? "granted" : "denied",
+    ad_user_data: granted ? "granted" : "denied",
+    // Personalization and analytics stay off in every state.
+    ad_personalization: "denied",
+    analytics_storage: "denied",
+  };
+}
 
 export function initAdsGtag(): boolean {
-  if (typeof window === "undefined" || loaded) return loaded;
-  if (readAdsUserDataConsent() !== "granted") return false;
+  if (typeof window === "undefined") return false;
+  if (loaded) return true;
   const w = window as GtagWindow;
   w.dataLayer = w.dataLayer ?? [];
   w.gtag = w.gtag ?? ((...args: unknown[]) => { w.dataLayer!.push(args); });
+  // Advanced Consent Mode order: denied default BEFORE js/config so
+  // the very first ping is cookieless, then redaction + URL
+  // passthrough, then a granted update only if consent already
+  // exists, then config and the tag itself.
+  w.gtag("consent", "default", consentState(false));
+  w.gtag("set", "ads_data_redaction", true);
+  w.gtag("set", "url_passthrough", true);
   w.gtag("js", new Date());
-  w.gtag("consent", "default", {
-    ad_storage: "granted",
-    ad_user_data: "granted",
-    ad_personalization: "denied",
-    analytics_storage: "denied",
-  });
+  const granted = consentOverride ?? (readAdsUserDataConsent() === "granted");
+  if (granted) w.gtag("consent", "update", consentState(true));
+  appliedConsent = granted;
   w.gtag("config", ADS_CONVERSION_ID);
   const script = document.createElement("script");
   script.async = true;
@@ -60,6 +86,22 @@ export function initAdsGtag(): boolean {
   document.head.appendChild(script);
   loaded = true;
   return true;
+}
+
+// Called by the consent panel whenever a decision is confirmed or
+// changed (site cookie choice, portal server decision). Loads the
+// tag if needed and pushes a consent update only on a real change:
+// granted starts ad cookies, denied returns to cookieless pings.
+export function updateAdsConsent(granted: boolean): void {
+  if (typeof window === "undefined") return;
+  consentOverride = granted;
+  if (!loaded) {
+    initAdsGtag();
+    return;
+  }
+  if (appliedConsent === granted) return;
+  appliedConsent = granted;
+  (window as GtagWindow).gtag!("consent", "update", consentState(granted));
 }
 
 function sendConversion(labelValue: string | undefined, params: Record<string, unknown>) {
@@ -96,7 +138,8 @@ export function trackAdsPurchase(input: {
   currency: string;
 }): boolean {
   if (typeof window === "undefined" || !input.transactionId) return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
+  // Advanced mode: a real, confirmed purchase pings even without
+  // consent (cookieless while denied); dedup still applies.
   if (alreadySent(input.transactionId)) return false;
   const params = {
     transaction_id: input.transactionId,
@@ -113,7 +156,8 @@ export function trackAdsPurchase(input: {
 // Purchase conversion again here double-counts the same Coins, so a
 // confirmed gift purchase only emits this standalone observation
 // event: no "conversion" event and no Purchase send_to label. It
-// stays consent-gated and deduped by purchaseRef, in its own dedup
+// pings cookieless while consent is denied and is deduped by
+// purchaseRef, in its own dedup
 // namespace so it can neither block nor be blocked by a wallet
 // Purchase that happens to share an id. The claim code is never sent.
 export function trackAdsGiftCardPurchase(input: {
@@ -122,7 +166,6 @@ export function trackAdsGiftCardPurchase(input: {
   currency: string;
 }): boolean {
   if (typeof window === "undefined" || !input.transactionId) return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
   if (alreadySent(`gift_card_purchase:${input.transactionId}`)) return false;
   if (!initAdsGtag()) return false;
   (window as GtagWindow).gtag!("event", "gift_card_purchase", {
@@ -135,7 +178,8 @@ export function trackAdsGiftCardPurchase(input: {
 
 export function trackAdsSignUp(): boolean {
   if (typeof window === "undefined") return false;
-  if (readAdsUserDataConsent() !== "granted") return false;
+  // Only called after a real registration success; pings cookieless
+  // while consent is denied (Advanced Consent Mode).
   if (!sendConversion(signupConversionLabel(), {})) return false;
   (window as GtagWindow).gtag!("event", "sign_up", { method: "email" });
   return true;

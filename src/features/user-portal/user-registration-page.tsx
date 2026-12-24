@@ -399,6 +399,7 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
         heroSubtitle={complete ? copy.successHeroSubtitle : copy.heroSubtitle}
         ariaLabel={copy.pageAria}
         AdsConsentPanel={AdsConsentPanel}
+        autoShowAdsConsent
       >
         {redeemReturnHash() ? (
           <p className="portal-giftcard-claim__register-note" role="status">
