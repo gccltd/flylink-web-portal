@@ -21,7 +21,10 @@ import {
   portalRechargePaymentMethodIconAsset,
   portalRechargePaymentMethodLabel,
 } from "./portal-recharge-presentation";
-import { canContinuePortalRechargeOrder } from "./portal-recharge-payment-handoff";
+import {
+  canContinuePortalRechargeOrder,
+  portalRechargePaymentTargetUrl,
+} from "./portal-recharge-payment-handoff";
 import { PortalRechargeOffers } from "./portal-recharge-offers";
 import type { PortalRechargeModel } from "./use-portal-recharge";
 import type { PortalRechargeOffer, PortalRechargeOrder } from "./portal-recharge-client";
@@ -191,7 +194,7 @@ function PortalRechargeWaitingCard({
 // on the URL: parent re-renders (polls, countdown) must not regenerate
 // the QR code. The white card and padding around the image are the
 // QR quiet zone — never a gradient, transparency, blur or crop.
-const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt }: { url: string; zh: boolean; alt: string }) {
+const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt, hasFallbackButton = true }: { url: string; zh: boolean; alt: string; hasFallbackButton?: boolean }) {
   const [dataUri, setDataUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -211,7 +214,9 @@ const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt }: { url:
   if (failed) {
     return (
       <p className="portal-recharge-checkout__qr-fallback" role="status">
-        {zh ? "二维码加载失败，请使用下方按钮继续支付。" : "The QR code could not be loaded. Use the button below to continue."}
+        {hasFallbackButton
+          ? zh ? "二维码加载失败，请使用下方按钮继续支付。" : "The QR code could not be loaded. Use the button below to continue."
+          : zh ? "二维码加载失败，请勿重复创建订单或重复支付。" : "The QR code could not be loaded. Do not create another order or pay again."}
       </p>
     );
   }
@@ -243,6 +248,11 @@ export function PortalRechargeDialog({
   const [copiedOrderRef, setCopiedOrderRef] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canPay = Boolean(order && canContinuePortalRechargeOrder(order));
+  // A native weixin:// entry without an aggregate URL has no
+  // browser target; the QR code is the whole payment path there.
+  const canOpenPayment = Boolean(
+    canPay && order && portalRechargePaymentTargetUrl(order) !== null,
+  );
   const aggregateUrl = order?.nextAction?.aggregateUrl;
   const meta = order
     ? statusMeta(order.status, zh, order.expectedPaidCoinUnits, order.paymentMethod, Boolean(aggregateUrl))
@@ -292,6 +302,10 @@ export function PortalRechargeDialog({
             ? zh
               ? "充值订单结果尚未确认。请确认本次订单，不要重新创建或重复支付。"
               : "The recharge order result is not yet confirmed. Check this attempt; do not create another order or pay again."
+            : model.error === "create_not_created"
+              ? zh
+                ? "本次充值订单未生成，未扣款。可直接重试，或换一种支付方式再充值。"
+                : "This recharge order was not created and no charge was made. Retry, or choose another payment method."
             : model.error === "entry_expired"
               ? zh ? "支付入口已过期，请更新订单状态后再继续；未创建新的充值订单。"
                 : "The payment entry has expired. Refresh the order status before continuing; no new order was created."
@@ -313,6 +327,13 @@ export function PortalRechargeDialog({
               ? zh ? "正在确认本次订单…" : "Checking this attempt…"
               : zh ? "确认本次充值订单" : "Check this recharge attempt"}
           </button>
+          <button type="button" disabled={model.busy}
+            onClick={() => model.abandonCreateOrder?.()}>
+            {zh ? "放弃本次，重新充值" : "Abandon this attempt and recharge again"}
+          </button>
+          <p>{zh
+            ? "未付款可放弃本次并重新充值；放弃不会取消已经创建的订单。若已经付款，请勿放弃后重复支付，先确认本次订单或在订单中查看状态。"
+            : "If you have not paid, you can abandon this attempt and recharge again; abandoning does not cancel an order already created. If you have already paid, do not pay again — check this attempt or view its status in Orders."}</p>
           <p>{zh ? "可关闭此窗口，稍后返回确认。关闭不会取消已经创建的订单。"
             : "You can close this window and return to check. Closing does not cancel an order already created."}</p>
         </div>
@@ -362,6 +383,7 @@ export function PortalRechargeDialog({
               <PortalRechargeQr
                 url={aggregateUrl ?? order.nextAction.url}
                 zh={zh}
+                hasFallbackButton={canOpenPayment}
                 alt={aggregateUrl
                   ? zh ? "支付宝或微信收款码" : "Alipay or WeChat payment QR code"
                   : order.paymentMethod === "wechat_pay"
@@ -377,7 +399,7 @@ export function PortalRechargeDialog({
               </p>
             </div>
           ) : null}
-          {canPay ? (
+          {canOpenPayment ? (
             <button type="button" disabled={model.busy} aria-busy={model.busy ? "true" : undefined}
               aria-label={isQrMethod
                 ? zh ? `${openMethodLabel}，继续本次充值` : `${openMethodLabel}, continue this recharge`

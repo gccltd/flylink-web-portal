@@ -79,6 +79,7 @@ export type PortalRechargeClientErrorCode =
   | "payment_recharge_order_not_found"
   | "payment_recharge_request_invalid"
   | "payment_recharge_unavailable"
+  | "payment_recharge_order_not_created"
   | "payment_recharge_request_failed";
 
 export class PortalRechargeClientError extends Error {
@@ -322,9 +323,38 @@ function aggregateUrlProjection(value: unknown): string {
   return value;
 }
 
+/*
+ * WeChat native entry (2026-12-24): the backend may issue
+ * weixin://wxpay/bizpayurl?pr=... as the next-action URL for a
+ * wechat_pay order. It is a QR payload only — a desktop browser
+ * must never navigate to it (see payment handoff) — so it is
+ * accepted strictly for that one method and shape: wxpay host, a
+ * real path, no credentials, port or fragment, bounded length, no
+ * whitespace. Any other method or shape fails closed exactly like
+ * an untrusted https origin.
+ */
+const WEIXIN_ACTION_MAX_LENGTH = 512;
+
+function isWeixinActionUrl(value: string) {
+  // Non-ASCII/control characters are already rejected by the caller.
+  if (value.length > WEIXIN_ACTION_MAX_LENGTH || /\s/u.test(value)) {
+    return false;
+  }
+  let url: URL;
+  try { url = new URL(value); } catch { return false; }
+  return url.protocol === "weixin:"
+    && url.hostname === "wxpay"
+    && url.username === ""
+    && url.password === ""
+    && url.port === ""
+    && url.hash === ""
+    && url.pathname.length > 1;
+}
+
 function nextActionProjection(
   value: unknown,
   adapterKey: string,
+  paymentMethodValue: PortalRechargePaymentMethod,
   trustedOrigins: ReadonlyMap<string, ReadonlySet<string>>,
 ): PortalRechargeOrder["nextAction"] {
   if (value === null) return null;
@@ -340,6 +370,16 @@ function nextActionProjection(
     || typeof action.url !== "string"
     || /[^\x20-\x7e]/u.test(action.url)
   ) return invalidProjection();
+  if (paymentMethodValue === "wechat_pay" && isWeixinActionUrl(action.url)) {
+    return {
+      type: "redirect",
+      url: action.url,
+      expiresAt: timestamp(action.expiresAt),
+      ...(hasAggregate
+        ? { aggregateUrl: aggregateUrlProjection(action.aggregateUrl) }
+        : {}),
+    };
+  }
   let url: URL;
   try { url = new URL(action.url); } catch { return invalidProjection(); }
   if (
@@ -372,6 +412,7 @@ function orderProjection(
   ]);
   if (!STATUSES.has(order.status as PortalRechargeOrderStatus)) return invalidProjection();
   const adapterKey = reference(order.adapterKey);
+  const orderPaymentMethod = paymentMethod(order.paymentMethod);
   return {
     orderRef: reference(order.orderRef),
     offerRef: reference(order.offerRef),
@@ -381,10 +422,12 @@ function orderProjection(
     currency: currencyCode(order.currency),
     currencyExponent: currencyExponent(order.currencyExponent),
     adapterKey,
-    paymentMethod: paymentMethod(order.paymentMethod),
+    paymentMethod: orderPaymentMethod,
     status: order.status as PortalRechargeOrderStatus,
     providerOrderRef: nullableReference(order.providerOrderRef),
-    nextAction: nextActionProjection(order.nextAction, adapterKey, trustedOrigins),
+    nextAction: nextActionProjection(
+      order.nextAction, adapterKey, orderPaymentMethod, trustedOrigins,
+    ),
     walletOperationRef: nullableReference(order.walletOperationRef),
     walletLotRef: nullableReference(order.walletLotRef),
     expiresAt: timestamp(order.expiresAt),
@@ -403,6 +446,31 @@ function endpoint(baseUrl: string, path: string) {
 // caller signal with a 30 s deadline at the hook level, and aborting a
 // money mutation mid-flight needs a per-endpoint retry-safety audit first.
 const RECHARGE_READ_TIMEOUT_MS = 15_000;
+
+/*
+ * Definite create rejection (2026-12-24): a 503 whose body code is
+ * recharge_order_not_created means the server created no order and
+ * no payment entry exists, so the caller may safely release the
+ * create intent and retry (another channel included) instead of
+ * wedging on create_unknown. The api proxy forwards the upstream
+ * status and body verbatim, and the Worker jsonError shape is
+ * { error: { code } }; the string and top-level variants are the
+ * other shapes already read elsewhere in this codebase. Only the
+ * exact code counts — any other 503 stays an unknown outcome.
+ */
+async function isOrderNotCreatedResponse(response: Response) {
+  let body: unknown;
+  try { body = await response.json(); } catch { return false; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const record = body as Record<string, unknown>;
+  if (record.code === "recharge_order_not_created") return true;
+  if (record.error === "recharge_order_not_created") return true;
+  const error = record.error;
+  return Boolean(
+    error && typeof error === "object" && !Array.isArray(error)
+    && (error as Record<string, unknown>).code === "recharge_order_not_created",
+  );
+}
 
 async function request<T>(
   fetchFn: typeof fetch,
@@ -434,6 +502,9 @@ async function request<T>(
     }
     if (response.status === 404) {
       throw new PortalRechargeClientError("payment_recharge_unavailable", true);
+    }
+    if (response.status === 503 && await isOrderNotCreatedResponse(response)) {
+      throw new PortalRechargeClientError("payment_recharge_order_not_created", true);
     }
     throw new PortalRechargeClientError(
       "payment_recharge_request_failed",

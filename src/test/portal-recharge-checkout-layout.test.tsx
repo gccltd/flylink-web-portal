@@ -17,7 +17,8 @@ function model(order: PortalRechargeOrder | null = null): PortalRechargeModel {
       currencyExponent: 2, paymentMethods: ["alipay"] })),
     activeOrder: order, busy: false, error: null, openDialog: vi.fn(), closeDialog: vi.fn(),
     retryOffers: vi.fn(), createOrder: vi.fn(async () => undefined),
-    continueOrderPayment: vi.fn(() => "redirected" as const), retryCreateOrder: vi.fn(async () => undefined) };
+    continueOrderPayment: vi.fn(() => "redirected" as const), retryCreateOrder: vi.fn(async () => undefined),
+    abandonCreateOrder: vi.fn() };
 }
 function order(status: PortalRechargeOrder["status"] = "entry_ready"): PortalRechargeOrder {
   return { orderRef: "layout_payment_order_long_private_reference_001", offerRef: "layout_coins_30",
@@ -72,11 +73,17 @@ describe("shared recharge offers", () => {
     fireEvent.click(button);
     expect(current.createOrder).toHaveBeenCalledExactlyOnceWith("layout_coins_10");
   });
-  test("cannot start another denomination while the original create result is unresolved", () => {
+  test("keeps denominations visible but disabled while the original create result is unresolved", () => {
     const current = { ...model(), unresolvedCreateOfferRef: "layout_coins_30", error: "create_unknown" as const };
     render(<recharge.PortalRechargeOffers locale="zh" model={current} />);
-    expect(screen.queryByRole("list")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("list", { name: "Coins 充值档位" })).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: /^支付宝支付/ });
+    expect(buttons).toHaveLength(6);
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(current.createOrder).not.toHaveBeenCalled();
   });
   test("all inline payment buttons remain disabled and announce busy while creating", () => {
     const current = { ...model(), busy: true };
@@ -261,9 +268,46 @@ describe("compact recharge checkout", () => {
     const current = { ...model(), unresolvedCreateOfferRef: "layout_coins_30", error: "create_unknown" as const };
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
     expect(screen.getByRole("alert")).toHaveTextContent("不要重新创建或重复支付");
+    expect(screen.getByText(/未付款可放弃本次并重新充值/)).toBeInTheDocument();
+    expect(screen.getByText(/若已经付款，请勿放弃后重复支付/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "确认本次充值订单" }));
     expect(current.retryCreateOrder).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "放弃本次，重新充值" }));
+    expect(current.abandonCreateOrder).toHaveBeenCalledOnce();
     expect(current.createOrder).not.toHaveBeenCalled();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+  test("shows the WeChat QR without an open button for a native weixin entry", async () => {
+    const weixinUrl = "weixin://wxpay/bizpayurl?pr=synthetic-pr-token";
+    const active: PortalRechargeOrder = {
+      ...order(), paymentMethod: "wechat_pay",
+      nextAction: { type: "redirect", url: weixinUrl, expiresAt: "2030-01-01T00:00:00.000Z" },
+    };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(await screen.findByAltText("微信收款码")).toBeInTheDocument();
+    expect(vi.mocked(QRCode.toDataURL)).toHaveBeenCalledWith(
+      weixinUrl, expect.objectContaining({ width: 224 }),
+    );
+    expect(screen.getByText("微信扫码支付")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /打开微信支付/ })).toBeNull();
+  });
+  test("prefers the aggregate QR and keeps the open button when both entries exist", async () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/layout_payment_order_1?t=synthetic-hmac";
+    const active: PortalRechargeOrder = {
+      ...order(), paymentMethod: "wechat_pay",
+      nextAction: {
+        type: "redirect",
+        url: "weixin://wxpay/bizpayurl?pr=synthetic-pr-token",
+        expiresAt: "2030-01-01T00:00:00.000Z",
+        aggregateUrl,
+      },
+    };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(await screen.findByAltText("支付宝或微信收款码")).toBeInTheDocument();
+    expect(vi.mocked(QRCode.toDataURL)).toHaveBeenCalledWith(
+      aggregateUrl, expect.objectContaining({ width: 224 }),
+    );
+    expect(screen.getByRole("button", { name: /打开微信支付/ })).toBeEnabled();
   });
 });

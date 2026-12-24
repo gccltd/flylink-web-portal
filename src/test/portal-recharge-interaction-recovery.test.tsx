@@ -474,6 +474,58 @@ describe("Portal recharge interaction recovery through the real HTTP client", ()
     },
   );
 
+  test("a definite not-created rejection releases the intent and restores the offers", async () => {
+    const server = fixture(async (order, attempt) => (
+      attempt === 1
+        ? json({ error: { code: "recharge_order_not_created" } }, 503)
+        : json({ recharge: { order } }, 201)
+    ));
+    const ui = await mount(server.client);
+    await act(async () => { await ui.model().createOrder(OFFER.offerRef); });
+    expect(ui.model().error).toBe("create_not_created");
+    expect(ui.model().unresolvedCreateOfferRef).toBeNull();
+    expect(ui.model().busy).toBe(false);
+    expect(screen.getByRole("alert")).toHaveTextContent("was not created and no charge was made");
+    // The recharge area is back: another denomination (or channel)
+    // can be created immediately, under a fresh idempotency key.
+    expect(screen.getByRole("list", { name: "Coins recharge denominations" })).toBeInTheDocument();
+    for (const button of screen.getAllByRole("button", { name: /^Pay with Alipay for/ })) {
+      expect(button).toBeEnabled();
+    }
+    await act(async () => { await ui.model().createOrder(OTHER_OFFER.offerRef); });
+    expect(server.attempts).toHaveLength(2);
+    expect(server.attempts[1].offerRef).toBe(OTHER_OFFER.offerRef);
+    expect(server.attempts[1].idempotencyKey).not.toBe(server.attempts[0].idempotencyKey);
+    expect(ui.model().activeOrder?.offerRef).toBe(OTHER_OFFER.offerRef);
+    expect(ui.model().error).toBeNull();
+  });
+
+  test("abandoning an unknown attempt releases it for a fresh recharge", async () => {
+    const server = fixture(async (order, attempt) => {
+      if (attempt === 1) throw new TypeError("Synthetic lost response");
+      return json({ recharge: { order } }, 201);
+    });
+    const ui = await mount(server.client);
+    await act(async () => { await ui.model().createOrder(OFFER.offerRef); });
+    expect(ui.model().error).toBe("create_unknown");
+    expect(ui.model().unresolvedCreateOfferRef).toBe(OFFER.offerRef);
+    expect(screen.getByText(/If you have not paid, you can abandon/)).toBeInTheDocument();
+    expect(screen.getByText(/If you have already paid, do not pay again/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", {
+      name: "Abandon this attempt and recharge again",
+    }));
+    expect(ui.model().unresolvedCreateOfferRef).toBeNull();
+    expect(ui.model().error).toBeNull();
+    // Offers are usable again and a different denomination creates
+    // under a fresh key instead of replaying the abandoned intent.
+    expect(screen.getByRole("list", { name: "Coins recharge denominations" })).toBeInTheDocument();
+    await act(async () => { await ui.model().createOrder(OTHER_OFFER.offerRef); });
+    expect(server.attempts).toHaveLength(2);
+    expect(server.attempts[1].offerRef).toBe(OTHER_OFFER.offerRef);
+    expect(server.attempts[1].idempotencyKey).not.toBe(server.attempts[0].idempotencyKey);
+    expect(ui.model().activeOrder?.offerRef).toBe(OTHER_OFFER.offerRef);
+  });
+
   test("a historical expired unpaid order does not reopen or block a fresh recharge", async () => {
     const server = fixture();
     const stale = {

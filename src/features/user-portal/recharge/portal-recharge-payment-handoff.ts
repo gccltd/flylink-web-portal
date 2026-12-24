@@ -29,20 +29,25 @@ function paymentDeadlineState(order: ReadyRechargeOrder, now: number) {
  * (?m=wechat_pay; the aggregate page also routes by UA and creates
  * the sibling-channel order when scanned by the other app). Every
  * other method — and WeChat orders issued before the aggregate
- * rollout — keep the provider entry URL.
+ * rollout — keep the provider entry URL. A native weixin:// entry
+ * with no aggregate URL is a QR payload only: navigating a desktop
+ * browser to it is a dead end, so there is no button target and
+ * the dialog shows the scannable QR code alone.
  */
 export function portalRechargePaymentTargetUrl(
   order: PortalRechargeOrder,
 ): string | null {
   if (!hasPaymentAction(order)) return null;
   const { url, aggregateUrl } = order.nextAction;
-  if (order.paymentMethod !== "wechat_pay" || !aggregateUrl) return url;
+  if (order.paymentMethod !== "wechat_pay" || !aggregateUrl) {
+    return /^weixin:/iu.test(url) ? null : url;
+  }
   try {
     const target = new URL(aggregateUrl);
     target.searchParams.set("m", "wechat_pay");
     return target.toString();
   } catch {
-    return url;
+    return /^weixin:/iu.test(url) ? null : url;
   }
 }
 
@@ -68,6 +73,8 @@ export function handoffPortalRechargeOrderToPayment(
   // The rendered button may predate the deadline; check again at the action boundary.
   const deadlineState = paymentDeadlineState(order, Date.now());
   if (deadlineState !== "ready") return deadlineState;
+  const targetUrl = portalRechargePaymentTargetUrl(order);
+  if (targetUrl === null) return "not_applicable";
   const staged = stagePortalRechargeReturn({
     version: 1,
     orderRef: order.orderRef,
@@ -75,7 +82,7 @@ export function handoffPortalRechargeOrderToPayment(
   });
   if (!staged) return "blocked";
   try {
-    paymentRedirect(portalRechargePaymentTargetUrl(order) ?? order.nextAction.url);
+    paymentRedirect(targetUrl);
   } catch {
     return "blocked";
   }

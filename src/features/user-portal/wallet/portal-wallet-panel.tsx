@@ -827,13 +827,22 @@ export function PortalWalletPanel({
               </p>
               {rechargeModel.unresolvedCreateOfferRef ? (
                 <div className="portal-wallet-state" role="status">
-                  <p>{zh ? "有一笔充值订单待确认，请先查看进度。" : "A recharge attempt needs confirmation. Check its progress first."}</p>
+                  <p>{zh
+                    ? "有一笔充值订单待确认。未付款可放弃本次重新充值；若已经付款，请勿重复支付，先确认本次订单。"
+                    : "A recharge attempt needs confirmation. If you have not paid, you can abandon it and recharge again; if you have already paid, do not pay again — check this attempt first."}</p>
                   <button type="button" disabled={rechargeModel.busy} onClick={rechargeModel.openDialog}>
                     {zh ? "确认本次充值订单" : "Check this recharge attempt"}
                   </button>
+                  <button
+                    type="button"
+                    disabled={rechargeModel.busy}
+                    onClick={() => rechargeModel.abandonCreateOrder?.()}
+                  >
+                    {zh ? "放弃本次，重新充值" : "Abandon this attempt and recharge again"}
+                  </button>
                 </div>
-              ) : (
-                <>
+              ) : null}
+              <>
                   <PortalRechargeOffers
                     variant="select"
                     locale={locale}
@@ -880,8 +889,7 @@ export function PortalWalletPanel({
                       ? "支付成功后，Coins 将到账至您的账户。"
                       : "After payment succeeds, Coins are credited to your account."}
                   </p>
-                </>
-              )}
+              </>
             </section>
           ) : null}
           <section

@@ -47,9 +47,16 @@ export type PortalRechargeModel = {
   offersState: PortalRechargeOffersState;
   activeOrder: PortalRechargeOrder | null;
   busy: boolean;
-  error: "unavailable" | "failed" | "delayed" | "create_unknown" | "entry_expired" | null;
+  error: "unavailable" | "failed" | "delayed" | "create_unknown" | "create_not_created" | "entry_expired" | null;
   unresolvedCreateOfferRef?: string | null;
   retryCreateOrder?: () => Promise<void>;
+  /*
+   * Exit from an unresolved create (2026-12-24): releases the local
+   * intent so a fresh recharge can start. Optional on the type only
+   * so existing model fixtures stay valid; the hook always
+   * provides it. It never cancels a server order.
+   */
+  abandonCreateOrder?: () => void;
   /*
    * Alipay/WeChat switch state (2026-12-16), owned here so the
    * wallet section and the recharge dialog share one selection.
@@ -717,6 +724,18 @@ export function usePortalRecharge({
         createIntentRef.current = null;
         setUnresolvedCreateOfferRef(null);
         applyFailure(caught);
+      } else if (
+        caught instanceof PortalRechargeClientError
+        && caught.code === "payment_recharge_order_not_created"
+      ) {
+        // The server definitively created no order and no payment
+        // entry: release the intent and restore the recharge area
+        // so the user can retry, another channel included. Every
+        // other failure (network, timeout, projection) stays
+        // create_unknown under the original idempotency key.
+        createIntentRef.current = null;
+        setUnresolvedCreateOfferRef(null);
+        setError("create_not_created");
       } else {
         setUnresolvedCreateOfferRef(intent.offerRef);
         setError("create_unknown");
@@ -745,6 +764,17 @@ export function usePortalRecharge({
     retryCreateOrder: async () => {
       const intent = createIntentRef.current;
       if (intent) await createOrder(intent.offerRef);
+    },
+    abandonCreateOrder: () => {
+      // Never while a create request is in flight: its outcome is
+      // still arriving and must land on the intent it belongs to.
+      // Abandoning only drops the local recovery intent; an order
+      // the server did create (paid or not) is untouched and stays
+      // visible in Orders.
+      if (createRequestRef.current || !createIntentRef.current) return;
+      createIntentRef.current = null;
+      setUnresolvedCreateOfferRef(null);
+      setError(null);
     },
     openDialog: () => {
       clearPortalRechargeReturn();

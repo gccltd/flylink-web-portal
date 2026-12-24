@@ -29,6 +29,7 @@ function recharge(overrides: Partial<PortalRechargeModel> = {}): PortalRechargeM
       paymentMethods: ["alipay"],
     })),
     openDialog: vi.fn(), closeDialog: vi.fn(), retryOffers: vi.fn(),
+    abandonCreateOrder: vi.fn(),
     createOrder: vi.fn(async () => undefined),
     continueOrderPayment: vi.fn(() => "not_applicable" as const),
     ...overrides,
@@ -124,13 +125,25 @@ test.each([
   expect(within(balance).getByText(label)).toBeVisible();
 });
 
-test("unknown creation recovers the original attempt instead of offering a different denomination", () => {
+test("unknown creation keeps tiers visible but disabled beside confirm and abandon entries", () => {
   const model = recharge({ unresolvedCreateOfferRef: "layout_offer_30", error: "create_unknown" });
   render(createElement(PortalWalletPanel, { locale: "zh", model: wallet, rechargeModel: model }));
-  expect(screen.queryByRole("radiogroup", { name: "Coins 充值档位" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "立即充值" })).not.toBeInTheDocument();
+  const offers = screen.getByRole("radiogroup", { name: "Coins 充值档位" });
+  const options = within(offers).getAllByRole("radio");
+  expect(options).toHaveLength(6);
+  for (const option of options) {
+    expect(option).toBeDisabled();
+    fireEvent.click(option);
+  }
+  const submit = screen.getByRole("button", { name: "立即充值" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(screen.getByText(/未付款可放弃本次重新充值/)).toBeInTheDocument();
+  expect(screen.getByText(/若已经付款，请勿重复支付/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "确认本次充值订单" }));
   expect(model.openDialog).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "放弃本次，重新充值" }));
+  expect(model.abandonCreateOrder).toHaveBeenCalledTimes(1);
   expect(model.createOrder).not.toHaveBeenCalled();
 });
 
