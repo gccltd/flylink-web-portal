@@ -4,6 +4,7 @@ import type { PortalRechargeOrder } from "../features/user-portal/recharge/porta
 import {
   canContinuePortalRechargeOrder,
   handoffPortalRechargeOrderToPayment,
+  portalRechargePaymentTargetUrl,
 } from "../features/user-portal/recharge/portal-recharge-payment-handoff";
 import { readPortalRechargeReturn } from "../features/user-portal/recharge/portal-recharge-return";
 
@@ -178,5 +179,46 @@ describe("Portal recharge payment handoff", () => {
       alipayRedirect,
     )).toBe("redirected");
     expect(alipayRedirect).toHaveBeenCalledExactlyOnceWith(base.nextAction.url);
+  });
+
+  test("never navigates a desktop browser to a native weixin entry without aggregate", () => {
+    const order: PortalRechargeOrder = {
+      ...readyOrder(),
+      adapterKey: "xsd_v1",
+      paymentMethod: "wechat_pay",
+      nextAction: {
+        type: "redirect",
+        url: "weixin://wxpay/bizpayurl?pr=synthetic-pr-token",
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+      },
+    };
+    const redirect = vi.fn();
+    // Still a live payment entry (the dialog renders its QR code),
+    // but there is no browser target to open.
+    expect(canContinuePortalRechargeOrder(order)).toBe(true);
+    expect(portalRechargePaymentTargetUrl(order)).toBeNull();
+    expect(handoffPortalRechargeOrderToPayment(order, redirect)).toBe("not_applicable");
+    expect(redirect).not.toHaveBeenCalled();
+    expect(readPortalRechargeReturn()).toBeNull();
+  });
+
+  test("opens the aggregate cashier for a native weixin entry that has one", () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/synthetic_recharge_1?t=synthetic-hmac";
+    const order: PortalRechargeOrder = {
+      ...readyOrder(),
+      adapterKey: "xsd_v1",
+      paymentMethod: "wechat_pay",
+      nextAction: {
+        type: "redirect",
+        url: "weixin://wxpay/bizpayurl?pr=synthetic-pr-token",
+        expiresAt: new Date(NOW + 60_000).toISOString(),
+        aggregateUrl,
+      },
+    };
+    const redirect = vi.fn();
+    expect(portalRechargePaymentTargetUrl(order)).toBe(`${aggregateUrl}&m=wechat_pay`);
+    expect(handoffPortalRechargeOrderToPayment(order, redirect)).toBe("redirected");
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(`${aggregateUrl}&m=wechat_pay`);
   });
 });

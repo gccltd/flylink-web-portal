@@ -47,7 +47,7 @@ export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
             className={isSelected
               ? "portal-recharge-method-switch__option portal-recharge-method-switch__option--selected"
               : "portal-recharge-method-switch__option"}
-            disabled={model.busy}
+            disabled={model.busy || Boolean(model.unresolvedCreateOfferRef)}
             onClick={() => model.selectPaymentMethod?.(method)}
           >
             {icon ? <img alt="" aria-hidden="true" src={portalAssetPath(icon)} /> : null}
@@ -120,9 +120,11 @@ function RechargeOffersState({ locale, state, onRetry }: {
 
 export function PortalRechargeOffers({ locale, model, compact = false, onChoose = model.createOrder, variant = "pay", selectedOfferRef = null, onSelect }: PortalRechargeOffersProps) {
   const zh = locale === "zh";
-  // An unknown creation result must be recovered with its existing key, not a
-  // second denomination. Its owner presents the explicit recovery action.
-  if (model.unresolvedCreateOfferRef) return null;
+  // An unknown creation result must be recovered with its existing
+  // key, not a second denomination, so every tier stays visible but
+  // disabled until the attempt is confirmed or abandoned; its
+  // owner presents those explicit recovery actions.
+  const unresolved = Boolean(model.unresolvedCreateOfferRef);
   if (model.offersState.status !== "ready") {
     // Wallet select variant: skeleton tiles in the target 3-column
     // geometry instead of a spinner line, so tiers land in place.
@@ -164,7 +166,7 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
               className={selected
                 ? "portal-recharge-offer-option portal-recharge-offer-option--selected"
                 : "portal-recharge-offer-option"}
-              disabled={model.busy}
+              disabled={model.busy || unresolved}
               onClick={() => onSelect?.(offer.offerRef)}
             >
               {selected ? (
@@ -227,7 +229,7 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
             <button aria-busy={model.busy ? "true" : undefined}
               aria-label={model.busy ? creatingOrderLabel : paymentLabel}
               className={singleMethod ? `portal-recharge-pay-button portal-recharge-pay-button--${singleMethod}` : "portal-recharge-pay-button"}
-              type="button" disabled={model.busy} onClick={() => void onChoose(offer.offerRef)}>
+              type="button" disabled={model.busy || unresolved} onClick={() => void onChoose(offer.offerRef)}>
               {singleIcon && !model.busy ? <img alt="" aria-hidden="true" src={portalAssetPath(singleIcon)} /> : null}
               {model.busy ? zh ? "正在创建订单…" : "Creating order…"
                 : actionLabel}

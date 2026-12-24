@@ -588,6 +588,104 @@ describe("Portal recharge client", () => {
       paymentMethod: "wechat_pay",
     })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
   });
+
+  const WEIXIN_URL = "weixin://wxpay/bizpayurl?pr=synthetic-pr-token";
+
+  function weixinOrder(url: unknown, paymentMethod = "wechat_pay", withAggregate = true) {
+    return {
+      ...rechargeOrder("entry_ready"),
+      currency: "CNY",
+      adapterKey: "xsd_v1",
+      paymentMethod,
+      providerOrderRef: "xsd_order_weixin_1",
+      nextAction: {
+        type: "redirect",
+        url,
+        expiresAt: "2026-08-01T00:10:00.000Z",
+        ...(withAggregate ? { aggregateUrl: AGGREGATE_URL } : {}),
+      },
+    };
+  }
+
+  test.each([true, false])(
+    "accepts a native WeChat entry URL for wechat_pay (aggregate=%s)",
+    async (withAggregate) => {
+      const order = weixinOrder(WEIXIN_URL, "wechat_pay", withAggregate);
+      const fetchFn = vi.fn(async () => new Response(
+        JSON.stringify({ recharge: { order } }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ));
+      await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+        sessionRef: "session_recharge_1",
+        offerRef: "coins_30",
+        idempotencyKey: `create_weixin_${withAggregate ? "aggregate" : "bare"}_1`,
+        paymentMethod: "wechat_pay",
+      })).resolves.toEqual(order);
+    },
+  );
+
+  test.each([
+    ["alipay", WEIXIN_URL],
+    ["paypal", WEIXIN_URL],
+    ["wechat_pay", "weixin://evil.example/bizpayurl?pr=x"],
+    ["wechat_pay", "weixin://wxpay.evil.example/bizpayurl?pr=x"],
+    ["wechat_pay", "weixin://user:pass@wxpay/bizpayurl?pr=x"],
+    ["wechat_pay", "weixin://wxpay:8443/bizpayurl?pr=x"],
+    ["wechat_pay", `${WEIXIN_URL}#pay`],
+    ["wechat_pay", "weixin://wxpay"],
+    ["wechat_pay", "weixin://wxpay/"],
+    ["wechat_pay", "weixin://wxpay/bizpayurl?pr=has space"],
+    ["wechat_pay", `weixin://wxpay/bizpayurl?pr=${"x".repeat(600)}`],
+    ["wechat_pay", "weixin:wxpay/bizpayurl?pr=x"],
+  ])("rejects a native entry URL for %s: %s", async (paymentMethod, url) => {
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ recharge: { order: weixinOrder(url, paymentMethod) } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_weixin_forged_1",
+      paymentMethod: "wechat_pay",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+  });
+
+  test.each([
+    ["jsonError object", { error: { code: "recharge_order_not_created" } }],
+    ["error string", { error: "recharge_order_not_created" }],
+    ["top-level code", { code: "recharge_order_not_created" }],
+  ])("maps a 503 %s body to the definite not-created error", async (_case, body) => {
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify(body),
+      { status: 503, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_not_created_1",
+      paymentMethod: "wechat_pay",
+    })).rejects.toMatchObject({
+      code: "payment_recharge_order_not_created",
+      retryable: true,
+    });
+  });
+
+  test.each([
+    ["another 503 code", 503, { error: { code: "recharge_unavailable" } }],
+    ["a non-JSON 503", 503, null],
+    ["the code on a 500", 500, { error: { code: "recharge_order_not_created" } }],
+  ])("keeps %s an unknown request failure", async (_case, status, body) => {
+    const fetchFn = vi.fn(async () => new Response(
+      body === null ? "upstream unavailable" : JSON.stringify(body),
+      { status, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).createOrder({
+      sessionRef: "session_recharge_1",
+      offerRef: "coins_30",
+      idempotencyKey: "create_unknown_failure_1",
+      paymentMethod: "wechat_pay",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+  });
 });
 
 function RechargeHarness({
