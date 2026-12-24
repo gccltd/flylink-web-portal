@@ -64,8 +64,18 @@ function consentState(granted: boolean) {
 
 export function initAdsGtag(): boolean {
   if (typeof window === "undefined") return false;
-  if (loaded) return true;
   const w = window as GtagWindow;
+  if (loaded) {
+    // Defensive: if the gtag stub was wiped (never in production),
+    // recreate it with the current consent state instead of letting
+    // track calls throw on a missing gtag.
+    if (!w.gtag) {
+      w.dataLayer = w.dataLayer ?? [];
+      w.gtag = (...args: unknown[]) => { w.dataLayer!.push(args); };
+      w.gtag("consent", "update", consentState(appliedConsent ?? false));
+    }
+    return true;
+  }
   w.dataLayer = w.dataLayer ?? [];
   w.gtag = w.gtag ?? ((...args: unknown[]) => { w.dataLayer!.push(args); });
   // Advanced Consent Mode order: denied default BEFORE js/config so
@@ -95,9 +105,12 @@ export function initAdsGtag(): boolean {
 export function updateAdsConsent(granted: boolean): void {
   if (typeof window === "undefined") return;
   consentOverride = granted;
-  if (!loaded) {
+  if (!loaded || !(window as GtagWindow).gtag) {
+    const wasLoaded = loaded;
     initAdsGtag();
-    return;
+    if (!wasLoaded) return;
+    // Stub was recreated with the previous state; fall through to
+    // push the new state if it differs.
   }
   if (appliedConsent === granted) return;
   appliedConsent = granted;

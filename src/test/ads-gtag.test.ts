@@ -172,6 +172,16 @@ describe("ads gtag conversion tracking", () => {
     });
   });
 
+  it("track calls never throw if the gtag stub was wiped after load", async () => {
+    const mod = await import("../features/ads-gtag");
+    expect(mod.initAdsGtag()).toBe(true);
+    delete (window as unknown as Record<string, unknown>).dataLayer;
+    delete (window as unknown as Record<string, unknown>).gtag;
+    expect(mod.trackAdsPurchase({ transactionId: "o9", value: 20, currency: "CNY" })).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    expect(layer.some((e) => e[0] === "event" && e[1] === "purchase")).toBe(true);
+  });
+
   it("fires sign_up with consent", async () => {
     document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
     const mod = await import("../features/ads-gtag");
