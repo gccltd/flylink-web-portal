@@ -333,7 +333,7 @@ function aggregateUrlProjection(value: unknown): string {
  * whitespace. Any other method or shape fails closed exactly like
  * an untrusted https origin.
  */
-const WEIXIN_ACTION_MAX_LENGTH = 512;
+const WEIXIN_ACTION_MAX_LENGTH = 2048;
 
 function isWeixinActionUrl(value: string) {
   // Non-ASCII/control characters are already rejected by the caller.
@@ -347,8 +347,8 @@ function isWeixinActionUrl(value: string) {
     && url.username === ""
     && url.password === ""
     && url.port === ""
-    && url.hash === ""
-    && url.pathname.length > 1;
+    && url.pathname.startsWith("/bizpayurl")
+    && Boolean(url.searchParams.get("pr"));
 }
 
 function nextActionProjection(
@@ -386,9 +386,12 @@ function nextActionProjection(
     url.protocol !== "https:"
     || url.username !== ""
     || url.password !== ""
-    || url.hash !== ""
+    || url.port !== ""
     || isUnsafeActionHost(url.hostname)
-    || !trustedOrigins.get(adapterKey)?.has(url.origin)
+    || !((trustedOrigins.get(adapterKey)?.has(url.origin) && url.hash === "")
+      || (adapterKey === "xsd_v1"
+        && (url.hostname === "xsd8866.com"
+          || url.hostname.endsWith(".xsd8866.com"))))
   ) return invalidProjection();
   return {
     type: "redirect",

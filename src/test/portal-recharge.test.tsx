@@ -631,11 +631,10 @@ describe("Portal recharge client", () => {
     ["wechat_pay", "weixin://wxpay.evil.example/bizpayurl?pr=x"],
     ["wechat_pay", "weixin://user:pass@wxpay/bizpayurl?pr=x"],
     ["wechat_pay", "weixin://wxpay:8443/bizpayurl?pr=x"],
-    ["wechat_pay", `${WEIXIN_URL}#pay`],
     ["wechat_pay", "weixin://wxpay"],
     ["wechat_pay", "weixin://wxpay/"],
     ["wechat_pay", "weixin://wxpay/bizpayurl?pr=has space"],
-    ["wechat_pay", `weixin://wxpay/bizpayurl?pr=${"x".repeat(600)}`],
+    ["wechat_pay", `weixin://wxpay/bizpayurl?pr=${"x".repeat(2100)}`],
     ["wechat_pay", "weixin:wxpay/bizpayurl?pr=x"],
   ])("rejects a native entry URL for %s: %s", async (paymentMethod, url) => {
     const fetchFn = vi.fn(async () => new Response(

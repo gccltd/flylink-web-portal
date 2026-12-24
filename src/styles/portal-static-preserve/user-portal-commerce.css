@@ -3662,6 +3662,63 @@
   padding: 20px 4px 4px;
 }
 
+/* Landscape checkout (2026-12-24): wide two-column payment
+   dialog — amount/status/actions left, QR right — so the
+   whole payment surface fits without a visible scrollbar.
+   Scrolling stays available on short viewports, just without
+   the scrollbar chrome. */
+.portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout {
+  scrollbar-width: none;
+}
+
+.portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 760px) {
+  .portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout:has(.portal-recharge-checkout__qr-card) {
+    width: min(880px, calc(100vw - 32px));
+  }
+
+  .portal-v2-shell .portal-recharge-dialog--checkout > .portal-recharge-checkout:has(> .portal-recharge-checkout__qr-card) {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-areas:
+      "summary qr"
+      "status qr"
+      "pay qr"
+      "details qr"
+      "assurance assurance";
+    align-items: start;
+    column-gap: 28px;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__summary {
+    grid-area: summary;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card {
+    grid-area: status;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__qr-card {
+    grid-area: qr;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__pay {
+    grid-area: pay;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__order-details {
+    grid-area: details;
+  }
+
+  .portal-v2-shell .portal-recharge-checkout__assurance {
+    grid-area: assurance;
+  }
+}
+
 .portal-v2-shell .portal-recharge-checkout__summary {
   display: grid;
   gap: 10px;
