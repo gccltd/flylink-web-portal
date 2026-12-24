@@ -21,6 +21,13 @@ for (const view of VIEWS) {
     page.on('response', (r) => {
       if (r.status() >= 400 && /\.(js|css)(\?|$)/.test(r.url())) failed.push(`${r.status()} ${r.url()}`);
     });
+    // Advanced Consent Mode loads the Google Ads tag on every page
+    // (cookieless until consent). Stub it locally: the suite must
+    // not depend on external egress, and a blocked tag request is
+    // not an app asset failure.
+    await page.route('https://www.googletagmanager.com/gtag/js**', (r) => r.fulfill({
+      status: 200, contentType: 'application/javascript', body: '',
+    }));
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
     // Login heading is the logged-out shell for every view.
     await expect(page.getByText('欢迎回来', { exact: true }).first()).toBeVisible({ timeout: 15000 });
