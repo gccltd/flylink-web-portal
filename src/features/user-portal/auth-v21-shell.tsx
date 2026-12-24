@@ -12,10 +12,13 @@ import type { PublicTheme } from "./public-locale-switch";
  * only owns layout, header/footer chrome and the ads-consent entry.
  *
  * The footer "广告统计设置" entry opens the existing consent panel
- * (site surface, same cookie keys) on demand. The panel is mounted
- * only after the first footer click, so no new automatic prompt is
- * introduced on the auth pages and the consent mechanism, keys and
- * attribution gating are unchanged.
+ * (site surface, same cookie keys) on demand. By default the panel
+ * is mounted only after the first footer click. The registration
+ * page passes autoShowAdsConsent so the prompt is visible before
+ * submit (Advanced Consent Mode: cookieless pings until the user
+ * decides, ad cookies only after consent); an already-recorded
+ * decision stays hidden and the footer entry can still reopen it.
+ * Consent mechanism, keys and attribution gating are unchanged.
  */
 export type AuthV21AdsConsentPanel = ComponentType<{
   locale?: "zh" | "en" | "auto";
@@ -62,6 +65,7 @@ export function AuthV21Shell({
   heroSubtitle,
   ariaLabel,
   AdsConsentPanel,
+  autoShowAdsConsent = false,
   children
 }: {
   locale: PublicLocale;
@@ -73,19 +77,22 @@ export function AuthV21Shell({
   heroSubtitle: string;
   ariaLabel: string;
   AdsConsentPanel?: AuthV21AdsConsentPanel;
+  autoShowAdsConsent?: boolean;
   children: ReactNode;
 }) {
   const copy = shellCopy[locale];
-  const [consentMounted, setConsentMounted] = useState(false);
+  const [consentMounted, setConsentMounted] = useState(autoShowAdsConsent);
   const [consentOpenSignal, setConsentOpenSignal] = useState(0);
 
-  // Mount first (signal 0), then bump the signal so the panel's own
-  // footer-reopen path shows it with the real stored decision.
+  // Footer-first mount: mount at signal 0, then bump so the panel's
+  // own reopen path shows it with the real stored decision. An
+  // auto-shown prompt stays at signal 0 (automatic first prompt:
+  // visible only while undecided); a later footer click bumps it.
   useEffect(() => {
-    if (consentMounted && consentOpenSignal === 0) {
+    if (consentMounted && consentOpenSignal === 0 && !autoShowAdsConsent) {
       setConsentOpenSignal(1);
     }
-  }, [consentMounted, consentOpenSignal]);
+  }, [consentMounted, consentOpenSignal, autoShowAdsConsent]);
 
   function openAdsSettings() {
     if (!consentMounted) {

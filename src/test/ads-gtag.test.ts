@@ -10,11 +10,74 @@ describe("ads gtag conversion tracking", () => {
     document.head.innerHTML = "";
   });
 
-  it("does not load or fire without granted consent", async () => {
+  it("advanced mode: loads immediately with denied default and fires cookieless pings without consent", async () => {
     const mod = await import("../features/ads-gtag");
-    expect(mod.initAdsGtag()).toBe(false);
+    expect(mod.initAdsGtag()).toBe(true);
+    // Idempotent: a second init does not reload or re-emit defaults.
+    expect(mod.initAdsGtag()).toBe(true);
+    expect(document.head.querySelectorAll("script")).toHaveLength(1);
+    expect(document.head.querySelector("script")?.src).toContain("AW-18479876998");
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    // Consent default (all denied) comes before js/config so the
+    // first ping is already cookieless; redaction + url passthrough
+    // are set before config.
+    const idx = (pred: (e: unknown[]) => boolean) => layer.findIndex(pred);
+    const defaultIdx = idx((e) => e[0] === "consent" && e[1] === "default");
+    expect(layer[defaultIdx][2]).toEqual({
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+      analytics_storage: "denied",
+    });
+    expect(defaultIdx).toBeLessThan(idx((e) => e[0] === "js"));
+    expect(idx((e) => e[0] === "set" && e[1] === "ads_data_redaction" && e[2] === true))
+      .toBeLessThan(idx((e) => e[0] === "config"));
+    expect(idx((e) => e[0] === "set" && e[1] === "url_passthrough" && e[2] === true))
+      .toBeLessThan(idx((e) => e[0] === "config"));
+    // No consent update to granted without a granted decision.
+    expect(layer.some((e) => e[0] === "consent" && e[1] === "update"
+      && (e[2] as { ad_storage?: string }).ad_storage === "granted")).toBe(false);
+    // Real conversions still ping (cookieless) and dedupe holds.
+    expect(mod.trackAdsPurchase({ transactionId: "o1", value: 20, currency: "CNY" })).toBe(true);
     expect(mod.trackAdsPurchase({ transactionId: "o1", value: 20, currency: "CNY" })).toBe(false);
-    expect(document.head.querySelector("script")).toBeNull();
+    expect(mod.trackAdsSignUp()).toBe(true);
+    expect(layer.filter((e) => e[0] === "event" && e[1] === "conversion")).toHaveLength(2);
+  });
+
+  it("denied cookie still loads denied and pings; updateAdsConsent flips both ways once per change", async () => {
+    document.cookie = "gccwebos-ad-user-data-consent-v1=v1.denied; Path=/";
+    const mod = await import("../features/ads-gtag");
+    expect(mod.initAdsGtag()).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const updates = () => layer.filter((e) => e[0] === "consent" && e[1] === "update");
+    expect(updates()).toHaveLength(0);
+    mod.updateAdsConsent(true);
+    mod.updateAdsConsent(true);
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0][2]).toEqual({
+      ad_storage: "granted",
+      ad_user_data: "granted",
+      ad_personalization: "denied",
+      analytics_storage: "denied",
+    });
+    mod.updateAdsConsent(false);
+    expect(updates()).toHaveLength(2);
+    expect((updates()[1][2] as { ad_storage: string }).ad_storage).toBe("denied");
+    expect((updates()[1][2] as { ad_user_data: string }).ad_user_data).toBe("denied");
+  });
+
+  it("granted cookie updates to granted after the denied default, before config", async () => {
+    document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
+    const mod = await import("../features/ads-gtag");
+    expect(mod.initAdsGtag()).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const idx = (pred: (e: unknown[]) => boolean) => layer.findIndex(pred);
+    const defaultIdx = idx((e) => e[0] === "consent" && e[1] === "default");
+    const updateIdx = idx((e) => e[0] === "consent" && e[1] === "update");
+    expect((layer[defaultIdx][2] as { ad_storage: string }).ad_storage).toBe("denied");
+    expect((layer[updateIdx][2] as { ad_storage: string }).ad_storage).toBe("granted");
+    expect(defaultIdx).toBeLessThan(updateIdx);
+    expect(updateIdx).toBeLessThan(idx((e) => e[0] === "config"));
   });
 
   it("loads gtag and fires purchase once per transaction with consent", async () => {
@@ -83,10 +146,14 @@ describe("ads gtag conversion tracking", () => {
     expect(JSON.stringify(layer)).not.toContain("vR9_CODj6IgdEIaX8utE");
   });
 
-  it("gift-card observation event does not load or fire without granted consent", async () => {
+  it("gift-card observation event pings cookieless without granted consent, deduped", async () => {
     const mod = await import("../features/ads-gtag");
+    expect(mod.trackAdsGiftCardPurchase({ transactionId: "gcp_2", value: 30, currency: "CNY" })).toBe(true);
     expect(mod.trackAdsGiftCardPurchase({ transactionId: "gcp_2", value: 30, currency: "CNY" })).toBe(false);
-    expect(document.head.querySelector("script")).toBeNull();
+    expect(document.head.querySelector("script")?.src).toContain("AW-18479876998");
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    expect(layer.filter((e) => e[0] === "event" && e[1] === "gift_card_purchase")).toHaveLength(1);
+    expect(layer.filter((e) => e[0] === "event" && e[1] === "conversion")).toHaveLength(0);
   });
 
   it("gift-card observation never blocks the wallet Purchase conversion", async () => {
@@ -103,6 +170,16 @@ describe("ads gtag conversion tracking", () => {
       send_to: "AW-18479876998/vR9_CODj6IgdEIaX8utE",
       transaction_id: "shared_1", value: 30, currency: "CNY",
     });
+  });
+
+  it("track calls never throw if the gtag stub was wiped after load", async () => {
+    const mod = await import("../features/ads-gtag");
+    expect(mod.initAdsGtag()).toBe(true);
+    delete (window as unknown as Record<string, unknown>).dataLayer;
+    delete (window as unknown as Record<string, unknown>).gtag;
+    expect(mod.trackAdsPurchase({ transactionId: "o9", value: 20, currency: "CNY" })).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    expect(layer.some((e) => e[0] === "event" && e[1] === "purchase")).toBe(true);
   });
 
   it("fires sign_up with consent", async () => {

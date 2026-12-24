@@ -438,8 +438,9 @@ export function PortalGiftcardMall(props: Props) {
       // Standalone observation event for the confirmed gift
       // purchase — deliberately NOT the Ads Purchase conversion:
       // these Coins were already counted at wallet recharge, so a
-      // second Purchase here would double-count them. Consent-gated
-      // and deduped by purchaseRef inside trackAdsGiftCardPurchase
+      // second Purchase here would double-count them. Cookieless
+      // ping while consent is denied, deduped by purchaseRef inside
+      // trackAdsGiftCardPurchase
       // (a replayed confirm cannot double-fire); the claim code is
       // never sent. 1 paid Coin = 1 CNY.
       trackAdsGiftCardPurchase({
