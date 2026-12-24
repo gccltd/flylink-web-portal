@@ -17,7 +17,12 @@ for (const view of VIEWS) {
     const errors: string[] = [];
     const failed: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-    page.on('requestfailed', (r) => failed.push(`${r.url()} :: ${r.failure()?.errorText}`));
+    page.on('requestfailed', (r) => {
+      // The Ads tag (stubbed below) can be aborted by the app's own
+      // device-redirect reload; that is not an app asset failure.
+      if (r.url().includes('googletagmanager.com')) return;
+      failed.push(`${r.url()} :: ${r.failure()?.errorText}`);
+    });
     page.on('response', (r) => {
       if (r.status() >= 400 && /\.(js|css)(\?|$)/.test(r.url())) failed.push(`${r.status()} ${r.url()}`);
     });
@@ -25,7 +30,7 @@ for (const view of VIEWS) {
     // (cookieless until consent). Stub it locally: the suite must
     // not depend on external egress, and a blocked tag request is
     // not an app asset failure.
-    await page.route('https://www.googletagmanager.com/gtag/js**', (r) => r.fulfill({
+    await page.route(/googletagmanager\.com\/gtag\/js/, (r) => r.fulfill({
       status: 200, contentType: 'application/javascript', body: '',
     }));
     await page.goto(`/#portal=${view}`, { waitUntil: 'load' });
