@@ -8,7 +8,7 @@ import {
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ModalFrame } from "../../../shared/public/modal-frame";
 import { copyText } from "../../../shared/public/clipboard";
@@ -25,6 +25,12 @@ import {
   portalRechargePaymentTargetUrl,
 } from "./portal-recharge-payment-handoff";
 import { PortalRechargeOffers } from "./portal-recharge-offers";
+import {
+  PORTAL_RECHARGE_DETAILS_ESTIMATED_HEIGHT_PX,
+  PORTAL_RECHARGE_DETAILS_MAX_HEIGHT_PX,
+  resolvePortalRechargeDetailsPlacement,
+  type PortalRechargeDetailsPlacement,
+} from "./portal-recharge-details-placement";
 import type { PortalRechargeModel } from "./use-portal-recharge";
 import type { PortalRechargeOffer, PortalRechargeOrder } from "./portal-recharge-client";
 import { portalAssetPath } from "../portal-entry";
@@ -252,6 +258,16 @@ export function PortalRechargeDialog({
   const order = model.activeOrder;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsRef = useRef<HTMLDivElement | null>(null);
+  const detailsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const detailsPanelRef = useRef<HTMLDListElement | null>(null);
+  // Which side of the trigger row the details panel floats on, and
+  // how tall it may grow there. Recomputed on open and whenever the
+  // viewport moves under it (resize/scroll), so it is never clipped
+  // by the bottom of the screen (Yi 2026-12-25).
+  const [detailsPlacement, setDetailsPlacement] =
+    useState<PortalRechargeDetailsPlacement>("bottom");
+  const [detailsMaxHeight, setDetailsMaxHeight] = useState<number | null>(null);
+  const detailsPanelHeightRef = useRef(PORTAL_RECHARGE_DETAILS_ESTIMATED_HEIGHT_PX);
   const [copiedOrderRef, setCopiedOrderRef] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canPay = Boolean(order && canContinuePortalRechargeOrder(order));
@@ -297,6 +313,56 @@ export function PortalRechargeDialog({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [detailsOpen]);
+  // Measure the trigger row against the viewport and pick the side
+  // with room for the panel. scrollHeight is the full content
+  // height even when the panel is height-capped, so a capped panel
+  // still flips to the roomier side. Before the first real measure
+  // (or in environments without layout) the estimate stands in.
+  const measureDetailsPlacement = useCallback(() => {
+    const trigger = detailsTriggerRef.current;
+    if (!trigger) return;
+    const panel = detailsPanelRef.current;
+    if (panel) {
+      const measured = Math.max(panel.scrollHeight, panel.offsetHeight);
+      if (measured > 0) detailsPanelHeightRef.current = measured;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const { placement, availableHeight } = resolvePortalRechargeDetailsPlacement({
+      triggerTop: rect.top,
+      triggerBottom: rect.bottom,
+      viewportHeight: window.innerHeight,
+      panelHeight: detailsPanelHeightRef.current,
+    });
+    setDetailsPlacement((current) => (current === placement ? current : placement));
+    const capped = Math.max(
+      0,
+      Math.min(PORTAL_RECHARGE_DETAILS_MAX_HEIGHT_PX, Math.floor(availableHeight)),
+    );
+    setDetailsMaxHeight((current) => (current === capped ? current : capped));
+  }, []);
+  // Correct the placement with the panel's real height before paint,
+  // and keep it correct while the screen moves under the open panel:
+  // resize and any scroll (capture catches the modal's own scroll
+  // box) recompute instead of leaving a clipped panel behind.
+  useLayoutEffect(() => {
+    if (!detailsOpen) return;
+    measureDetailsPlacement();
+    window.addEventListener("resize", measureDetailsPlacement);
+    window.addEventListener("scroll", measureDetailsPlacement, true);
+    return () => {
+      window.removeEventListener("resize", measureDetailsPlacement);
+      window.removeEventListener("scroll", measureDetailsPlacement, true);
+    };
+  }, [detailsOpen, measureDetailsPlacement]);
+  function toggleDetails() {
+    if (!detailsOpen) {
+      // Decide the side before the panel first paints, using the
+      // last measured (or estimated) height; the layout effect
+      // above then re-checks with the real height.
+      measureDetailsPlacement();
+    }
+    setDetailsOpen((open) => !open);
+  }
   useEffect(() => {
     setCopiedOrderRef(false);
   }, [order?.orderRef]);
@@ -462,14 +528,19 @@ export function PortalRechargeDialog({
               {zh ? "重新充值" : "Start a new recharge"}
             </button>
           ) : null}
-          <div className="portal-recharge-checkout__order-details" ref={detailsRef}>
-            <button aria-controls="portal-recharge-order-details" aria-expanded={detailsOpen} type="button"
-              onClick={() => setDetailsOpen((open) => !open)}>
+          <div className="portal-recharge-checkout__order-details" data-placement={detailsPlacement} ref={detailsRef}>
+            <button aria-controls="portal-recharge-order-details" aria-expanded={detailsOpen} ref={detailsTriggerRef} type="button"
+              onClick={toggleDetails}>
               <span>{zh ? "订单详情" : "Order details"}</span>
-              <ChevronDown aria-hidden="true" className={detailsOpen ? "portal-recharge-checkout__chevron--open" : undefined} />
+              <ChevronDown aria-hidden="true" className={detailsOpen
+                ? detailsPlacement === "top"
+                  ? "portal-recharge-checkout__chevron--open-top"
+                  : "portal-recharge-checkout__chevron--open"
+                : undefined} />
             </button>
             {detailsOpen ? (
-              <dl id="portal-recharge-order-details">
+              <dl data-placement={detailsPlacement} id="portal-recharge-order-details" ref={detailsPanelRef}
+                style={detailsMaxHeight !== null ? { maxHeight: detailsMaxHeight } : undefined}>
                 <div>
                   <dt>{zh ? "订单号" : "Order number"}</dt>
                   <dd>

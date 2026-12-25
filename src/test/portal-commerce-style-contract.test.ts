@@ -688,6 +688,18 @@ describe("Portal commerce desktop style contract", () => {
     expect(baseDeclaration(commerceStyles, detailsPanel, "border")).toBe("1px solid rgba(21, 92, 255, 0.45)");
     expect(baseDeclaration(commerceStyles, detailsPanel, "border-radius")).toBe("14px");
     expect(baseDeclaration(commerceStyles, detailsPanel, "background")).toBe("rgba(255, 255, 255, 0.97)");
+    // Flipped up when the screen runs out below the trigger row:
+    // bottom-anchored above it, chevron flipped with the panel.
+    const detailsPanelTop = `${detailsPanel}[data-placement="top"]`;
+    expect(baseDeclaration(commerceStyles, detailsPanelTop, "top")).toBe("auto");
+    expect(baseDeclaration(commerceStyles, detailsPanelTop, "bottom")).toBe("calc(100% + 8px)");
+    expect(baseDeclaration(commerceStyles, detailsPanelTop, "animation-name"))
+      .toBe("portal-recharge-details-rise");
+    expect(baseDeclaration(
+      commerceStyles,
+      ".portal-v2-shell .portal-recharge-checkout__chevron--open-top",
+      "transform",
+    )).toBe("rotate(0deg)");
     expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "border-radius"))
       .toBe("999px");
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout", "border-radius"))
