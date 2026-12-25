@@ -19,15 +19,24 @@ import { portalAssetPath } from "../portal-entry";
  * the dialog share it; creating an order resolves it against the
  * chosen offer (default Alipay).
  */
-export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
+export function PortalRechargePaymentMethodSwitch({ locale, methods, model, disabledMethods = [] }: {
   locale: "zh" | "en";
   methods: readonly PortalRechargePaymentMethod[];
   model: PortalRechargeModel;
+  /*
+   * Wallet six-tier + bottom-settlement layout (Yi 2026-12-25): the
+   * channel choice stays visible for every tier. A method the
+   * selected tier cannot use (WeChat outside CNY 30 / 50) renders
+   * greyed and disabled instead of vanishing, so the rule is seen
+   * before picking a tier, not discovered after.
+   */
+  disabledMethods?: readonly PortalRechargePaymentMethod[];
 }) {
   const zh = locale === "zh";
   if (methods.length < 2) return null;
+  const enabledMethods = methods.filter((method) => !disabledMethods.includes(method));
   const selected = resolvePortalRechargePaymentMethod(
-    { paymentMethods: methods },
+    { paymentMethods: enabledMethods },
     model.selectedPaymentMethod,
   );
   return (
@@ -38,7 +47,8 @@ export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
     >
       {methods.map((method) => {
         const icon = portalRechargePaymentMethodIconAsset(method);
-        const isSelected = method === selected;
+        const isDisabled = disabledMethods.includes(method);
+        const isSelected = !isDisabled && method === selected;
         return (
           <button
             key={method}
@@ -47,12 +57,20 @@ export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
             aria-checked={isSelected}
             className={isSelected
               ? "portal-recharge-method-switch__option portal-recharge-method-switch__option--selected"
-              : "portal-recharge-method-switch__option"}
-            disabled={model.busy || Boolean(model.unresolvedCreateOfferRef)}
+              : isDisabled
+                ? "portal-recharge-method-switch__option portal-recharge-method-switch__option--unavailable"
+                : "portal-recharge-method-switch__option"}
+            disabled={isDisabled || model.busy || Boolean(model.unresolvedCreateOfferRef)}
+            title={isDisabled && method === "wechat_pay"
+              ? zh ? "微信支付仅支持30/50元，其他金额请使用支付宝。" : "WeChat Pay is available for ¥30 / ¥50 only. Use Alipay for other amounts."
+              : undefined}
             onClick={() => model.selectPaymentMethod?.(method)}
           >
             {icon ? <img alt="" aria-hidden="true" src={portalAssetPath(icon)} /> : null}
             <span>{portalRechargePaymentMethodLabel(method, locale)}</span>
+            {isDisabled && method === "wechat_pay" ? (
+              <span className="portal-recharge-method-switch__hint">{zh ? "仅30/50元" : "¥30/¥50 only"}</span>
+            ) : null}
             {isSelected ? (
               <span className="portal-recharge-method-switch__check" aria-hidden="true">
                 <Check size={12} strokeWidth={3.5} />

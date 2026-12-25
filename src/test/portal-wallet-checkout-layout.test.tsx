@@ -198,3 +198,45 @@ test("only-bonus balance fills the composition bar with the bonus segment alone"
   expect(segments[0]).toHaveClass("portal-wallet-composition__segment--bonus");
   expect((segments[0] as HTMLElement).style.width).toBe("100%");
 });
+
+test("six tiers + bottom settlement: channel switch always visible, WeChat greyed outside 30/50", () => {
+  const model = recharge({
+    offers: [10, 30, 50, 100, 200, 300].map((units) => ({
+      offerRef: `layout_offer_${units}`, quoteVersion: 1, paidCoinUnits: units,
+      amountMinor: units * 100, currency: "CNY", currencyExponent: 2,
+      paymentMethods: units === 30 || units === 50
+        ? ["alipay", "wechat_pay"] as const
+        : ["alipay"] as const,
+    })),
+    selectedPaymentMethod: "alipay",
+    selectPaymentMethod: vi.fn((method: string) => {
+      (model as { selectedPaymentMethod?: string }).selectedPaymentMethod = method;
+    }),
+  });
+  const view = () => createElement(PortalWalletPanel, { locale: "zh" as const, model: wallet, rechargeModel: model });
+  const { rerender } = render(view());
+  // Default tier 10: both channels visible with real icons, WeChat greyed.
+  const group = screen.getByRole("radiogroup", { name: "支付方式" });
+  const alipay = within(group).getByRole("radio", { name: /支付宝/ });
+  const wechat = within(group).getByRole("radio", { name: /微信支付/ });
+  expect(alipay).toHaveAttribute("aria-checked", "true");
+  expect(alipay.querySelector("img")).toHaveAttribute("src", "/payment-alipay-icon.png");
+  expect(wechat).toBeDisabled();
+  expect(wechat).toHaveClass("portal-recharge-method-switch__option--unavailable");
+  expect(wechat).toHaveTextContent("仅30/50元");
+  expect(wechat.querySelector("img")).toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
+  // Pick 30: WeChat enables and can be selected.
+  const tiers = screen.getByRole("radiogroup", { name: "Coins 充值档位" });
+  fireEvent.click(within(tiers).getAllByRole("radio")[1]);
+  expect(within(group).getByRole("radio", { name: /微信支付/ })).not.toBeDisabled();
+  fireEvent.click(within(group).getByRole("radio", { name: /微信支付/ }));
+  rerender(view());
+  expect(within(group).getByRole("radio", { name: /微信支付/ })).toHaveAttribute("aria-checked", "true");
+  // Back to 10: WeChat greys again and selection falls back to Alipay;
+  // bottom settlement still follows the tier.
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: "Coins 充值档位" })).getAllByRole("radio")[0]);
+  expect(within(group).getByRole("radio", { name: /微信支付/ })).toBeDisabled();
+  expect(within(group).getByRole("radio", { name: /支付宝/ })).toHaveAttribute("aria-checked", "true");
+  expect(document.querySelector(".portal-wallet-recharge__checkout")).toHaveTextContent("¥10.00");
+  expect(screen.getByRole("button", { name: "立即充值" })).toBeInTheDocument();
+});

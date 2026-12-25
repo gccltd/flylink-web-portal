@@ -757,7 +757,7 @@ describe("PortalWalletPanel", () => {
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
   });
 
-  test("wallet wechat switch only for 30/50 tiers, with the note", () => {
+  test("wallet wechat switch always visible, greyed outside 30/50 tiers, with the note", () => {
     const offer = (units: number) => ({
       offerRef: `coins_${units}`,
       quoteVersion: 1,
@@ -791,14 +791,20 @@ describe("PortalWalletPanel", () => {
 
     expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
       .toBeInTheDocument();
-    // Default tier is 10: Alipay-only, so no payment-method switch.
-    expect(screen.queryByRole("radiogroup", { name: "支付方式" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
+    // Default tier is 10 (Yi 2026-12-25 six tiers + bottom settlement):
+    // the channel switch stays visible, WeChat greyed/disabled, and a
+    // stale WeChat selection falls back to Alipay for this tier.
     const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
+    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ })).toBeDisabled();
+    expect(within(switchGroup).getByRole("radio", { name: /支付宝/ }))
+      .toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
+    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
+      .not.toBeDisabled();
     expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
       .toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("radio", { name: /选择 100 Coins/ }));
-    expect(screen.queryByRole("radiogroup", { name: "支付方式" })).toBeNull();
+    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ })).toBeDisabled();
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
   });
 });
