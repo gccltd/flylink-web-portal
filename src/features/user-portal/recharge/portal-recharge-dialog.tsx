@@ -193,7 +193,7 @@ function PortalRechargeWaitingCard({
 // on the URL: parent re-renders (polls, countdown) must not regenerate
 // the QR code. The white card and padding around the image are the
 // QR quiet zone — never a gradient, transparency, blur or crop.
-const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt, hasFallbackButton = true }: { url: string; zh: boolean; alt: string; hasFallbackButton?: boolean }) {
+const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt, logoSrc, hasFallbackButton = true }: { url: string; zh: boolean; alt: string; logoSrc?: string | null; hasFallbackButton?: boolean }) {
   const [dataUri, setDataUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -202,7 +202,9 @@ const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt, hasFallb
     setFailed(false);
     import("qrcode")
       .then(({ default: QRCode }) => QRCode.toDataURL(url, {
-        errorCorrectionLevel: "M",
+        // H (~30% recovery) so the real brand badge centred on the
+        // QR (Yi 2026-12-25) never costs scannability.
+        errorCorrectionLevel: "H",
         margin: 2,
         width: 224,
       }))
@@ -228,6 +230,11 @@ const PortalRechargeQr = memo(function PortalRechargeQr({ url, zh, alt, hasFallb
         src={dataUri}
         width={224}
       />
+      {logoSrc ? (
+        <span className="portal-recharge-checkout__qr-logo" aria-hidden="true">
+          <img alt="" src={logoSrc} />
+        </span>
+      ) : null}
     </figure>
   );
 });
@@ -380,6 +387,7 @@ export function PortalRechargeDialog({
               <PortalRechargeQr
                 url={aggregateUrl ?? order.nextAction.url}
                 zh={zh}
+                logoSrc={methodIcon ? portalAssetPath(methodIcon) : null}
                 hasFallbackButton={canOpenPayment}
                 alt={order.paymentMethod === "wechat_pay"
                   ? zh ? "微信收款码" : "WeChat payment QR code"

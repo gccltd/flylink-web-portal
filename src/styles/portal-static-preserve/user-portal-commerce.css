@@ -7912,6 +7912,37 @@
 .portal-v2-shell .portal-recharge-checkout__qr-hint {
   color: var(--portal-wallet-muted);
 }
+/* Real brand icons (Yi 2026-12-25): the existing portal assets
+   (payment-alipay-icon.png / payment-wechat-pay-icon.svg) in the
+   QR title, centred on the QR, and in the pay capsule — never a
+   hand-drawn substitute. Title keeps the asset's own aspect. */
+.portal-v2-shell .portal-recharge-checkout__qr-title img {
+  width: auto;
+  height: 24px;
+  object-fit: contain;
+}
+.portal-v2-shell .portal-recharge-checkout__qr {
+  position: relative;
+}
+.portal-v2-shell .portal-recharge-checkout__qr-logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(17, 24, 39, 0.08);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.portal-v2-shell .portal-recharge-checkout__qr-logo img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
 /* Pay action: same-background capsule wrapped in a thin
    channel-colour line (Yi 2026-12-24, FlinkVPN-login capsule
    reference), channel logo stacked at the left, label centred,
