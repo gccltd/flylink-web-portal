@@ -251,6 +251,7 @@ export function PortalRechargeDialog({
   const zh = locale === "zh";
   const order = model.activeOrder;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsRef = useRef<HTMLDivElement | null>(null);
   const [copiedOrderRef, setCopiedOrderRef] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canPay = Boolean(order && canContinuePortalRechargeOrder(order));
@@ -276,6 +277,26 @@ export function PortalRechargeDialog({
     ? `打开${order?.paymentMethod === "alipay" ? "支付宝支付" : methodLabel}`
     : `Open ${methodLabel} to pay`;
 
+  // Order details is a dropdown overlay (Yi 2026-12-25): it floats
+  // over the dialog instead of stretching it, and closes like a
+  // menu — outside click or Escape.
+  useEffect(() => {
+    if (!detailsOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (detailsRef.current && !detailsRef.current.contains(event.target as Node)) {
+        setDetailsOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDetailsOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [detailsOpen]);
   useEffect(() => {
     setCopiedOrderRef(false);
   }, [order?.orderRef]);
@@ -441,7 +462,7 @@ export function PortalRechargeDialog({
               {zh ? "重新充值" : "Start a new recharge"}
             </button>
           ) : null}
-          <div className="portal-recharge-checkout__order-details">
+          <div className="portal-recharge-checkout__order-details" ref={detailsRef}>
             <button aria-controls="portal-recharge-order-details" aria-expanded={detailsOpen} type="button"
               onClick={() => setDetailsOpen((open) => !open)}>
               <span>{zh ? "订单详情" : "Order details"}</span>
