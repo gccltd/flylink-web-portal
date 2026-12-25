@@ -3,11 +3,12 @@ import { Check, LoaderCircle } from "lucide-react";
 import {
   formatPortalRechargeAmount,
   formatPortalRechargeCheckoutAmount,
+  portalRechargeEffectivePaymentMethods,
   portalRechargePaymentMethodIconAsset,
   portalRechargePaymentMethodLabel,
   resolvePortalRechargePaymentMethod
 } from "./portal-recharge-presentation";
-import type { PortalRechargePaymentMethod } from "./portal-recharge-client";
+import type { PortalRechargeOffer, PortalRechargePaymentMethod } from "./portal-recharge-client";
 import type { PortalRechargeModel, PortalRechargeOffersState } from "./use-portal-recharge";
 import { portalAssetPath } from "../portal-entry";
 
@@ -61,6 +62,27 @@ export function PortalRechargePaymentMethodSwitch({ locale, methods, model }: {
         );
       })}
     </div>
+  );
+}
+
+/*
+ * WeChat only pays CNY 30 / 50 (see portal-recharge-presentation).
+ * Shown wherever tiers are presented — wallet select grid and the
+ * recharge dialog — but only when some tier can actually pay with
+ * WeChat, so an Alipay-only catalog never mentions it.
+ */
+function PortalRechargeWechatNote({ locale, offers }: {
+  locale: "zh" | "en";
+  offers: readonly PortalRechargeOffer[];
+}) {
+  const show = offers.some((offer) =>
+    portalRechargeEffectivePaymentMethods(offer).includes("wechat_pay"));
+  if (!show) return null;
+  return (
+    <p className="portal-recharge-wechat-note" role="note">
+      {locale === "zh" ? "微信支付仅支持30/50元，其他金额请使用支付宝。"
+        : "WeChat Pay is available for ¥30 / ¥50 only. Use Alipay for other amounts."}
+    </p>
   );
 }
 
@@ -146,6 +168,8 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
   }
   if (variant === "select") {
     return (
+      <>
+      <PortalRechargeWechatNote locale={locale} offers={model.offers} />
       <div
         className="portal-recharge-offers portal-recharge-offers--select"
         role="radiogroup"
@@ -180,22 +204,29 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
           );
         })}
       </div>
+      </>
     );
   }
   const switchMethods = (["alipay", "wechat_pay", "paypal"] as const)
-    .filter((method) => model.offers.some((offer) => offer.paymentMethods.includes(method)));
+    .filter((method) => model.offers.some((offer) =>
+      portalRechargeEffectivePaymentMethods(offer).includes(method)));
   return (
     <>
+      <PortalRechargeWechatNote locale={locale} offers={model.offers} />
       <PortalRechargePaymentMethodSwitch locale={locale} methods={switchMethods} model={model} />
       <ul className="portal-recharge-offers" aria-label={zh ? "Coins 充值档位" : "Coins recharge denominations"}>
       {model.offers.map((offer, index) => {
         const amount = formatPortalRechargeAmount(offer);
+        // Effective methods drop WeChat outside CNY 30 / 50, so a
+        // non-30/50 tier is Alipay-only here even if a stale catalog
+        // still advertises WeChat for it.
+        const paymentMethods = portalRechargeEffectivePaymentMethods(offer);
         // A single-method Alipay/WeChat offer names its channel on
         // the button; multi-method offers use the switch above and
         // keep the generic action.
-        const singleMethod = offer.paymentMethods.length === 1
-          && offer.paymentMethods[0] !== "paypal"
-          ? offer.paymentMethods[0]
+        const singleMethod = paymentMethods.length === 1
+          && paymentMethods[0] !== "paypal"
+          ? paymentMethods[0]
           : null;
         const singleIcon = singleMethod
           ? portalRechargePaymentMethodIconAsset(singleMethod)
@@ -222,7 +253,7 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
               </div>
               {!compact || !singleMethod ? (
                 <div className="portal-recharge-payment-methods" aria-label={zh ? "支付方式" : "Payment methods"}>
-                  {offer.paymentMethods.map(method => <span key={method}>{portalRechargePaymentMethodLabel(method, locale)}</span>)}
+                  {paymentMethods.map(method => <span key={method}>{portalRechargePaymentMethodLabel(method, locale)}</span>)}
                 </div>
               ) : null}
             </div>

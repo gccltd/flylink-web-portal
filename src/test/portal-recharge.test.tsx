@@ -794,16 +794,20 @@ describe("Portal recharge interaction", () => {
       expect(within(dialog).getByText(`${paidCoinUnits} Coins`)).toBeInTheDocument();
       expect(within(dialog).getByText(`CNY ${(amountMinor / 100).toFixed(2)}`)).toBeInTheDocument();
     }
-    // Six card chips plus the Alipay/WeChat switch above the tiers.
+    // Alipay chips on all six cards plus the switch; WeChat chips
+    // only on the 30/50 cards plus the switch, with the note.
     expect(within(dialog).getAllByText("Alipay")).toHaveLength(7);
-    expect(within(dialog).getAllByText("WeChat Pay")).toHaveLength(7);
+    expect(within(dialog).getAllByText("WeChat Pay")).toHaveLength(3);
+    expect(within(dialog).getByText(
+      "WeChat Pay is available for ¥30 / ¥50 only. Use Alipay for other amounts.",
+    )).toBeInTheDocument();
     expect(within(dialog).getByRole("radio", { name: /Alipay/ }))
       .toHaveAttribute("aria-checked", "true");
     expect(within(dialog).getByRole("radio", { name: /WeChat Pay/ }))
       .toHaveAttribute("aria-checked", "false");
     expect(dialog).not.toHaveTextContent(/xsd_v1|chaojipay_v1|merchant|sandbox|bonus|discount|expiry/i);
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "Create order and pay for 10 Coins, CNY 10.00, option 1",
+      name: "Pay with Alipay for 10 Coins, CNY 10.00, option 1",
     }));
     expect(model.createOrder).toHaveBeenCalledWith("coins_10");
   });
@@ -918,7 +922,7 @@ describe("Portal recharge interaction", () => {
     expect(within(dialog).getByText("CNY 9.50")).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(/PayPal|Sandbox|USD/i);
     fireEvent.click(within(dialog).getByRole("button", {
-      name: "Create order and pay for 30 Coins, CNY 9.50, option 1",
+      name: "Pay with Alipay for 30 Coins, CNY 9.50, option 1",
     }));
     expect(model.createOrder).toHaveBeenCalledWith("coins_30");
   });

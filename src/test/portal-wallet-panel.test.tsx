@@ -756,6 +756,51 @@ describe("PortalWalletPanel", () => {
     // Switching alone never creates an order.
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
   });
+
+  test("wallet wechat switch only for 30/50 tiers, with the note", () => {
+    const offer = (units: number) => ({
+      offerRef: `coins_${units}`,
+      quoteVersion: 1,
+      paidCoinUnits: units,
+      amountMinor: units * 100,
+      currency: "CNY",
+      currencyExponent: 2,
+      paymentMethods: ["alipay", "wechat_pay"] as const,
+    });
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: false,
+      offers: [offer(10), offer(30), offer(100)],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "wechat_pay",
+      selectPaymentMethod: vi.fn(),
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const),
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel,
+    }));
+
+    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
+      .toBeInTheDocument();
+    // Default tier is 10: Alipay-only, so no payment-method switch.
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
+    const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
+    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
+      .toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /选择 100 Coins/ }));
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" })).toBeNull();
+    expect(rechargeModel.createOrder).not.toHaveBeenCalled();
+  });
 });
 
 describe("usePortalWalletReadModel", () => {
