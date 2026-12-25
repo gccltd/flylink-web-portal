@@ -5,7 +5,6 @@ import {
   Circle,
   Clock3,
   Coins,
-  ExternalLink,
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
@@ -412,7 +411,7 @@ export function PortalRechargeDialog({
                   ? openMethodLabel
                   : zh ? "继续支付" : "Continue payment"}
               </span>
-              {isQrMethod ? <ExternalLink aria-hidden="true" className="portal-recharge-pay-button__external" /> : null}
+              {isQrMethod ? <span aria-hidden="true" className="portal-recharge-pay-button__spacer" /> : null}
             </button>
           ) : null}
           {order.status === "credited" ? (
