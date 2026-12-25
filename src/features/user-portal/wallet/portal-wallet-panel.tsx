@@ -853,13 +853,28 @@ export function PortalWalletPanel({
                     selectedOfferRef={effectiveOfferRef}
                     onSelect={setSelectedOfferRef}
                   />
-                  <PortalRechargePaymentMethodSwitch
-                    locale={locale}
-                    methods={selectedOffer
+                  {(() => {
+                    // Six tiers + bottom settlement (Yi 2026-12-25):
+                    // channel choice is always shown when the catalog
+                    // offers WeChat anywhere; for a tier outside
+                    // CNY 30 / 50 the WeChat option is greyed, not
+                    // hidden. An Alipay-only catalog shows no switch.
+                    const catalogMethods = (["alipay", "wechat_pay", "paypal"] as const)
+                      .filter((method) => offers.some((offer) =>
+                        portalRechargeEffectivePaymentMethods(offer).includes(method)));
+                    const tierMethods = selectedOffer
                       ? portalRechargeEffectivePaymentMethods(selectedOffer)
-                      : []}
-                    model={rechargeModel}
-                  />
+                      : [];
+                    return (
+                      <PortalRechargePaymentMethodSwitch
+                        locale={locale}
+                        methods={catalogMethods}
+                        disabledMethods={catalogMethods.filter(
+                          (method) => !tierMethods.includes(method))}
+                        model={rechargeModel}
+                      />
+                    );
+                  })()}
                   <div className="portal-wallet-recharge__checkout">
                     <div className="portal-wallet-recharge__payable">
                       <span>{zh ? "应付金额" : "Amount due"}</span>

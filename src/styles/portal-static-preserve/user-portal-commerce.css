@@ -3654,6 +3654,16 @@
   opacity: 0.55;
 }
 
+.portal-v2-shell .portal-recharge-method-switch__option--unavailable img {
+  filter: grayscale(1);
+}
+
+.portal-v2-shell .portal-recharge-method-switch__hint {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--portal-wallet-muted, #6b7280);
+}
+
 .portal-v2-shell .portal-recharge-method-switch__option:focus-visible {
   outline: 2px solid var(--portal-wallet-accent, #0969da);
   outline-offset: 2px;
