@@ -206,6 +206,10 @@ describe("compact recharge checkout", () => {
     const qr = await screen.findByRole("img", { name: "支付宝收款码" });
     expect(qr).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
     expect(screen.getByText("支付宝扫码支付")).toBeVisible();
+    expect(document.querySelector(".portal-recharge-checkout__qr-logo img"))
+      .toHaveAttribute("src", "/payment-alipay-icon.png");
+    expect(document.querySelector(".portal-recharge-checkout__qr-title img"))
+      .toHaveAttribute("src", "/payment-alipay-icon.png");
     expect(screen.getByText("打开支付宝，使用「扫一扫」完成付款")).toBeVisible();
     expect(screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" })).toBeVisible();
     expect(current.continueOrderPayment).not.toHaveBeenCalled();
@@ -224,7 +228,7 @@ describe("compact recharge checkout", () => {
     expect(qr).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
     expect(QRCode.toDataURL).toHaveBeenCalledWith(
       aggregateUrl,
-      expect.objectContaining({ errorCorrectionLevel: "M" }),
+      expect.objectContaining({ errorCorrectionLevel: "H" }),
     );
     expect(screen.getByText("微信扫码支付")).toBeVisible();
     expect(screen.getByText("请使用微信扫描二维码完成支付")).toBeVisible();
@@ -233,6 +237,10 @@ describe("compact recharge checkout", () => {
     const pay = screen.getByRole("button", { name: "打开微信支付，继续本次充值" });
     expect(pay).toHaveTextContent("打开微信支付");
     expect(pay.querySelector("img")).toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
+    expect(document.querySelector(".portal-recharge-checkout__qr-logo img"))
+      .toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
+    expect(document.querySelector(".portal-recharge-checkout__qr-title img"))
+      .toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
     fireEvent.click(pay);
     expect(current.continueOrderPayment).toHaveBeenCalledExactlyOnceWith(active);
     expect(current.createOrder).not.toHaveBeenCalled();
@@ -243,7 +251,7 @@ describe("compact recharge checkout", () => {
     expect(await screen.findByRole("img", { name: "微信收款码" })).toBeVisible();
     expect(QRCode.toDataURL).toHaveBeenCalledWith(
       active.nextAction!.url,
-      expect.objectContaining({ errorCorrectionLevel: "M" }),
+      expect.objectContaining({ errorCorrectionLevel: "H" }),
     );
     expect(screen.getByText("微信扫码支付")).toBeVisible();
     expect(screen.getByText("请使用微信扫描二维码完成支付")).toBeVisible();
@@ -352,7 +360,7 @@ describe("compact recharge checkout", () => {
     render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
     expect(await screen.findByRole("img", { name: "支付宝收款码" })).toBeVisible();
     expect(QRCode.toDataURL).toHaveBeenCalledWith(
-      aggregateUrl, expect.objectContaining({ errorCorrectionLevel: "M" }),
+      aggregateUrl, expect.objectContaining({ errorCorrectionLevel: "H" }),
     );
     expect(screen.getByText("支付宝扫码支付")).toBeVisible();
     expect(screen.getByText("请使用支付宝扫描二维码完成支付")).toBeVisible();
