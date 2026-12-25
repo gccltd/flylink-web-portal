@@ -3673,7 +3673,7 @@
   width: min(480px, calc(100vw - 32px));
   max-height: 90dvh;
   border: 1px solid var(--portal-wallet-border);
-  border-radius: 28px;
+  border-radius: 16px;
   background: var(--portal-wallet-surface);
 }
 
@@ -4113,7 +4113,7 @@
 
 @media (max-width: 520px) {
   .portal-v2-shell .portal-recharge-dialog--checkout {
-    border-radius: 24px;
+    border-radius: 16px;
   }
 
   .portal-v2-shell .portal-recharge-checkout__qr img {
@@ -4847,7 +4847,7 @@
   min-width: 0;
   flex-direction: column;
   border: 1px solid var(--portal-coins-dialog-border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--portal-coins-dialog-surface);
   color: var(--portal-coins-dialog-text);
   box-shadow: 0 32px 80px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(139, 92, 246, 0.18);
@@ -6280,11 +6280,13 @@
   backdrop-filter: blur(8px) saturate(1.15);
 }
 
-/* Frosted glass panel: 520px in the 480-540 band, max 90dvh, radius 30. */
+/* Frosted glass panel: 520px in the 480-540 band, max 90dvh.
+   Radius lowered to the shared modal radius (Yi 2026-12-24:
+   every portal dialog drops its big bubble corners). */
 .portal-coins-dialog-theme .portal-coins-dialog.portal-coins-purchase-dialog {
   width: min(520px, 100%);
   max-height: 90dvh;
-  border-radius: 30px;
+  border-radius: 16px;
 }
 
 .portal-coins-dialog-theme[data-portal-theme="light"]
@@ -6349,12 +6351,12 @@
   padding: 20px 24px 8px;
 }
 
-/* Product card: light blue-violet gradient, radius 20. */
+/* Product card: light blue-violet gradient, inner-card radius. */
 .portal-coins-purchase-dialog__product-card {
   display: flex;
   align-items: center;
   gap: 14px;
-  border-radius: 20px;
+  border-radius: 12px;
   background: linear-gradient(135deg, rgba(219, 234, 254, 0.9), rgba(237, 233, 254, 0.9));
   padding: 16px 18px;
 }
@@ -6365,7 +6367,7 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  border-radius: 14px;
+  border-radius: 10px;
   background: linear-gradient(135deg, #3b82f6, #8b5cf6);
   color: #ffffff;
   box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
@@ -6457,7 +6459,7 @@
   display: grid;
   gap: 0;
   border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: 20px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.55);
   padding: 6px 16px;
 }
@@ -6565,7 +6567,7 @@
 .portal-coins-purchase-dialog__payment-details,
 .portal-coins-purchase-dialog__business-notes {
   border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.45);
   padding: 4px 16px;
 }
@@ -6648,7 +6650,7 @@
   color: #cbd5e1;
 }
 
-/* Footer: centered hint, full-width 54px primary, radius 26. */
+/* Footer: centered hint, full-width 54px capsule primary. */
 .portal-coins-dialog-theme .portal-coins-purchase-dialog .portal-coins-dialog__actions {
   flex-direction: column;
   align-items: stretch;
@@ -6669,7 +6671,7 @@
   width: 100%;
   min-height: 54px;
   border-color: transparent;
-  border-radius: 26px;
+  border-radius: 999px;
   background: linear-gradient(135deg, #2563eb, #7c3aed);
   color: #ffffff;
   font-size: 17px;
@@ -6679,7 +6681,7 @@
 .portal-coins-dialog-theme .portal-coins-purchase-dialog button.portal-coins-dialog__secondary {
   width: 100%;
   min-height: 48px;
-  border-radius: 24px;
+  border-radius: 999px;
 }
 
 /* ---- Web mall rebuild (2026-12-11) ----
@@ -7724,7 +7726,7 @@
 /* Single-page gift editor (2026-12-15): centered two-column modal,
    left preview + theme thumbnails, right editor with fixed pay bar. */
 .portal-v2-shell .portal-giftmall__scrim { align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: rgba(23,43,80,0.42); backdrop-filter: blur(6px); }
-.portal-v2-shell .portal-giftmall__editor { width: min(1280px, 100%); height: min(820px, calc(100dvh - 48px)); border-radius: 22px; overflow: hidden; display: grid; grid-template-columns: 44% 56%; box-shadow: 0 24px 64px rgba(23,43,80,0.24); }
+.portal-v2-shell .portal-giftmall__editor { width: min(1280px, 100%); height: min(820px, calc(100dvh - 48px)); border-radius: 16px; overflow: hidden; display: grid; grid-template-columns: 44% 56%; box-shadow: 0 24px 64px rgba(23,43,80,0.24); }
 .portal-v2-shell .portal-giftmall__editor-left { background: #f2f7ff; padding: 36px 34px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; box-sizing: border-box; }
 .portal-v2-shell .portal-giftmall__editor-left .portal-giftmall__face { border-radius: 18px; }
 .portal-v2-shell .portal-giftmall__editor-left .portal-giftmall__appearances { margin-top: auto; }
@@ -7766,4 +7768,253 @@
   .portal-v2-shell .portal-giftmall__editor .portal-giftmall__drawer-foot { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
   .portal-v2-shell .portal-giftmall__editor .portal-giftmall__drawer-actions { flex: 1 1 auto; }
   .portal-v2-shell .portal-giftmall__editor .portal-giftmall__drawer-actions .is-primary { min-width: 0; flex: 1 1 0; }
+}
+
+/* ---- Recharge cashier redesign (Yi 2026-12-24) ----
+   Coins-confirmation texture (gradient surface, translucent inner
+   cards, gradient amount, orange countdown pill, folded details,
+   capsule actions) in a light-blue gradient, with the shared
+   lowered modal radius: dialog 16px, inner cards 12px, capsule
+   buttons stay capsules. Channel copy is isolated in the dialog
+   component; the pay action is a white capsule with the channel
+   logo stacked at its left, never a solid channel-colour block. */
+.portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout {
+  border: 1px solid rgba(147, 197, 253, 0.55);
+  border-radius: 16px;
+  background: linear-gradient(165deg, #f6faff 0%, #e8f2ff 52%, #dbeafe 100%);
+  box-shadow: 0 24px 64px rgba(21, 60, 120, 0.22);
+  padding: 24px;
+  color: #0f2a52;
+  --portal-wallet-border: rgba(147, 197, 253, 0.55);
+  --portal-wallet-text: #0f2a52;
+  --portal-wallet-muted: #5b7aa6;
+  --portal-wallet-accent: #155cff;
+}
+.portal-v2-shell[data-portal-theme="dark"] .modal-backdrop .portal-recharge-dialog--checkout {
+  border-color: rgba(96, 165, 250, 0.4);
+  background: linear-gradient(165deg, #16283f 0%, #10203a 55%, #0b1830 100%);
+  color: #eaf2ff;
+  --portal-wallet-border: rgba(96, 165, 250, 0.35);
+  --portal-wallet-text: #eaf2ff;
+  --portal-wallet-muted: #9db8dd;
+  --portal-wallet-accent: #60a5fa;
+}
+.portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout .modal-header h3 {
+  color: var(--portal-wallet-text);
+  font-size: 20px;
+  font-weight: 750;
+}
+.portal-v2-shell .portal-recharge-dialog--checkout > .portal-recharge-checkout {
+  gap: 14px;
+  padding: 16px 0 0;
+}
+/* Amount: Coins-style gradient numerals on the light-blue surface. */
+.portal-v2-shell .modal-backdrop .portal-recharge-checkout__amount {
+  background: linear-gradient(120deg, #155cff, #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: inherit;
+  font-size: clamp(38px, 7vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.portal-v2-shell[data-portal-theme] .portal-recharge-checkout__capsule {
+  background: rgba(21, 92, 255, 0.12);
+  color: #155cff;
+}
+.portal-v2-shell[data-portal-theme="dark"] .portal-recharge-checkout__capsule {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+/* Waiting card: translucent inner card, room to breathe, the
+   countdown as a Coins-style orange pill. */
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 1px 2px rgba(21, 60, 120, 0.05);
+}
+.portal-v2-shell[data-portal-theme="dark"] .portal-recharge-checkout .portal-recharge-status-card--waiting {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+}
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__icon {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: rgba(21, 92, 255, 0.1);
+  color: #155cff;
+}
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting h4 {
+  color: var(--portal-wallet-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__body h4,
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting .portal-recharge-status-card__body p {
+  grid-column: 1;
+}
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting p {
+  color: var(--portal-wallet-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.portal-v2-shell .portal-recharge-expiry {
+  gap: 6px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 600;
+}
+.portal-v2-shell .portal-recharge-expiry strong {
+  color: #c2410c;
+  font-size: 13px;
+  font-weight: 800;
+}
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-expiry {
+  background: #ffedd5;
+}
+.portal-v2-shell[data-portal-theme="light"] .portal-recharge-expiry strong {
+  color: #c2410c;
+}
+.portal-v2-shell[data-portal-theme="dark"] .portal-recharge-expiry {
+  background: rgba(251, 146, 60, 0.2);
+  color: #fed7aa;
+}
+.portal-v2-shell[data-portal-theme="dark"] .portal-recharge-expiry strong {
+  color: #fdba74;
+}
+/* QR card: white inner card, lowered radius, quiet zone intact. */
+.portal-v2-shell .portal-recharge-checkout__qr-card {
+  gap: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  padding: 18px 16px 14px;
+  box-shadow: 0 1px 2px rgba(21, 60, 120, 0.05);
+}
+.portal-v2-shell .portal-recharge-checkout__qr-title {
+  color: #0f2a52;
+  font-size: 15px;
+}
+/* Pay action: white capsule, channel logo stacked at the left,
+   label centred, external-link mark at the right. */
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay,
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  min-height: 52px;
+  border: 1px solid #bcd6fb;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f2a52;
+  padding: 6px 14px;
+  font-size: 16px;
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(21, 60, 120, 0.08);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease, transform 80ms ease;
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay {
+  border-color: #b7e4c7;
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay:hover:not(:disabled) {
+  border-color: #155cff;
+  background: #f4f9ff;
+  box-shadow: 0 2px 8px rgba(21, 92, 255, 0.16);
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay:hover:not(:disabled) {
+  border-color: #07c160;
+  background: #f3fbf6;
+  box-shadow: 0 2px 8px rgba(7, 193, 96, 0.16);
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay:active:not(:disabled),
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay:focus-visible,
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--wechat_pay:focus-visible {
+  outline: 2px solid #155cff;
+  outline-offset: 2px;
+}
+.portal-v2-shell .portal-recharge-pay-button__logo {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+.portal-v2-shell .portal-recharge-pay-button__logo img {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  object-fit: contain;
+  border-radius: 0;
+}
+.portal-v2-shell .portal-recharge-pay-button__label {
+  text-align: center;
+}
+.portal-v2-shell .portal-recharge-pay-button__external {
+  justify-self: end;
+  width: 16px;
+  height: 16px;
+  color: #8aa6cc;
+}
+/* Non-channel checkout actions keep the Coins gradient capsule. */
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--primary {
+  min-height: 52px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #155cff, #38bdf8);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+}
+.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--primary:hover:not(:disabled) {
+  background: linear-gradient(120deg, #0f4fe0, #2aa8ea);
+}
+/* Folded order details: translucent bar, inner-card radius. */
+.portal-v2-shell .portal-recharge-checkout .portal-recharge-checkout__order-details > button {
+  min-height: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--portal-wallet-text);
+  padding: 11px 14px;
+}
+.portal-v2-shell[data-portal-theme="dark"] .portal-recharge-checkout .portal-recharge-checkout__order-details > button {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+}
+.portal-v2-shell .portal-recharge-checkout__assurance {
+  color: var(--portal-wallet-muted);
+}
+@media (min-width: 760px) {
+  .portal-v2-shell .portal-recharge-dialog--checkout > .portal-recharge-checkout:has(> .portal-recharge-checkout__qr-card) {
+    column-gap: 24px;
+    row-gap: 14px;
+  }
+}
+@media (max-width: 520px) {
+  .portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout {
+    border-radius: 16px;
+    padding: 20px 16px;
+  }
+  .portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card--waiting {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+}
+.portal-v2-shell .modal-backdrop .modal-header h3:focus,
+.portal-v2-shell .modal-backdrop .modal-header h3:focus-visible {
+  outline: none;
 }
