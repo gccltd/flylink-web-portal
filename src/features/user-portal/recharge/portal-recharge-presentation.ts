@@ -76,18 +76,53 @@ export function portalRechargePaymentMethodIconAsset(
   return null;
 }
 
+// XSD WeChat channel only accepts fixed 30 / 50 CNY amounts
+// (provider rejects other WeChat orders). The Worker projection
+// already omits wechat_pay for other amounts; filtering here too
+// keeps a stale catalog from ever advertising WeChat on a
+// denomination that cannot pay with it. Alipay is unaffected.
+export function portalRechargeWechatAmountSupported(
+  offer: Pick<PortalRechargeOffer, "amountMinor" | "currency" | "currencyExponent">,
+) {
+  return offer.currency === "CNY" && offer.currencyExponent === 2
+    && (offer.amountMinor === 3000 || offer.amountMinor === 5000);
+}
+
+export function portalRechargeEffectivePaymentMethods(
+  offer: PortalRechargeOffer,
+): readonly PortalRechargePaymentMethod[] {
+  if (portalRechargeWechatAmountSupported(offer)) return offer.paymentMethods;
+  return offer.paymentMethods.filter((method) => method !== "wechat_pay");
+}
+
 /*
  * The method a create actually uses for one offer: the user's
  * switch selection when the offer offers it, otherwise Alipay when
  * offered (the historical default), otherwise the offer's first
  * method. An offer with no declared methods (v1 projection) yields
- * undefined so the create body stays in its legacy shape.
+ * undefined so the create body stays in its legacy shape. When the
+ * offer amount is known, WeChat outside CNY 30 / 50 is dropped
+ * first, so a stale switch selection can never create a WeChat
+ * order the provider would reject.
  */
 export function resolvePortalRechargePaymentMethod(
-  offer: Pick<PortalRechargeOffer, "paymentMethods"> | null | undefined,
+  offer: (Pick<PortalRechargeOffer, "paymentMethods">
+    & Partial<Pick<PortalRechargeOffer, "amountMinor" | "currency" | "currencyExponent">>)
+    | null | undefined,
   selected: PortalRechargePaymentMethod | null | undefined,
 ): PortalRechargePaymentMethod | undefined {
-  const methods = offer?.paymentMethods ?? [];
+  const declared = offer?.paymentMethods ?? [];
+  const methods = offer
+    && offer.amountMinor !== undefined
+    && offer.currency !== undefined
+    && offer.currencyExponent !== undefined
+    && !portalRechargeWechatAmountSupported({
+      amountMinor: offer.amountMinor,
+      currency: offer.currency,
+      currencyExponent: offer.currencyExponent,
+    })
+    ? declared.filter((method) => method !== "wechat_pay")
+    : declared;
   if (methods.length === 0) return undefined;
   if (selected && methods.includes(selected)) return selected;
   if (methods.includes("alipay")) return "alipay";
