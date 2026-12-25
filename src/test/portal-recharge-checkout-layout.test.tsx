@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as recharge from "../features/user-portal/recharge";
 import type { PortalRechargeModel, PortalRechargeOrder } from "../features/user-portal/recharge";
+import { resolvePortalRechargeDetailsPlacement } from "../features/user-portal/recharge/portal-recharge-details-placement";
 
 vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(async () => "data:image/png;base64,cXJjb2Rl") } }));
 
@@ -374,5 +375,101 @@ describe("compact recharge checkout", () => {
     expect(await screen.findByRole("img", { name: "微信收款码" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
     expect(screen.getByRole("dialog").textContent).not.toContain("支付宝");
+  });
+});
+
+describe("order details overlay placement", () => {
+  test("drops down when the panel fits below the trigger row", () => {
+    expect(resolvePortalRechargeDetailsPlacement({
+      triggerTop: 400, triggerBottom: 446, viewportHeight: 900, panelHeight: 320,
+    })).toEqual({ placement: "bottom", availableHeight: 434 });
+    // An exact fit below still drops down.
+    expect(resolvePortalRechargeDetailsPlacement({
+      triggerTop: 414, triggerBottom: 460, viewportHeight: 800, panelHeight: 320,
+    })).toEqual({ placement: "bottom", availableHeight: 320 });
+  });
+  test("flips up when below is too tight and above is roomier", () => {
+    expect(resolvePortalRechargeDetailsPlacement({
+      triggerTop: 700, triggerBottom: 746, viewportHeight: 800, panelHeight: 320,
+    })).toEqual({ placement: "top", availableHeight: 680 });
+  });
+  test("takes the roomier side when neither side fits the whole panel", () => {
+    expect(resolvePortalRechargeDetailsPlacement({
+      triggerTop: 200, triggerBottom: 246, viewportHeight: 500, panelHeight: 320,
+    })).toEqual({ placement: "bottom", availableHeight: 234 });
+    expect(resolvePortalRechargeDetailsPlacement({
+      triggerTop: 300, triggerBottom: 346, viewportHeight: 500, panelHeight: 320,
+    })).toEqual({ placement: "top", availableHeight: 280 });
+  });
+
+  // jsdom has no layout: stand in for the trigger row's viewport
+  // position. The panel measures 0 there, so the component's height
+  // estimate (320) drives the decision, as before first measure.
+  function mockTriggerRect(position: { top: number; bottom: number }) {
+    return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const isTrigger = this.tagName === "BUTTON"
+          && (this.textContent ?? "").includes("订单详情");
+        const top = isTrigger ? position.top : 0;
+        const bottom = isTrigger ? position.bottom : 0;
+        return {
+          top, bottom, left: 0, right: 0, width: 0,
+          height: bottom - top, x: 0, y: top, toJSON: () => ({}),
+        } as DOMRect;
+      });
+  }
+  function setViewportHeight(height: number) {
+    Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+  }
+
+  test("opens downward with room below and upward near the screen bottom, chevron flipped", () => {
+    const position = { top: 100, bottom: 146 };
+    const rectSpy = mockTriggerRect(position);
+    setViewportHeight(800);
+    try {
+      render(<recharge.PortalRechargeDialog locale="zh" model={model(order())} />);
+      const trigger = screen.getByRole("button", { name: "订单详情" });
+      fireEvent.click(trigger);
+      let panel = document.getElementById("portal-recharge-order-details");
+      expect(panel).toHaveAttribute("data-placement", "bottom");
+      expect(panel?.parentElement).toHaveAttribute("data-placement", "bottom");
+      expect(trigger.querySelector("svg"))
+        .toHaveClass("portal-recharge-checkout__chevron--open");
+      fireEvent.click(trigger);
+      // Same dialog, trigger now hard against the bottom edge.
+      position.top = 700;
+      position.bottom = 746;
+      fireEvent.click(trigger);
+      panel = document.getElementById("portal-recharge-order-details");
+      expect(panel).toHaveAttribute("data-placement", "top");
+      expect(panel?.parentElement).toHaveAttribute("data-placement", "top");
+      expect(trigger.querySelector("svg"))
+        .toHaveClass("portal-recharge-checkout__chevron--open-top");
+      // Height stays capped so the panel never leaves the screen.
+      expect(panel?.style.maxHeight).toBe("380px");
+    } finally {
+      rectSpy.mockRestore();
+      setViewportHeight(768);
+    }
+  });
+
+  test("recomputes placement on resize while open instead of staying clipped", () => {
+    const position = { top: 100, bottom: 146 };
+    const rectSpy = mockTriggerRect(position);
+    setViewportHeight(800);
+    try {
+      render(<recharge.PortalRechargeDialog locale="zh" model={model(order())} />);
+      fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+      expect(document.getElementById("portal-recharge-order-details"))
+        .toHaveAttribute("data-placement", "bottom");
+      position.top = 700;
+      position.bottom = 746;
+      fireEvent(window, new Event("resize"));
+      expect(document.getElementById("portal-recharge-order-details"))
+        .toHaveAttribute("data-placement", "top");
+    } finally {
+      rectSpy.mockRestore();
+      setViewportHeight(768);
+    }
   });
 });

@@ -79,7 +79,10 @@ test('P1-01: logged-out first load fetches only the entry JS, no lazy view code'
   // is caught exactly by the marker assertions below, not by this line.
   // WeChat QR entry + recharge-lock recovery (2026-12-24) added
   // ~1.5 KB of entry code (measured 753,453 B); line moves to 756 KB.
-  expect(jsBytes).toBeLessThan(756_000);
+  // Cashier redesign + brand icons + order-details placement flip
+  // (2026-12-25) carried the measured first load to 756,417 B;
+  // line moves to 758 KB.
+  expect(jsBytes).toBeLessThan(758_000);
   const initialJs = [...jsBodies.values()].join('\n');
   for (const [view, marker] of Object.entries(LAZY_VIEW_MARKERS)) {
     expect(initialJs, `lazy view chunk leaked into first load: ${view}`).not.toContain(marker);
