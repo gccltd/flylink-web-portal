@@ -2492,11 +2492,13 @@ describe("Portal recharge interaction", () => {
       signal: expect.any(AbortSignal),
     }));
     // WeChat stays in the dialog on the aggregate QR, no auto-redirect.
-    expect(await within(dialog).findByText("Scan with Alipay or WeChat"))
+    // Copy is channel-isolated: a WeChat order never mentions Alipay.
+    expect(await within(dialog).findByText("Scan with WeChat"))
       .toBeInTheDocument();
     expect(within(dialog).getByText(
-      "Scan the QR code below with Alipay or WeChat to pay",
+      "Scan the QR code with WeChat to pay",
     )).toBeInTheDocument();
+    expect(dialog.textContent).not.toContain("Alipay");
     expect(within(dialog).getByRole("button", {
       name: "Open WeChat Pay to pay, continue this recharge",
     })).toBeInTheDocument();

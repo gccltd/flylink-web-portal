@@ -655,13 +655,16 @@ describe("Portal commerce desktop style contract", () => {
     expect(commerceStyles).not.toContain("portal-wallet-funding-row");
   });
 
-  test("keeps the payment summary compact and Alipay buttons distinct from neutral controls", () => {
+  test("keeps the payment summary compact and the pay action a white logo capsule", () => {
     const paymentIcon = ".portal-v2-shell .portal-recharge-pay-button img";
     expect(baseDeclaration(commerceStyles, paymentIcon, "background")).toBe("#ffffff");
     expect(baseDeclaration(commerceStyles, paymentIcon, "padding")).toBe("2px");
     expect(baseDeclaration(commerceStyles, paymentIcon, "border-radius")).toBe("3px");
     expect(baseDeclaration(commerceStyles, paymentIcon, "width")).toBe("22px");
     expect(baseDeclaration(commerceStyles, paymentIcon, "height")).toBe("22px");
+    const capsuleLogo = ".portal-v2-shell .portal-recharge-pay-button__logo img";
+    expect(baseDeclaration(commerceStyles, capsuleLogo, "width")).toBe("26px");
+    expect(baseDeclaration(commerceStyles, capsuleLogo, "background")).toBe("transparent");
     expect(baseDeclaration(commerceStyles, paymentIcon, "box-sizing")).toBe("border-box");
     expect(baseDeclaration(commerceStyles, paymentIcon, "object-fit")).toBe("contain");
     expect(baseDeclaration(commerceStyles, paymentIcon, "filter")).toBe("");
@@ -672,9 +675,15 @@ describe("Portal commerce desktop style contract", () => {
     expect(baseDeclaration(commerceStyles, ".portal-v2-shell .portal-recharge-checkout .portal-recharge-status-card", "grid-template-columns"))
       .toBe("32px minmax(0, 1fr)");
     expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "background"))
-      .toBe("#0969da");
-    expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "color"))
       .toBe("#ffffff");
+    expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "color"))
+      .toBe("#0f2a52");
+    expect(baseDeclaration(commerceStyles, '.portal-v2-shell[data-portal-theme] button.portal-recharge-pay-button--alipay', "border-radius"))
+      .toBe("999px");
+    expect(baseDeclaration(commerceStyles, ".portal-v2-shell .modal-backdrop .portal-recharge-dialog--checkout", "border-radius"))
+      .toBe("16px");
+    expect(baseDeclaration(commerceStyles, ".portal-coins-dialog-theme .portal-coins-dialog.portal-coins-purchase-dialog", "border-radius"))
+      .toBe("16px");
   });
 
   test("keeps desktop recent activity on one line and scrolls complete values instead of clipping", () => {
@@ -806,7 +815,7 @@ describe("Portal commerce desktop style contract", () => {
   });
 
   test("redesigns the Coins dialog as a centered Liquid Glass card with a gradient primary action", () => {
-    expect(baseDeclaration(commerceStyles, ".portal-coins-dialog-theme .portal-coins-dialog", "border-radius")).toBe("20px");
+    expect(baseDeclaration(commerceStyles, ".portal-coins-dialog-theme .portal-coins-dialog", "border-radius")).toBe("16px");
     expect(baseDeclaration(commerceStyles, ".portal-coins-dialog-theme .portal-coins-dialog", "backdrop-filter")).toBe("blur(18px) saturate(1.25)");
     expect(commerceStyles).toContain("--portal-coins-dialog-surface: linear-gradient(160deg, rgba(30, 41, 82, 0.94), rgba(22, 27, 34, 0.97))");
     expect(commerceStyles).toContain("linear-gradient(135deg, #2563eb, #7c3aed)");

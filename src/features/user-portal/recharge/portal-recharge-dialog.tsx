@@ -44,7 +44,6 @@ function statusMeta(
   zh: boolean,
   paidCoinUnits: number,
   paymentMethod?: string,
-  hasAggregateUrl = false,
 ): RechargeStatusMeta {
   const labels: Record<
     NonNullable<PortalRechargeModel["activeOrder"]>["status"],
@@ -57,13 +56,15 @@ function statusMeta(
     },
     entry_ready: {
       title: zh ? "等待付款" : "Waiting for payment",
-      description: hasAggregateUrl
-        ? zh ? "请使用支付宝或微信扫描下方二维码完成支付" : "Scan the QR code below with Alipay or WeChat to pay"
-        : paymentMethod === "alipay"
-          ? zh ? "请使用支付宝扫描下方二维码完成支付" : "Scan the QR code below with Alipay to pay"
-          : paymentMethod === "wechat_pay"
-            ? zh ? "请使用微信扫描下方二维码完成支付" : "Scan the QR code below with WeChat to pay"
-            : zh ? "即将跳转支付页面" : "You will be redirected to the payment page",
+      // Channel-isolated copy (Yi 2026-12-24): an Alipay order never
+      // mentions WeChat and vice versa, even when the QR payload is
+      // the aggregate landing URL. The payload is unchanged; only
+      // the words follow the channel the user chose.
+      description: paymentMethod === "alipay"
+        ? zh ? "请使用支付宝扫描二维码完成支付" : "Scan the QR code with Alipay to pay"
+        : paymentMethod === "wechat_pay"
+          ? zh ? "请使用微信扫描二维码完成支付" : "Scan the QR code with WeChat to pay"
+          : zh ? "即将跳转支付页面" : "You will be redirected to the payment page",
       tone: "neutral",
     },
     pending: {
@@ -186,8 +187,7 @@ function PortalRechargeWaitingCard({
 }
 
 // The scannable payload is the aggregate cashier URL when the
-// backend issued one (both Alipay and WeChat can scan it; the
-// aggregate page routes by UA), otherwise the provider entry URL
+// backend issued one, otherwise the provider entry URL
 // (XSD code_url), same as the legacy BWH flow encoded checkoutUrl
 // into the QR. Render it directly in the dialog so paying never
 // requires leaving for an external page first. Memoized and keyed only
@@ -255,7 +255,7 @@ export function PortalRechargeDialog({
   );
   const aggregateUrl = order?.nextAction?.aggregateUrl;
   const meta = order
-    ? statusMeta(order.status, zh, order.expectedPaidCoinUnits, order.paymentMethod, Boolean(aggregateUrl))
+    ? statusMeta(order.status, zh, order.expectedPaidCoinUnits, order.paymentMethod)
     : null;
   const Icon = meta ? statusIcon(meta.tone) : null;
   const delayed = model.error === "delayed";
@@ -374,28 +374,22 @@ export function PortalRechargeDialog({
             <div className="portal-recharge-checkout__qr-card">
               <div className="portal-recharge-checkout__qr-title">
                 {methodIcon ? <img alt="" aria-hidden="true" src={portalAssetPath(methodIcon)} /> : null}
-                <span>{aggregateUrl
-                  ? zh ? "支付宝 / 微信扫码支付" : "Scan with Alipay or WeChat"
-                  : order.paymentMethod === "wechat_pay"
-                    ? zh ? "微信扫码支付" : "Scan with WeChat"
-                    : zh ? "支付宝扫码支付" : "Scan with Alipay"}</span>
+                <span>{order.paymentMethod === "wechat_pay"
+                  ? zh ? "微信扫码支付" : "Scan with WeChat"
+                  : zh ? "支付宝扫码支付" : "Scan with Alipay"}</span>
               </div>
               <PortalRechargeQr
                 url={aggregateUrl ?? order.nextAction.url}
                 zh={zh}
                 hasFallbackButton={canOpenPayment}
-                alt={aggregateUrl
-                  ? zh ? "支付宝或微信收款码" : "Alipay or WeChat payment QR code"
-                  : order.paymentMethod === "wechat_pay"
-                    ? zh ? "微信收款码" : "WeChat payment QR code"
-                    : zh ? "支付宝收款码" : "Alipay payment QR code"}
+                alt={order.paymentMethod === "wechat_pay"
+                  ? zh ? "微信收款码" : "WeChat payment QR code"
+                  : zh ? "支付宝收款码" : "Alipay payment QR code"}
               />
               <p className="portal-recharge-checkout__qr-hint">
-                {aggregateUrl
-                  ? zh ? "打开支付宝或微信，使用「扫一扫」完成付款" : "Open Alipay or WeChat and scan to complete payment"
-                  : order.paymentMethod === "wechat_pay"
-                    ? zh ? "打开微信，使用「扫一扫」完成付款" : "Open WeChat and scan to complete payment"
-                    : zh ? "打开支付宝，使用「扫一扫」完成付款" : "Open Alipay and scan to complete payment"}
+                {order.paymentMethod === "wechat_pay"
+                  ? zh ? "打开微信，使用「扫一扫」完成付款" : "Open WeChat and scan to complete payment"
+                  : zh ? "打开支付宝，使用「扫一扫」完成付款" : "Open Alipay and scan to complete payment"}
               </p>
             </div>
           ) : null}
@@ -408,16 +402,22 @@ export function PortalRechargeDialog({
                 ? `portal-recharge-pay-button portal-recharge-pay-button--${order.paymentMethod} portal-recharge-checkout__pay`
                 : "portal-recharge-pay-button portal-recharge-checkout__pay"}
               onClick={() => model.continueOrderPayment(order)}>
-              {isQrMethod && methodIcon ? <img alt="" aria-hidden="true" src={portalAssetPath(methodIcon)} /> : null}
-              {isQrMethod
-                ? openMethodLabel
-                : zh ? "继续支付" : "Continue payment"}
-              {isQrMethod ? <ExternalLink aria-hidden="true" /> : null}
+              {isQrMethod && methodIcon ? (
+                <span className="portal-recharge-pay-button__logo" aria-hidden="true">
+                  <img alt="" src={portalAssetPath(methodIcon)} />
+                </span>
+              ) : null}
+              <span className="portal-recharge-pay-button__label">
+                {isQrMethod
+                  ? openMethodLabel
+                  : zh ? "继续支付" : "Continue payment"}
+              </span>
+              {isQrMethod ? <ExternalLink aria-hidden="true" className="portal-recharge-pay-button__external" /> : null}
             </button>
           ) : null}
           {order.status === "credited" ? (
             <button type="button"
-              className="portal-recharge-pay-button portal-recharge-checkout__pay"
+              className="portal-recharge-pay-button portal-recharge-pay-button--primary portal-recharge-checkout__pay"
               onClick={model.closeDialog}>
               {zh ? "完成" : "Done"}
             </button>
@@ -429,7 +429,7 @@ export function PortalRechargeDialog({
             // (entry URLs are transient and never stored): never
             // wedge the dialog on it; offer a fresh recharge.
             <button type="button" disabled={model.busy}
-              className="portal-recharge-pay-button portal-recharge-checkout__pay"
+              className="portal-recharge-pay-button portal-recharge-pay-button--primary portal-recharge-checkout__pay"
               onClick={model.openDialog}>
               {zh ? "重新充值" : "Start a new recharge"}
             </button>

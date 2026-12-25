@@ -130,7 +130,7 @@ describe("compact recharge checkout", () => {
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
     expect(screen.getByText("¥30.00")).toHaveClass("portal-recharge-checkout__amount");
     expect(screen.getByText("充值 30 Coins")).toBeVisible();
-    expect(screen.getByText("请使用支付宝扫描下方二维码完成支付")).toBeVisible();
+    expect(screen.getByText("请使用支付宝扫描二维码完成支付")).toBeVisible();
     expect(screen.queryByText(/第三方收银台/)).toBeNull();
     expect(screen.queryByText(active.orderRef)).toBeNull();
     const reveal = screen.getByRole("button", { name: "订单详情" });
@@ -210,7 +210,7 @@ describe("compact recharge checkout", () => {
     expect(screen.getByRole("button", { name: "打开支付宝支付，继续本次充值" })).toBeVisible();
     expect(current.continueOrderPayment).not.toHaveBeenCalled();
   });
-  test("encodes the aggregate URL in the QR so both Alipay and WeChat can scan it", async () => {
+  test("encodes the aggregate URL in the QR while copy stays on the chosen channel", async () => {
     const aggregateUrl =
       "https://agent-control.flinkvpn.com/pay/recharge/layout_payment_order_001?t=synthetic-hmac";
     const active: PortalRechargeOrder = {
@@ -220,15 +220,16 @@ describe("compact recharge checkout", () => {
     };
     const current = model(active);
     render(<recharge.PortalRechargeDialog locale="zh" model={current} />);
-    const qr = await screen.findByRole("img", { name: "支付宝或微信收款码" });
+    const qr = await screen.findByRole("img", { name: "微信收款码" });
     expect(qr).toHaveAttribute("src", "data:image/png;base64,cXJjb2Rl");
     expect(QRCode.toDataURL).toHaveBeenCalledWith(
       aggregateUrl,
       expect.objectContaining({ errorCorrectionLevel: "M" }),
     );
-    expect(screen.getByText("支付宝 / 微信扫码支付")).toBeVisible();
-    expect(screen.getByText("请使用支付宝或微信扫描下方二维码完成支付")).toBeVisible();
-    expect(screen.getByText("打开支付宝或微信，使用「扫一扫」完成付款")).toBeVisible();
+    expect(screen.getByText("微信扫码支付")).toBeVisible();
+    expect(screen.getByText("请使用微信扫描二维码完成支付")).toBeVisible();
+    expect(screen.getByText("打开微信，使用「扫一扫」完成付款")).toBeVisible();
+    expect(screen.getByRole("dialog").textContent).not.toContain("支付宝");
     const pay = screen.getByRole("button", { name: "打开微信支付，继续本次充值" });
     expect(pay).toHaveTextContent("打开微信支付");
     expect(pay.querySelector("img")).toHaveAttribute("src", "/payment-wechat-pay-icon.svg");
@@ -245,7 +246,7 @@ describe("compact recharge checkout", () => {
       expect.objectContaining({ errorCorrectionLevel: "M" }),
     );
     expect(screen.getByText("微信扫码支付")).toBeVisible();
-    expect(screen.getByText("请使用微信扫描下方二维码完成支付")).toBeVisible();
+    expect(screen.getByText("请使用微信扫描二维码完成支付")).toBeVisible();
     expect(screen.getByRole("button", { name: "打开微信支付，继续本次充值" })).toBeVisible();
   });
   test("continues the exact existing Alipay order without creating or settling an order", () => {
@@ -333,10 +334,37 @@ describe("compact recharge checkout", () => {
       },
     };
     render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
-    expect(await screen.findByAltText("支付宝或微信收款码")).toBeInTheDocument();
+    expect(await screen.findByAltText("微信收款码")).toBeInTheDocument();
+    expect(screen.getByRole("dialog").textContent).not.toContain("支付宝");
     expect(vi.mocked(QRCode.toDataURL)).toHaveBeenCalledWith(
       aggregateUrl, expect.objectContaining({ width: 224 }),
     );
     expect(screen.getByRole("button", { name: /打开微信支付/ })).toBeEnabled();
+  });
+
+  test("an Alipay order with an aggregate QR never mentions WeChat anywhere", async () => {
+    const aggregateUrl =
+      "https://agent-control.flinkvpn.com/pay/recharge/layout_payment_order_002?t=synthetic-hmac";
+    const active: PortalRechargeOrder = {
+      ...order(), amountMinor: 1000, expectedPaidCoinUnits: 10,
+      nextAction: { ...order().nextAction!, aggregateUrl },
+    };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(await screen.findByRole("img", { name: "支付宝收款码" })).toBeVisible();
+    expect(QRCode.toDataURL).toHaveBeenCalledWith(
+      aggregateUrl, expect.objectContaining({ errorCorrectionLevel: "M" }),
+    );
+    expect(screen.getByText("支付宝扫码支付")).toBeVisible();
+    expect(screen.getByText("请使用支付宝扫描二维码完成支付")).toBeVisible();
+    expect(screen.getByText("打开支付宝，使用「扫一扫」完成付款")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+    expect(screen.getByRole("dialog").textContent).not.toContain("微信");
+  });
+  test("a WeChat order never mentions Alipay, order details included", async () => {
+    const active: PortalRechargeOrder = { ...order(), paymentMethod: "wechat_pay" };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(await screen.findByRole("img", { name: "微信收款码" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+    expect(screen.getByRole("dialog").textContent).not.toContain("支付宝");
   });
 });
