@@ -269,7 +269,7 @@ export function AdsConsentPreferencePanel({
           const adoptable = cookieDecision === "denied"
             || (cookieDecision === "granted"
               && readAdsConsentHandoff() === "granted");
-          if (state.decision === "unknown" && adoptable && cookieDecision !== "unknown") {
+          if (state.decision === "unknown" && adoptable) {
             updateAdsConsent(cookieDecision === "granted");
             if (cookieDecision !== "granted") clearAdsClickData();
             setPhase(phaseFromDecision(cookieDecision));
@@ -321,9 +321,9 @@ export function AdsConsentPreferencePanel({
           if (cookieDecision === "denied" && mode !== "manual") {
             // Read failed but this browser already chose: honour it
             // silently instead of an unavailable prompt.
-            updateAdsConsent(cookieDecision === "granted");
-            if (cookieDecision !== "granted") clearAdsClickData();
-            setPhase(phaseFromDecision(cookieDecision));
+            updateAdsConsent(false);
+            clearAdsClickData();
+            setPhase("denied");
             if (mode === "initial") hideNow();
             return;
           }
