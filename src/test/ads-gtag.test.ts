@@ -18,6 +18,13 @@ describe("ads gtag conversion tracking", () => {
     expect(document.head.querySelectorAll("script")).toHaveLength(1);
     expect(document.head.querySelector("script")?.src).toContain("AW-18479876998");
     const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    // Stub entries must be `arguments` objects, not plain arrays:
+    // gtag.js silently ignores array entries, which once dropped
+    // every command (consent/config/conversions) on this surface.
+    for (const entry of layer) {
+      expect(Array.isArray(entry)).toBe(false);
+      expect(Object.prototype.toString.call(entry)).toBe("[object Arguments]");
+    }
     // Consent default (all denied) comes before js/config so the
     // first ping is already cookieless; redaction + url passthrough
     // are set before config.
@@ -180,6 +187,10 @@ describe("ads gtag conversion tracking", () => {
     expect(mod.trackAdsPurchase({ transactionId: "o9", value: 20, currency: "CNY" })).toBe(true);
     const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
     expect(layer.some((e) => e[0] === "event" && e[1] === "purchase")).toBe(true);
+    // The recreated stub also pushes `arguments`, never plain arrays.
+    for (const entry of layer) {
+      expect(Object.prototype.toString.call(entry)).toBe("[object Arguments]");
+    }
   });
 
   it("signup navigation waits for both delivery callbacks, then runs once", async () => {
