@@ -182,6 +182,57 @@ describe("ads gtag conversion tracking", () => {
     expect(layer.some((e) => e[0] === "event" && e[1] === "purchase")).toBe(true);
   });
 
+  it("signup navigation waits for both delivery callbacks, then runs once", async () => {
+    const mod = await import("../features/ads-gtag");
+    const navigate = vi.fn();
+    expect(mod.trackAdsSignUp(navigate)).toBe(true);
+    const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+    const conversion = layer.find((e) => e[0] === "event" && e[1] === "conversion");
+    const signUp = layer.find((e) => e[0] === "event" && e[1] === "sign_up");
+    // Both events ask gtag for beacon transport + delivery callback
+    // so the caller's full-page redirect cannot cut them off.
+    for (const entry of [conversion, signUp]) {
+      const params = entry![2] as Record<string, unknown>;
+      expect(params.transport_type).toBe("beacon");
+      expect(params.event_timeout).toBe(mod.SIGNUP_TRACKING_TIMEOUT_MS);
+      expect(typeof params.event_callback).toBe("function");
+    }
+    expect((conversion![2] as { send_to: string }).send_to)
+      .toBe("AW-18479876998/1h7KCKjvp8wdEIaX8utE");
+    // Navigation holds until both events report delivery.
+    expect(navigate).not.toHaveBeenCalled();
+    (conversion![2] as { event_callback: () => void }).event_callback();
+    expect(navigate).not.toHaveBeenCalled();
+    (signUp![2] as { event_callback: () => void }).event_callback();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    // Late or duplicate callbacks never navigate twice.
+    (conversion![2] as { event_callback: () => void }).event_callback();
+    (signUp![2] as { event_callback: () => void }).event_callback();
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("signup navigation falls back to the timeout when gtag never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const mod = await import("../features/ads-gtag");
+      const navigate = vi.fn();
+      expect(mod.trackAdsSignUp(navigate)).toBe(true);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(mod.SIGNUP_TRACKING_TIMEOUT_MS - 1);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(navigate).toHaveBeenCalledTimes(1);
+      // A delivery callback arriving after the timeout is a no-op.
+      const layer = (window as unknown as { dataLayer: unknown[][] }).dataLayer;
+      for (const entry of layer.filter((e) => e[0] === "event")) {
+        (entry[2] as { event_callback?: () => void }).event_callback?.();
+      }
+      expect(navigate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fires sign_up with consent", async () => {
     document.cookie = "gccwebos-ad-user-data-consent-v1=v1.granted; Path=/";
     const mod = await import("../features/ads-gtag");

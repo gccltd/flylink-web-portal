@@ -368,17 +368,28 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
       });
       if (nextResult.session.transport !== "cookie") persistRegistrationSession(nextResult);
       setResult(nextResult);
-      trackAdsSignUp();
       setStep("complete");
       const claimHash = redeemReturnHash();
       if (nextResult.session.transport === "cookie") broadcastPortalSessionChange();
       if (claimHash) {
         // This standalone registration entry does not listen for popstate.
         // Reload the portal so its normal session restore can resume the claim.
-        window.location.replace(portalRoutePath("login") + claimHash);
+        // Full-page navigation waits for the signup conversion ping
+        // to be delivered (bounded by trackAdsSignUp's timeout) so
+        // the redirect cannot cut the Ads signal off.
+        trackAdsSignUp(() => {
+          window.location.replace(portalRoutePath("login") + claimHash);
+        });
       } else if (nextResult.session.transport === "cookie") {
-        window.location.assign(portalRoutePath("login"));
-      } else redirectToPortal();
+        trackAdsSignUp(() => {
+          window.location.assign(portalRoutePath("login"));
+        });
+      } else {
+        // pushState navigation does not unload the page, so the
+        // signal cannot be cut off; navigate immediately.
+        trackAdsSignUp();
+        redirectToPortal();
+      }
     } catch (caughtError) {
       setError(caughtError instanceof Error && caughtError.message === "registration_disabled" ? copy.registrationDisabled : portalAuthErrorMessage(caughtError, locale, copy.submitError, "register"));
     } finally {
