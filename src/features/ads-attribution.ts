@@ -426,3 +426,31 @@ export function readPortalAdsClickForPurchase(
     return null;
   }
 }
+
+// Registration handoff: the registration page records the site-surface
+// choice it just made (session-scoped, 30 min) so the portal can adopt
+// a granted cookie only for the account that was just created in this
+// browser session -- never inherit another person's granted cookie on
+// a shared browser. Denied adoption is always safe.
+export const ADS_CONSENT_HANDOFF_KEY = "flylink-ads-consent-handoff-v1";
+const HANDOFF_MAX_AGE_MS = 30 * 60 * 1000;
+
+export function writeAdsConsentHandoff(decision: "granted" | "denied"): void {
+  try {
+    window.sessionStorage.setItem(
+      ADS_CONSENT_HANDOFF_KEY, JSON.stringify({ decision, at: Date.now() }));
+  } catch { /* adoption simply will not happen */ }
+}
+
+export function readAdsConsentHandoff(): "granted" | "denied" | null {
+  try {
+    const raw = window.sessionStorage.getItem(ADS_CONSENT_HANDOFF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { decision?: unknown; at?: unknown };
+    if ((parsed.decision !== "granted" && parsed.decision !== "denied")
+      || typeof parsed.at !== "number"
+      || Date.now() - parsed.at > HANDOFF_MAX_AGE_MS) return null;
+    return parsed.decision;
+  } catch { return null; }
+}
+

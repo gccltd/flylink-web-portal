@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AdsConsentPreferencePanel, writeAdsConsentHandoff } from "../features/ads-consent-preference-panel";
+import { AdsConsentPreferencePanel } from "../features/ads-consent-preference-panel";
 import {
   clearAdsClickData,
   clearPortalAdsServerConsent,
   PORTAL_ADS_CLICK_STORAGE_KEY,
   readAdsUserDataConsent,
   readPortalAdsClickForPurchase,
-  setAdsUserDataConsent
+  setAdsUserDataConsent,
+  writeAdsConsentHandoff
 } from "../features/ads-attribution";
 import type { PortalAdsConsentClient } from "../features/user-portal/user-portal-client";
 

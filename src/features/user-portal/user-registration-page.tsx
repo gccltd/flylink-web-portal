@@ -2,8 +2,7 @@ import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Lock, Mail } from "lucide-re
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { portalAuthErrorMessage } from "./portal-auth-errors";
 import { trackAdsSignUp } from "../ads-gtag";
-import { readAdsUserDataConsent } from "../ads-attribution";
-import { writeAdsConsentHandoff } from "../ads-consent-preference-panel";
+import { readAdsUserDataConsent, writeAdsConsentHandoff } from "../ads-attribution";
 import {
   isPortalWelcomeCoinsRegistration,
   PORTAL_REGISTRATION_SESSION_STORAGE_KEY,
