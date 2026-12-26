@@ -3,6 +3,9 @@
   "buildCommand": "PORTAL_BUILD_PROFILE=production VITE_PORTAL_COGNITO_LOGIN_ENABLED=true npm run build:portal:web",
   "outputDirectory": "dist-portal-web",
   "rewrites": [
+    { "source": "/web/api/portal/:path*", "destination": "/api/portal-proxy?__portal_path=:path*" },
+    { "source": "/web/api/read/:path*", "destination": "/api/portal-proxy?__read_path=:path*" },
+    { "source": "/web/api/write/:path*", "destination": "/api/portal-proxy?__write_path=:path*" },
     { "source": "/api/portal/:path*", "destination": "/api/portal-proxy?__portal_path=:path*" },
     { "source": "/api/read/:path*", "destination": "/api/portal-proxy?__read_path=:path*" },
     { "source": "/api/write/:path*", "destination": "/api/portal-proxy?__write_path=:path*" },

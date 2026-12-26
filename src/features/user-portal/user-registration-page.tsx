@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Lock, Mail } from "lucide-re
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { portalAuthErrorMessage } from "./portal-auth-errors";
 import { trackAdsSignUp } from "../ads-gtag";
+import { readAdsUserDataConsent, writeAdsConsentHandoff } from "../ads-attribution";
 import {
   isPortalWelcomeCoinsRegistration,
   PORTAL_REGISTRATION_SESSION_STORAGE_KEY,
@@ -367,6 +368,8 @@ export function UserRegistrationPage({ portalClient, AdsConsentPanel }: UserRegi
         }
       });
       if (nextResult.session.transport !== "cookie") persistRegistrationSession(nextResult);
+      const siteConsent = readAdsUserDataConsent();
+      if (siteConsent !== "unknown") writeAdsConsentHandoff(siteConsent);
       setResult(nextResult);
       setStep("complete");
       const claimHash = redeemReturnHash();

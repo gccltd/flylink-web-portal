@@ -8,7 +8,8 @@ import {
   PORTAL_ADS_CLICK_STORAGE_KEY,
   readAdsUserDataConsent,
   readPortalAdsClickForPurchase,
-  setAdsUserDataConsent
+  setAdsUserDataConsent,
+  writeAdsConsentHandoff
 } from "../features/ads-attribution";
 import type { PortalAdsConsentClient } from "../features/user-portal/user-portal-client";
 
@@ -81,8 +82,9 @@ describe("Ads consent preference panel", () => {
     expect(updates.slice(-2)).toEqual(["granted", "denied"]);
   });
 
-  test("Portal unknown floats in after the visual delay, not immediately", async () => {
+  test("Portal unknown with a granted site cookie adopts it without a second prompt and syncs to the account", async () => {
     expect(setAdsUserDataConsent("granted")).toBe(true);
+    writeAdsConsentHandoff("granted");
     const client: PortalAdsConsentClient = {
       getConsent: vi.fn(async () => consentState("unknown")),
       setConsent: vi.fn(async () => consentState("granted"))
@@ -99,12 +101,12 @@ describe("Ads consent preference panel", () => {
 
     // Silent read first: nothing shown while loading / delaying.
     expect(screen.queryByText("隐私与 Cookie")).toBeNull();
-    expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
-      .toBeInTheDocument();
+    await waitFor(() => expect(client.setConsent).toHaveBeenCalledWith({ sessionRef, adUserData: true }));
+    await sleep(1250);
+    // Consented once (registration page cookie): no second prompt.
+    expect(screen.queryByText("隐私与 Cookie")).toBeNull();
     expect(client.getConsent).toHaveBeenCalledWith({ sessionRef });
-    // A granted browser cookie never substitutes for account consent.
     expect(readAdsUserDataConsent()).toBe("granted");
-    expect(readPortalAdsClickForPurchase(sessionRef)).toBeNull();
   });
 
   test("Portal granted does not auto-prompt; footer reopen can modify to denied", async () => {
@@ -198,8 +200,8 @@ describe("Ads consent preference panel", () => {
       expect(readPortalAdsClickForPurchase(sessionRef)).toBeNull();
       await waitFor(() => expect(client.getConsent).toHaveBeenCalledTimes(2));
       expect(window.sessionStorage.getItem(PORTAL_ADS_CLICK_STORAGE_KEY)).toBeNull();
-      // Portal revalidation never writes the independent site preference.
-      expect(readAdsUserDataConsent()).toBe("granted");
+      // Confirmed account decision syncs back to the site cookie.
+      expect(readAdsUserDataConsent()).toBe("denied");
       // A confirmed decision never auto-prompts.
       expect(screen.queryByText("隐私与 Cookie")).toBeNull();
     }
@@ -233,7 +235,7 @@ describe("Ads consent preference panel", () => {
     expect(client.setConsent).toHaveBeenCalledWith({ sessionRef, adUserData: true });
   });
 
-  test("Portal save failure keeps the choice and allows retry", async () => {
+  test("Portal save failure honours the explicit choice locally and closes without re-prompting", async () => {
     let attempts = 0;
     const client: PortalAdsConsentClient = {
       getConsent: vi.fn(async () => consentState("unknown")),
@@ -255,12 +257,12 @@ describe("Ads consent preference panel", () => {
     expect(await screen.findByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。", {}, { timeout: 3000 }))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/保存失败，请重试/u);
-    // Still not-selected, buttons usable again.
-    expect(screen.getByText("用于衡量广告效果。未同意时只发送不存 Cookie 的匿名信号；同意后才存广告 Cookie。")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
+    // Account save failed: choice persists in the cookie, panel
+    // closes, no save-failure alert, no second prompt.
     await waitFor(() => expect(screen.queryByText("隐私与 Cookie")).toBeNull());
-    expect(attempts).toBe(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(readAdsUserDataConsent()).toBe("denied");
+    expect(attempts).toBe(1);
   });
 
   test("Portal read failure is unavailable, never disguised as not selected, and retry recovers", async () => {

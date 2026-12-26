@@ -436,6 +436,21 @@ function isAllowedReadPath(path: string): boolean {
   return true;
 }
 
+
+// The desktop app is also served under portal.flinkvpn.com/web, but
+// the root /api surface on that host belongs to the mobile portal
+// project (its BFF forwards writes to the legacy upstream, which
+// rejects Cognito tokens with 401). Prefix BFF calls with /web there
+// so they reach this project's proxy (vercel.json rewrites).
+export function portalBffPath(path: string): string {
+  if (typeof window !== "undefined"
+    && window.location.hostname === "portal.flinkvpn.com"
+    && (window.location.pathname === "/web" || window.location.pathname.startsWith("/web/"))) {
+    return `/web${path}`;
+  }
+  return path;
+}
+
 /** Same-origin BFF read proxy call; Bearer token only, no ingress key.
  *  Credentials are omitted on purpose: flag-on reads must not depend on
  *  (or be recognized by) any BWH cookie session -- no dual recognition. */
@@ -447,7 +462,7 @@ export async function portalReadFetch(
   if (!isAllowedReadPath(path)) {
     throw new Error("read_path_not_allowed");
   }
-  return fetchImpl(path, {
+  return fetchImpl(portalBffPath(path), {
     method: "GET",
     credentials: "omit",
     cache: "no-store",
@@ -504,7 +519,7 @@ export async function portalGiftcardMyGiftsFetch(
   if (path !== PORTAL_GIFTCARD_MY_GIFTS_PATH) {
     throw new Error("giftcard_my_gifts_path_not_allowed");
   }
-  return fetchImpl(path, {
+  return fetchImpl(portalBffPath(path), {
     method: "GET",
     credentials: "omit",
     cache: "no-store",
@@ -526,7 +541,7 @@ export async function portalWriteFetch(
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
     throw new Error("write_idempotency_key_invalid");
   }
-  return fetchImpl(path, {
+  return fetchImpl(portalBffPath(path), {
     method: "POST",
     credentials: "omit",
     cache: "no-store",
@@ -557,7 +572,7 @@ export async function portalAssistantFetch(
   if (path !== PORTAL_ASSISTANT_PATH) {
     throw new Error("assistant_path_not_allowed");
   }
-  return fetchImpl(path, {
+  return fetchImpl(portalBffPath(path), {
     method: "POST",
     credentials: "omit",
     cache: "no-store",
