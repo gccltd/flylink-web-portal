@@ -1414,7 +1414,7 @@ describe("Portal Coins purchase flow", () => {
     });
     expect(client.createOrder).toHaveBeenCalledTimes(1);
     expect(vi.mocked(client.createOrder).mock.calls[0]?.[0]).not.toHaveProperty("adsClick");
-    expect(readAdsUserDataConsent()).toBe("granted");
+    expect(readAdsUserDataConsent()).toBe("denied");
   });
 
   test("attaches a consented Ads click only to the final legacy order mutation", async () => {
