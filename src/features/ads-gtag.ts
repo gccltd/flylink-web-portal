@@ -189,11 +189,57 @@ export function trackAdsGiftCardPurchase(input: {
   return true;
 }
 
-export function trackAdsSignUp(): boolean {
-  if (typeof window === "undefined") return false;
+// Upper bound on how long registration navigation waits for the
+// signup signals to be delivered before proceeding anyway.
+export const SIGNUP_TRACKING_TIMEOUT_MS = 1500;
+
+export function trackAdsSignUp(onComplete?: () => void): boolean {
+  if (typeof window === "undefined") {
+    onComplete?.();
+    return false;
+  }
   // Only called after a real registration success; pings cookieless
   // while consent is denied (Advanced Consent Mode).
-  if (!sendConversion(signupConversionLabel(), {})) return false;
-  (window as GtagWindow).gtag!("event", "sign_up", { method: "email" });
+  //
+  // The desktop registration flow full-page navigates right after
+  // signup (cookie session / gift-card claim return), which used to
+  // race the async gtag script and could cut the conversion ping
+  // off before it left the page. When the caller passes onComplete
+  // (its navigation), both events carry event_callback +
+  // transport_type beacon and onComplete runs exactly once: after
+  // both callbacks fire, or after SIGNUP_TRACKING_TIMEOUT_MS if
+  // gtag never answers, whichever comes first. Navigation is never
+  // blocked longer than that.
+  let finished = false;
+  let pendingCallbacks = 0;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onComplete?.();
+  };
+  const eventDelivered = () => {
+    pendingCallbacks -= 1;
+    if (pendingCallbacks <= 0) finish();
+  };
+  const deliveryParams = onComplete
+    ? {
+        transport_type: "beacon",
+        event_callback: eventDelivered,
+        event_timeout: SIGNUP_TRACKING_TIMEOUT_MS,
+      }
+    : {};
+  const label = signupConversionLabel();
+  if (onComplete) {
+    pendingCallbacks = label?.trim() ? 2 : 1;
+    window.setTimeout(finish, SIGNUP_TRACKING_TIMEOUT_MS);
+  }
+  if (!sendConversion(label, deliveryParams)) {
+    finish();
+    return false;
+  }
+  (window as GtagWindow).gtag!("event", "sign_up", {
+    method: "email",
+    ...deliveryParams,
+  });
   return true;
 }
