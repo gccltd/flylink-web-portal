@@ -305,10 +305,14 @@ test("upstream redirects are not followed or exposed to the Preview browser", as
 
 test("Vercel rewrite routes Portal API paths to the single protected proxy function", async () => {
   const config = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url), "utf8"));
-  assert.deepEqual(config.rewrites[0], {
-    source: "/api/portal/:path*",
-    destination: "/api/portal-proxy?__portal_path=:path*",
-  });
+  assert.deepEqual(config.rewrites.slice(0, 6), [
+    { source: "/web/api/portal/:path*", destination: "/api/portal-proxy?__portal_path=:path*" },
+    { source: "/web/api/read/:path*", destination: "/api/portal-proxy?__read_path=:path*" },
+    { source: "/web/api/write/:path*", destination: "/api/portal-proxy?__write_path=:path*" },
+    { source: "/api/portal/:path*", destination: "/api/portal-proxy?__portal_path=:path*" },
+    { source: "/api/read/:path*", destination: "/api/portal-proxy?__read_path=:path*" },
+    { source: "/api/write/:path*", destination: "/api/portal-proxy?__write_path=:path*" },
+  ]);
 });
 
 test("Vercel rewrite capture is not forwarded: browser-session reaches upstream with no query string", async () => {

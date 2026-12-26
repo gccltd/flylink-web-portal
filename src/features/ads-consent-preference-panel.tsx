@@ -230,6 +230,36 @@ export function AdsConsentPreferencePanel({
 
         void adsConsentClient.getConsent({ sessionRef }).then((state) => {
           if (cancelled || requestVersionRef.current !== requestVersion) return;
+          // One explicit choice covers the whole site: registration /
+          // site surface stores it in the consent cookie, the portal
+          // stores it on the account. When the account has no decision
+          // yet but this browser already chose (e.g. just consented on
+          // the registration page), adopt that choice instead of
+          // prompting a second time, mirror it to gtag, and sync it to
+          // the account in the background. A confirmed account decision
+          // always wins over the cookie and is written back to it.
+          const cookieDecision = readAdsUserDataConsent();
+          if (state.decision === "unknown" && cookieDecision !== "unknown") {
+            updateAdsConsent(cookieDecision === "granted");
+            if (cookieDecision !== "granted") clearAdsClickData();
+            setPhase(phaseFromDecision(cookieDecision));
+            if (mode === "initial") hideNow();
+            else if (mode === "resume" && !manualOpenRef.current
+              && visibilityRef.current === "visible") setVisibility("hidden");
+            void adsConsentClient.setConsent({
+              sessionRef,
+              adUserData: cookieDecision === "granted"
+            }).then((saved) => {
+              if (!cancelled && saved.decision === cookieDecision) {
+                setPortalAdsServerConsent(sessionRef, saved.decision);
+              }
+            }).catch(() => {
+              // Sync failed (write surface unavailable): the cookie
+              // choice still stands for this browser; the next mount
+              // retries the sync. Never re-prompt for it.
+            });
+            return;
+          }
           setPortalAdsServerConsent(sessionRef, state.decision);
           // Advanced Consent Mode: gtag mirrors the confirmed
           // account decision (granted = ad cookies, else cookieless
@@ -251,6 +281,16 @@ export function AdsConsentPreferencePanel({
         }).catch(() => {
           if (cancelled || requestVersionRef.current !== requestVersion) return;
           setPortalAdsServerConsent(sessionRef, "unknown");
+          const cookieDecision = readAdsUserDataConsent();
+          if (cookieDecision !== "unknown" && mode !== "manual") {
+            // Read failed but this browser already chose: honour it
+            // silently instead of an unavailable prompt.
+            updateAdsConsent(cookieDecision === "granted");
+            if (cookieDecision !== "granted") clearAdsClickData();
+            setPhase(phaseFromDecision(cookieDecision));
+            if (mode === "initial") hideNow();
+            return;
+          }
           updateAdsConsent(false);
           clearAdsClickData();
           // A failed read is NOT "not selected": keep ad cookies off
@@ -371,6 +411,7 @@ export function AdsConsentPreferencePanel({
         if (requestVersionRef.current !== requestVersion) return;
         if (state.decision !== next) throw new Error("Consent decision was not confirmed.");
         setPortalAdsServerConsent(sessionRef, state.decision);
+        setAdsUserDataConsent(state.decision);
         updateAdsConsent(state.decision === "granted");
         if (state.decision === "denied") clearAdsClickData();
         setPhase(phaseFromDecision(state.decision));
@@ -385,14 +426,25 @@ export function AdsConsentPreferencePanel({
         }, CLOSE_ANIMATION_MS);
       }).catch(() => {
         if (requestVersionRef.current !== requestVersion) return;
+        // Account save failed (write surface unavailable): the
+        // explicit choice just made still stands for this browser.
+        // Persist it in the consent cookie, mirror it to gtag and
+        // close; the next portal mount retries the account sync
+        // from the cookie instead of prompting again.
         setPortalAdsServerConsent(sessionRef, "unknown");
-        updateAdsConsent(false);
+        setAdsUserDataConsent(next);
+        updateAdsConsent(next === "granted");
         if (next === "denied") clearAdsClickData();
-        // Keep the previous confirmed phase and the current choice;
-        // the user can simply retry.
-        setMessage(zh
-          ? "保存失败，请重试。广告 Cookie 保持关闭，仅发送匿名衡量信号。"
-          : "Saving failed. Please retry. Ad cookies stay off; only anonymous measurement pings are sent.");
+        setPhase(phaseFromDecision(next));
+        setEditing(false);
+        manualOpenRef.current = false;
+        setVisibility("closing");
+        if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = window.setTimeout(() => {
+          closeTimerRef.current = null;
+          setVisibility("hidden");
+          setDetailsOpen(false);
+        }, CLOSE_ANIMATION_MS);
       }).finally(() => {
         if (requestVersionRef.current === requestVersion) {
           pendingConsentWriteRef.current = false;

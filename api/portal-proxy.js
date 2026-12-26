@@ -339,12 +339,16 @@ export function createPortalApiProxyHandler({
     const method = String(req?.method || "GET").toUpperCase();
     const requestHost = normalizedHost(readHeader(req, "host"));
     // Preview deployments accept only their deployment or branch host.
-    // Production accepts only the project's stable production domain; do not
-    // trust a branch alias or arbitrary deployment URL in the production env.
+    // Production accepts only the project's stable production domain
+    // plus portal.flinkvpn.com, where this desktop app is served
+    // under /web (its same-origin BFF calls use the /web/api prefix so
+    // they reach this project instead of the mobile portal project
+    // that owns the root /api surface); do not trust a branch alias
+    // or arbitrary deployment URL in the production env.
     const configuredHosts = env.VERCEL_ENV === "preview"
       ? [env.VERCEL_URL, env.VERCEL_BRANCH_URL]
       : env.VERCEL_ENV === "production"
-        ? [env.VERCEL_PROJECT_PRODUCTION_URL]
+        ? [env.VERCEL_PROJECT_PRODUCTION_URL, "portal.flinkvpn.com"]
         : [];
     const allowedHosts = new Set(configuredHosts.map(normalizedHost).filter(Boolean));
 
