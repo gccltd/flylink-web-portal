@@ -82,7 +82,9 @@ test('P1-01: logged-out first load fetches only the entry JS, no lazy view code'
   // Cashier redesign + brand icons + order-details placement flip
   // (2026-12-25) carried the measured first load to 756,417 B;
   // line moves to 758 KB.
-  expect(jsBytes).toBeLessThan(758_000);
+  // Ads-consent no-second-prompt + /web/api BFF routing (2026-12-26)
+  // added ~2.1 KB entry code (measured 758,550 B); line moves to 760 KB.
+  expect(jsBytes).toBeLessThan(760_000);
   const initialJs = [...jsBodies.values()].join('\n');
   for (const [view, marker] of Object.entries(LAZY_VIEW_MARKERS)) {
     expect(initialJs, `lazy view chunk leaked into first load: ${view}`).not.toContain(marker);
