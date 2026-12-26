@@ -337,7 +337,15 @@ export function createPortalApiProxyHandler({
 } = {}) {
   return async function portalApiProxy(req, res) {
     const method = String(req?.method || "GET").toUpperCase();
-    const requestHost = normalizedHost(readHeader(req, "host"));
+    // Served under portal.flinkvpn.com/web via a cross-project
+    // rewrite, the function sees the deployment host; the original
+    // host rides in x-forwarded-host. Only the two known product
+    // hosts may claim it.
+    const forwardedHost = normalizedHost(readHeader(req, "x-forwarded-host"));
+    const requestHost = forwardedHost === "portal.flinkvpn.com"
+      || forwardedHost === "web.flinkvpn.com"
+      ? forwardedHost
+      : normalizedHost(readHeader(req, "host"));
     // Preview deployments accept only their deployment or branch host.
     // Production accepts only the project's stable production domain
     // plus portal.flinkvpn.com, where this desktop app is served
@@ -348,7 +356,7 @@ export function createPortalApiProxyHandler({
     const configuredHosts = env.VERCEL_ENV === "preview"
       ? [env.VERCEL_URL, env.VERCEL_BRANCH_URL]
       : env.VERCEL_ENV === "production"
-        ? [env.VERCEL_PROJECT_PRODUCTION_URL, "portal.flinkvpn.com"]
+        ? [env.VERCEL_PROJECT_PRODUCTION_URL, "portal.flinkvpn.com", "web.flinkvpn.com"]
         : [];
     const allowedHosts = new Set(configuredHosts.map(normalizedHost).filter(Boolean));
 
