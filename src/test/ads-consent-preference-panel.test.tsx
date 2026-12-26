@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AdsConsentPreferencePanel } from "../features/ads-consent-preference-panel";
+import { AdsConsentPreferencePanel, writeAdsConsentHandoff } from "../features/ads-consent-preference-panel";
 import {
   clearAdsClickData,
   clearPortalAdsServerConsent,
@@ -83,6 +83,7 @@ describe("Ads consent preference panel", () => {
 
   test("Portal unknown with a granted site cookie adopts it without a second prompt and syncs to the account", async () => {
     expect(setAdsUserDataConsent("granted")).toBe(true);
+    writeAdsConsentHandoff("granted");
     const client: PortalAdsConsentClient = {
       getConsent: vi.fn(async () => consentState("unknown")),
       setConsent: vi.fn(async () => consentState("granted"))
@@ -198,8 +199,8 @@ describe("Ads consent preference panel", () => {
       expect(readPortalAdsClickForPurchase(sessionRef)).toBeNull();
       await waitFor(() => expect(client.getConsent).toHaveBeenCalledTimes(2));
       expect(window.sessionStorage.getItem(PORTAL_ADS_CLICK_STORAGE_KEY)).toBeNull();
-      // Portal revalidation never writes the independent site preference.
-      expect(readAdsUserDataConsent()).toBe("granted");
+      // Confirmed account decision syncs back to the site cookie.
+      expect(readAdsUserDataConsent()).toBe("denied");
       // A confirmed decision never auto-prompts.
       expect(screen.queryByText("隐私与 Cookie")).toBeNull();
     }

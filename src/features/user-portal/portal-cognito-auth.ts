@@ -445,7 +445,7 @@ function isAllowedReadPath(path: string): boolean {
 export function portalBffPath(path: string): string {
   if (typeof window !== "undefined"
     && window.location.hostname === "portal.flinkvpn.com"
-    && window.location.pathname.startsWith("/web")) {
+    && (window.location.pathname === "/web" || window.location.pathname.startsWith("/web/"))) {
     return `/web${path}`;
   }
   return path;

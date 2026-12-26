@@ -30,6 +30,7 @@ import {
   PORTAL_ASSISTANT_PATH,
   PORTAL_GIFTCARD_MY_GIFTS_PATH,
   portalAssistantFetch,
+  portalBffPath,
   portalGiftcardMyGiftsFetch,
   portalReadFetch,
   portalWriteFetch,
@@ -1052,7 +1053,7 @@ export function createHttpUserPortalClient(
     giftcard: createPortalGiftcardClient({
       fetchFn: subClientFetch,
       // Public face previews have neither a session nor an authenticated write route.
-      previewFetch: options.fetchFn ?? fetch,
+      previewFetch: (input, init) => (options.fetchFn ?? fetch)(portalBffPath(String(input)), init),
     }),
     support: createPortalSupportClient({ fetchFn: subClientFetch }),
     recharge: createPortalRechargeClient({
