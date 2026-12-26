@@ -62,6 +62,17 @@ function consentState(granted: boolean) {
   };
 }
 
+// Official gtag.js stub shape: entries must be `arguments` objects.
+// gtag.js ignores plain arrays pushed to dataLayer, so an arrow stub
+// spreading rest args into an array silently drops every command
+// (consent, config and conversions alike).
+function createGtagStub(w: GtagWindow): (...args: unknown[]) => void {
+  return function gtagStub() {
+    // eslint-disable-next-line prefer-rest-params -- gtag.js requires the arguments object itself
+    w.dataLayer!.push(arguments);
+  };
+}
+
 export function initAdsGtag(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as GtagWindow;
@@ -71,13 +82,13 @@ export function initAdsGtag(): boolean {
     // track calls throw on a missing gtag.
     if (!w.gtag) {
       w.dataLayer = w.dataLayer ?? [];
-      w.gtag = (...args: unknown[]) => { w.dataLayer!.push(args); };
+      w.gtag = createGtagStub(w);
       w.gtag("consent", "update", consentState(appliedConsent ?? false));
     }
     return true;
   }
   w.dataLayer = w.dataLayer ?? [];
-  w.gtag = w.gtag ?? ((...args: unknown[]) => { w.dataLayer!.push(args); });
+  w.gtag = w.gtag ?? createGtagStub(w);
   // Advanced Consent Mode order: denied default BEFORE js/config so
   // the very first ping is cookieless, then redaction + URL
   // passthrough, then a granted update only if consent already
