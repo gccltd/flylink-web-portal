@@ -29,6 +29,25 @@ function errorText(error: unknown): string {
 
 const CJK = /[\u3400-\u9fff]/;
 
+/** True when Cognito refused the call for exceeding its attempt limit
+ *  (ForgotPassword + ConfirmForgotPassword share one per-account
+ *  quota), or when an already-mapped limit message comes back from
+ *  the HTTP client layer. Used to start the local 15-minute pause. */
+export function isPortalAuthLimitError(error: unknown): boolean {
+  const text = errorText(error).toLowerCase();
+  return text.includes("limitexceededexception")
+    || text.includes("toomanyfailedattemptsexception")
+    || text.includes("toomanyrequestsexception")
+    || text.includes("attempt limit exceeded")
+    || text.includes("操作次数过多")
+    || text.includes("share one attempt limit");
+}
+
+export const PORTAL_FORGOT_LIMIT_MESSAGE = {
+  zh: "操作次数过多：发送验证码和验证验证码共用次数限额，可能需要等待约 1 小时后再试。等待期间请勿连续点击；重置成功前，旧密码仍可登录。",
+  en: "Too many attempts: sending and verifying codes share one attempt limit, so you may need to wait about 1 hour before trying again. Please do not keep clicking while you wait; your old password still works until the reset succeeds.",
+} as const;
+
 export function portalAuthErrorMessage(
   error: unknown,
   locale: PortalAuthErrorLocale,
@@ -40,6 +59,15 @@ export function portalAuthErrorMessage(
   const zh = locale === "zh";
   const pick = (zhText: string, enText: string) => (zh ? zhText : enText);
 
+  // Attempt-limit refusals. On the forgot-password chain this is the
+  // shared send/verify quota (may take ~1 hour to recover), NOT a
+  // 15-minute account lockout -- never promise that here.
+  if (isPortalAuthLimitError(error)
+    || (context === "forgot"
+      && (text.includes("password attempts exceeded") || text.includes("too many failed attempts")))) {
+    if (context === "forgot") return pick(PORTAL_FORGOT_LIMIT_MESSAGE.zh, PORTAL_FORGOT_LIMIT_MESSAGE.en);
+    return pick("操作过于频繁，请稍后再试。", "Too many attempts. Please try again later.");
+  }
   if (text.includes("password attempts exceeded") || text.includes("too many failed attempts")) {
     return pick(
       "密码尝试次数过多，账号已暂时锁定，请等待 15 分钟后再试。",
@@ -72,18 +100,44 @@ export function portalAuthErrorMessage(
     (text.includes("codemismatchexception") && !text.includes("expiredcodeexception"))
     || text.includes("invalid verification code")
   ) {
+    if (context === "forgot") {
+      return pick(
+        "验证码不正确，请使用最新一封邮件里的验证码核对后重试；输错也会占用次数，请勿连续点击。",
+        "The verification code is incorrect. Use the code from the latest email and check it before retrying; wrong entries also use up attempts, so please do not keep clicking.",
+      );
+    }
     return pick(
       "验证码不正确，请核对后重试。",
       "The verification code is incorrect. Check it and try again.",
     );
   }
   if (text.includes("expiredcodeexception") || text.includes("code has expired") || text.includes("expired code")) {
+    if (context === "forgot") {
+      return pick(
+        "验证码已过期，请重新发送，并使用最新一封邮件里的验证码。",
+        "The verification code has expired. Request a new one and use the code from the latest email.",
+      );
+    }
     return pick(
       "验证码已过期，请重新发送。",
       "The verification code has expired. Request a new one.",
     );
   }
-  if (text.includes("invalidpasswordexception")) {
+  if (text.includes("invalidpasswordexception")
+    || text.includes("passwordhistory")
+    || text.includes("used recently")
+    || text.includes("previously used")
+    || text.includes("最近使用过的密码")) {
+    // Cognito reports password-history reuse as InvalidPasswordException
+    // with a "used recently" message; only claim history when that
+    // detail is actually present, otherwise state the plain rule.
+    if (text.includes("used recently") || text.includes("previously used")
+      || text.includes("passwordhistory") || text.includes("最近使用过的密码")) {
+      return pick(
+        "新密码不能与最近使用过的密码相同，请换一个新密码。",
+        "The new password cannot be one you used recently. Choose a different password.",
+      );
+    }
     return pick(
       "密码不符合要求：至少 8 位，包含大写字母、数字和符号。",
       "Password must be at least 8 characters with an uppercase letter, a number, and a symbol.",
@@ -122,12 +176,7 @@ export function portalAuthErrorMessage(
       "Incorrect email or password. Check both and try again.",
     );
   }
-  if (
-    text.includes("limitexceededexception")
-    || text.includes("toomanyrequestsexception")
-    || text.includes("too many requests")
-    || text.includes("rate_limited")
-  ) {
+  if (text.includes("too many requests") || text.includes("rate_limited")) {
     return pick("操作过于频繁，请稍后再试。", "Too many attempts. Please try again later.");
   }
   if (text.includes("invalidparameterexception")) {
@@ -161,7 +210,7 @@ export function portalAuthErrorMessage(
   }
 
   const message = error instanceof Error ? error.message.trim() : "";
-  if (message) {
+  if (message && !message.startsWith("cognito_")) {
     // Already-localized copy passes through; raw text in the wrong
     // language never reaches the page.
     if (zh && CJK.test(message)) return message;

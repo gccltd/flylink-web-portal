@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { portalAuthErrorMessage } from "../features/user-portal/portal-auth-errors";
+import { isPortalAuthLimitError, portalAuthErrorMessage } from "../features/user-portal/portal-auth-errors";
 
 function cognitoError(name: string, message: string) {
   const error = new Error(message);
@@ -35,7 +35,7 @@ describe("portalAuthErrorMessage", () => {
     expect(portalAuthErrorMessage(
       cognitoError("ExpiredCodeException", "Invalid code provided, please request a code again."),
       "zh", "失败。", "forgot",
-    )).toBe("验证码已过期，请重新发送。");
+    )).toBe("验证码已过期，请重新发送，并使用最新一封邮件里的验证码。");
   });
 
   it("maps security-check and network failures", () => {
@@ -50,6 +50,44 @@ describe("portalAuthErrorMessage", () => {
       .toBe("登录失败，请稍后重试。");
     expect(portalAuthErrorMessage(new Error("验证码发送失败，请稍后重试。"), "en", "Could not send the code.", "forgot"))
       .toBe("Could not send the code.");
+  });
+
+  it("forgot attempt-limit explains the shared quota, ~1 hour, old password; never a 15-minute lockout", () => {
+    for (const name of ["LimitExceededException", "TooManyFailedAttemptsException", "TooManyRequestsException"]) {
+      const error = new Error(`cognito_ForgotPassword_failed:${name}`);
+      const zh = portalAuthErrorMessage(error, "zh", "失败。", "forgot");
+      expect(zh).toContain("操作次数过多");
+      expect(zh).toContain("共用次数限额");
+      expect(zh).toContain("约 1 小时");
+      expect(zh).toContain("旧密码仍可登录");
+      expect(zh).not.toContain("锁定");
+      expect(zh).not.toContain("15 分钟");
+      const en = portalAuthErrorMessage(error, "en", "Failed.", "forgot");
+      expect(en).toContain("share one attempt limit");
+      expect(en).toContain("about 1 hour");
+      expect(en).toContain("old password still works");
+      expect(isPortalAuthLimitError(error)).toBe(true);
+    }
+    // The login lockout wording stays scoped to login.
+    const login = cognitoError("NotAuthorizedException", "Password attempts exceeded");
+    expect(portalAuthErrorMessage(login, "zh", "失败。", "login")).toContain("等待 15 分钟");
+    expect(portalAuthErrorMessage(login, "zh", "失败。", "forgot")).not.toContain("锁定");
+  });
+
+  it("forgot code/password errors are distinguished without inventing a cause", () => {
+    expect(portalAuthErrorMessage(
+      new Error("cognito_ConfirmForgotPassword_failed:CodeMismatchException"),
+      "zh", "失败。", "forgot",
+    )).toContain("最新一封邮件");
+    expect(portalAuthErrorMessage(
+      new Error("cognito_ConfirmForgotPassword_failed:InvalidPasswordException:Password has been used recently. Please choose a different password."),
+      "zh", "失败。", "forgot",
+    )).toBe("新密码不能与最近使用过的密码相同，请换一个新密码。");
+    expect(portalAuthErrorMessage(
+      new Error("cognito_ConfirmForgotPassword_failed:InvalidPasswordException"),
+      "zh", "失败。", "forgot",
+    )).toContain("至少 8 位");
+    expect(isPortalAuthLimitError(new Error("cognito_ConfirmForgotPassword_failed:CodeMismatchException"))).toBe(false);
   });
 
   it("keeps current-password wording in the change-password context", () => {
