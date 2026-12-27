@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PortalChangePasswordForm,
   PortalForgotPasswordForm,
+  isPortalForgotLimitError,
   isPortalPasswordReady,
+  portalForgotErrorMessage,
 } from "../features/user-portal/portal-password-flows";
 import {
   portalCognitoChangePassword,
@@ -231,7 +233,9 @@ describe("forgot form anti-misclick guard", () => {
     const first = renderForgot();
     fireEvent.click(screen.getByRole("button", { name: "发送邮箱验证码" }));
     await waitFor(() => expect(first.onRequestCode).toHaveBeenCalledTimes(1));
-    const cooling = await screen.findByRole("button", { name: /重新发送验证码（\d+ 秒）/ });
+    const cooling = await screen.findByRole("button", { name: "重新发送验证码（冷却中）" });
+    expect(screen.getByText(/重新发送验证码（1 分 0 秒）/)).toBeTruthy();
+    expect(cooling.getAttribute("aria-live")).toBeNull();
     expect((cooling as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(cooling);
     expect(first.onRequestCode).toHaveBeenCalledTimes(1);
@@ -241,7 +245,7 @@ describe("forgot form anti-misclick guard", () => {
     // Refresh: a fresh mount for the same email is still cooling down.
     first.unmount();
     renderForgot();
-    const afterRefresh = screen.getByRole("button", { name: /重新发送验证码（\d+ 秒）/ });
+    const afterRefresh = screen.getByRole("button", { name: "重新发送验证码（冷却中）" });
     expect((afterRefresh as HTMLButtonElement).disabled).toBe(true);
     // A different email is not blocked by this email's cooldown, and
     // switching back restores it.
@@ -251,7 +255,7 @@ describe("forgot form anti-misclick guard", () => {
       .disabled).toBe(false);
     fireEvent.change(screen.getByLabelText("邮箱", { exact: true }),
       { target: { value: "A@Example.com" } });
-    expect((screen.getByRole("button", { name: /重新发送验证码（\d+ 秒）/ }) as HTMLButtonElement)
+    expect((screen.getByRole("button", { name: "重新发送验证码（冷却中）" }) as HTMLButtonElement)
       .disabled).toBe(true);
   });
 
@@ -299,18 +303,21 @@ describe("forgot form anti-misclick guard", () => {
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "发送邮箱验证码" }));
-    expect(await screen.findByText(/本地已暂停发送和提交，还剩 1[45]:\d\d/)).toBeTruthy();
+    expect(await screen.findByText(/本地已暂停发送和提交，还剩 1[45] 分 \d+ 秒/)).toBeTruthy();
     expect(screen.getAllByText(/旧密码仍可登录/).length).toBeGreaterThan(0);
-    expect((screen.getByRole("button", { name: /请等待 .* 后再发送/ }) as HTMLButtonElement)
+    const blockedNotice = screen.getByText(/还剩 1[45] 分/).closest("div");
+    expect(blockedNotice?.getAttribute("role")).toBeNull();
+    expect(screen.getByText(/本地已暂停发送和提交约 15 分钟/).className).toContain("sr-only");
+    expect((screen.getByRole("button", { name: "发送已暂停，请等待后再发送" }) as HTMLButtonElement)
       .disabled).toBe(true);
-    expect((screen.getByRole("button", { name: /重置密码（请等待/ }) as HTMLButtonElement)
+    expect((screen.getByRole("button", { name: "重置密码（已暂停，请等待）" }) as HTMLButtonElement)
       .disabled).toBe(true);
     const stored = JSON.parse(window.localStorage.getItem(guardKey) ?? "{}");
     expect(stored["a@example.com"].blockedUntil).toBeGreaterThan(Date.now() + 14 * 60_000);
     first.unmount();
     renderForgot();
-    expect(screen.getByText(/本地已暂停发送和提交/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: /重置密码（请等待/ }) as HTMLButtonElement)
+    expect(screen.getAllByText(/本地已暂停发送和提交/).length).toBeGreaterThan(0);
+    expect((screen.getByRole("button", { name: "重置密码（已暂停，请等待）" }) as HTMLButtonElement)
       .disabled).toBe(true);
   });
 
@@ -328,7 +335,7 @@ describe("forgot form anti-misclick guard", () => {
     expect(onConfirmReset).toHaveBeenCalledTimes(1);
     expect((screen.getByLabelText("邮箱验证码", { exact: true }) as HTMLInputElement).value).toBe("123456");
     expect((screen.getByLabelText("新密码", { exact: true }) as HTMLInputElement).value).toBe("NewPass1!");
-    expect((screen.getByRole("button", { name: /重置密码（请等待/ }) as HTMLButtonElement)
+    expect((screen.getByRole("button", { name: "重置密码（已暂停，请等待）" }) as HTMLButtonElement)
       .disabled).toBe(true);
     cleanup();
     window.localStorage.setItem(guardKey, JSON.stringify({
@@ -357,5 +364,154 @@ describe("forgot form anti-misclick guard", () => {
     expect((screen.getByLabelText("Email code", { exact: true }) as HTMLInputElement).value).toBe("123456");
     expect((screen.getByRole("button", { name: "Send email code" }) as HTMLButtonElement)
       .disabled).toBe(false);
+  });
+});
+
+describe("forgot anti-enumeration (http client + form)", () => {
+  const guardKey = "portal-forgot-password-guard-v1";
+
+  it("send: unregistered and unconfirmed both resolve like a normal send", async () => {
+    for (const name of ["UserNotFoundException", "UserNotConfirmedException"]) {
+      const client = createHttpUserPortalClient({
+        cognitoLoginEnabled: true,
+        cognitoForgotPassword: async () => {
+          throw new Error(`cognito_ForgotPassword_failed:${name}`);
+        },
+      });
+      await expect(client.requestPasswordReset?.({ email: "ghost@example.com" }))
+        .resolves.toBeUndefined();
+    }
+  });
+
+  it("confirm: unregistered/unconfirmed look exactly like a wrong code, no revealing code", async () => {
+    for (const name of ["UserNotFoundException", "UserNotConfirmedException"]) {
+      const client = createHttpUserPortalClient({
+        cognitoLoginEnabled: true,
+        cognitoConfirmForgotPassword: async () => {
+          throw new Error(`cognito_ConfirmForgotPassword_failed:${name}`);
+        },
+      });
+      const err = await client.confirmPasswordReset?.({
+        email: "ghost@example.com", code: "123456", newPassword: "NewPass1!",
+      }).catch((e: unknown) => e) as Error & { code?: string };
+      expect(err.message).toContain("验证码不正确");
+      expect(err.message).not.toContain("尚未注册");
+      expect(err.message).not.toContain("尚未验证");
+      expect(err.code).toBe("CodeMismatchException");
+      // Form layer, both locales, same indistinct copy.
+      expect(portalForgotErrorMessage(err, "zh", "失败。")).toContain("验证码不正确");
+      expect(portalForgotErrorMessage(err, "en", "Failed.")).toContain("verification code is incorrect");
+      expect(portalForgotErrorMessage(
+        new Error(`cognito_ConfirmForgotPassword_failed:${name}`), "zh", "失败。",
+      )).toContain("验证码不正确");
+      expect(portalForgotErrorMessage(
+        new Error(`cognito_ConfirmForgotPassword_failed:${name}`), "en", "Failed.",
+      )).not.toMatch(/not registered|not verified|no account/i);
+    }
+  });
+
+  it("form: send to unregistered/unconfirmed shows the same sent notice (zh+en)", async () => {
+    for (const locale of ["zh", "en"] as const) {
+      const client = createHttpUserPortalClient({
+        cognitoLoginEnabled: true,
+        cognitoForgotPassword: async () => {
+          throw new Error("cognito_ForgotPassword_failed:UserNotConfirmedException");
+        },
+        cognitoConfirmForgotPassword: async () => {
+          throw new Error("cognito_ConfirmForgotPassword_failed:UserNotFoundException");
+        },
+      });
+      render(<PortalForgotPasswordForm locale={locale} initialEmail="ghost@example.com"
+        onRequestCode={(email) => client.requestPasswordReset!({ email })}
+        onConfirmReset={(input) => client.confirmPasswordReset!(input)}
+        onBackToLogin={() => undefined} />);
+      fireEvent.click(screen.getByRole("button", {
+        name: locale === "zh" ? "发送邮箱验证码" : "Send email code",
+      }));
+      expect(await screen.findByText(locale === "zh" ? /如果该邮箱已注册/ : /If this email is registered/))
+        .toBeTruthy();
+      fireEvent.change(screen.getByLabelText(locale === "zh" ? "邮箱验证码" : "Email code", { exact: true }),
+        { target: { value: "123456" } });
+      fireEvent.change(screen.getByLabelText(locale === "zh" ? "新密码" : "New password", { exact: true }),
+        { target: { value: "NewPass1!" } });
+      fireEvent.change(screen.getByLabelText(locale === "zh" ? "确认新密码" : "Confirm new password", { exact: true }),
+        { target: { value: "NewPass1!" } });
+      fireEvent.click(screen.getByRole("button", {
+        name: locale === "zh" ? "重置密码" : "Reset password",
+      }));
+      expect(await screen.findByText(locale === "zh" ? /验证码不正确/ : /verification code is incorrect/))
+        .toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/尚未注册|尚未验证|not registered|not verified/i);
+      cleanup();
+      window.localStorage.clear();
+    }
+  });
+
+  it("forgot wrapper: limit/history/expired copy, limit detection", () => {
+    const limit = new Error("cognito_ForgotPassword_failed:TooManyFailedAttemptsException");
+    expect(isPortalForgotLimitError(limit)).toBe(true);
+    const zh = portalForgotErrorMessage(limit, "zh", "失败。");
+    expect(zh).toContain("共用次数限额");
+    expect(zh).toContain("约 1 小时");
+    expect(zh).not.toContain("锁定");
+    expect(portalForgotErrorMessage(limit, "en", "Failed.")).toContain("share one attempt limit");
+    expect(portalForgotErrorMessage(
+      new Error("cognito_ConfirmForgotPassword_failed:ExpiredCodeException"), "zh", "失败。",
+    )).toContain("最新一封邮件");
+    expect(portalForgotErrorMessage(
+      new Error("cognito_ConfirmForgotPassword_failed:InvalidPasswordException:Password has been used recently."),
+      "zh", "失败。",
+    )).toContain("最近使用过的密码");
+    expect(isPortalForgotLimitError(new Error("cognito_x_failed:CodeMismatchException"))).toBe(false);
+  });
+
+  it("non-limit send failure starts a short cooldown", async () => {
+    const onRequestCode = vi.fn(async () => { throw new Error("network down"); });
+    render(<PortalForgotPasswordForm locale="zh" initialEmail="a@example.com"
+      onRequestCode={onRequestCode} onConfirmReset={async () => undefined}
+      onBackToLogin={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "发送邮箱验证码" }));
+    const cooling = await screen.findByRole("button", { name: "重新发送验证码（冷却中）" });
+    expect((cooling as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/重新发送验证码（10 秒）/)).toBeTruthy();
+    const stored = JSON.parse(window.localStorage.getItem(guardKey) ?? "{}");
+    expect(stored["a@example.com"].cooldownUntil).toBeLessThanOrEqual(Date.now() + 10_000);
+    expect(stored["a@example.com"].lastSentAt).toBeUndefined();
+  });
+
+  it("another tab's pause is honoured on send/submit (storage re-read + event)", async () => {
+    const onRequestCode = vi.fn(async () => undefined);
+    const onConfirmReset = vi.fn(async () => undefined);
+    render(<PortalForgotPasswordForm locale="zh" initialEmail="a@example.com"
+      onRequestCode={onRequestCode} onConfirmReset={onConfirmReset}
+      onBackToLogin={() => undefined} />);
+    // Simulate another tab writing a pause after this tab mounted.
+    window.localStorage.setItem(guardKey, JSON.stringify({
+      "a@example.com": { blockedUntil: Date.now() + 15 * 60_000 },
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "发送邮箱验证码" }));
+    expect(onRequestCode).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "发送已暂停，请等待后再发送" })).toBeTruthy();
+    // Storage event syncs a cleared guard back to enabled.
+    window.localStorage.removeItem(guardKey);
+    fireEvent(window, new StorageEvent("storage", { key: guardKey }));
+    expect((await screen.findByRole("button", { name: "发送邮箱验证码" }) as HTMLButtonElement)
+      .disabled).toBe(false);
+  });
+
+  it("tampered far-future timestamps are clamped; expired entries written back cleaned", async () => {
+    window.localStorage.setItem(guardKey, JSON.stringify({
+      "a@example.com": { blockedUntil: Date.now() + 365 * 24 * 3600_000 },
+      "old@example.com": { lastSentAt: Date.now() - 2 * 3600_000, cooldownUntil: Date.now() - 1000 },
+    }));
+    render(<PortalForgotPasswordForm locale="zh" initialEmail="a@example.com"
+      onRequestCode={async () => undefined} onConfirmReset={async () => undefined}
+      onBackToLogin={() => undefined} />);
+    // Clamped to the 15-minute pause, not a year.
+    expect(screen.getByText(/还剩 1[45] 分 \d+ 秒/)).toBeTruthy();
+    await waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(guardKey) ?? "{}");
+      expect(stored["old@example.com"]).toBeUndefined();
+    });
   });
 });

@@ -1008,16 +1008,25 @@ export function createHttpUserPortalClient(
     // Preserve the Cognito exception name (+ history detail) on
     // error.code so the form layer can localize zh/en and detect
     // attempt-limit refusals; the message itself stays plain zh.
-    const mapped = (zhMessage: string): Error => {
+    const mapped = (zhMessage: string, forceCode?: string): Error => {
       const err = portalError(zhMessage) as Error & { code?: string };
-      const type = /([A-Za-z]+Exception)/.exec(message)?.[1];
-      if (type) {
+      const type = forceCode ?? /([A-Za-z]+Exception)/.exec(message)?.[1];
+      // Anti-enumeration: in the forgot context an unregistered or
+      // unconfirmed email must carry no code the form could use to
+      // tell it apart from a wrong code.
+      if (type && !(context === "forgot"
+        && (type === "UserNotFoundException" || type === "UserNotConfirmedException"))) {
         err.code = /used recently|previously used/i.test(message)
           ? `${type} used recently`
           : type;
       }
       return err;
     };
+    if (context === "forgot"
+      && (message.includes("UserNotFoundException")
+        || message.includes("UserNotConfirmedException"))) {
+      return mapped("验证码不正确，请核对后重试。", "CodeMismatchException");
+    }
     if (message.includes("LimitExceededException")
       || message.includes("TooManyFailedAttemptsException")
       || message.includes("TooManyRequestsException")) {
@@ -1029,14 +1038,10 @@ export function createHttpUserPortalClient(
         : "操作过于频繁，请稍后再试。");
     }
     if (message.includes("CodeMismatchException")) {
-      return mapped(context === "forgot"
-        ? "验证码不正确，请使用最新一封邮件里的验证码核对后重试；输错也会占用次数，请勿连续点击。"
-        : "验证码不正确，请核对后重试。");
+      return mapped("验证码不正确，请核对后重试。");
     }
     if (message.includes("ExpiredCodeException")) {
-      return mapped(context === "forgot"
-        ? "验证码已过期，请重新发送，并使用最新一封邮件里的验证码。"
-        : "验证码已过期，请重新发送。");
+      return mapped("验证码已过期，请重新发送。");
     }
     if (message.includes("InvalidPasswordException")) {
       if (/used recently|previously used/i.test(message)) {
@@ -1623,9 +1628,11 @@ export function createHttpUserPortalClient(
       try {
         await cognitoForgotPassword(email);
       } catch (error) {
-        // Do not reveal whether the account exists.
+        // Do not reveal whether the account exists or is verified:
+        // both get the same outward "code sent" result.
         const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("UserNotFoundException")) return;
+        if (message.includes("UserNotFoundException")
+          || message.includes("UserNotConfirmedException")) return;
         throw passwordFlowError(error, "验证码发送失败，请稍后重试。");
       }
     },
