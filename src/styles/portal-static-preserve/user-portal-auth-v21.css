@@ -401,6 +401,16 @@
   padding: 10px 14px;
 }
 
+/* Always-visible field hints on the forgot-password form (no hover
+   tooltips to discover, nothing overlapping the buttons). */
+.auth-v21 .portal-field-hint {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--auth-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .auth-v21 .portal-login-notice {
   margin: 16px 0 0;
   border: 1px solid #bcd6ff;

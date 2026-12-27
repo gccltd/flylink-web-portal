@@ -40,7 +40,21 @@ export function portalAuthErrorMessage(
   const zh = locale === "zh";
   const pick = (zhText: string, enText: string) => (zh ? zhText : enText);
 
+  // Anti-enumeration on the forgot-password chain: an unregistered
+  // or unconfirmed email must be indistinguishable from a wrong
+  // code, never "not registered" / "not verified" (the HTTP layer
+  // also swallows/strips these; this is the second line of defence).
+  if (context === "forgot"
+    && /usernot(found|confirmed)|user (does not exist|is not confirmed)/.test(text)) {
+    return pick(
+      "验证码不正确，请核对后重试。",
+      "The verification code is incorrect. Check it and try again.",
+    );
+  }
   if (text.includes("password attempts exceeded") || text.includes("too many failed attempts")) {
+    if (context === "forgot") {
+      return pick("操作过于频繁，请稍后再试。", "Too many attempts. Please try again later.");
+    }
     return pick(
       "密码尝试次数过多，账号已暂时锁定，请等待 15 分钟后再试。",
       "Too many password attempts. This account is temporarily locked; please wait 15 minutes and try again.",
@@ -161,7 +175,7 @@ export function portalAuthErrorMessage(
   }
 
   const message = error instanceof Error ? error.message.trim() : "";
-  if (message) {
+  if (message && !message.startsWith("cognito_")) {
     // Already-localized copy passes through; raw text in the wrong
     // language never reaches the page.
     if (zh && CJK.test(message)) return message;

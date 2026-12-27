@@ -999,19 +999,63 @@ export function createHttpUserPortalClient(
     return { ...readCookieSession(session), authMode: mode };
   }
 
-  function passwordFlowError(error: unknown, fallback: string): Error {
+  function passwordFlowError(
+    error: unknown,
+    fallback: string,
+    context: "forgot" | "changePassword" = "forgot",
+  ): Error {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("LimitExceededException") || message.includes("TooManyRequestsException")) {
-      return portalError("操作过于频繁，请稍后再试。");
+    // Preserve the Cognito exception name (+ history detail) on
+    // error.code so the form layer can localize zh/en and detect
+    // attempt-limit refusals; the message itself stays plain zh.
+    const mapped = (zhMessage: string, forceCode?: string): Error => {
+      const err = portalError(zhMessage) as Error & { code?: string };
+      const type = forceCode ?? /([A-Za-z]+Exception)/.exec(message)?.[1];
+      // Anti-enumeration: in the forgot context an unregistered or
+      // unconfirmed email must carry no code the form could use to
+      // tell it apart from a wrong code.
+      if (type && !(context === "forgot"
+        && (type === "UserNotFoundException" || type === "UserNotConfirmedException"))) {
+        err.code = /used recently|previously used/i.test(message)
+          ? `${type} used recently`
+          : type;
+      }
+      return err;
+    };
+    if (context === "forgot"
+      && (message.includes("UserNotFoundException")
+        || message.includes("UserNotConfirmedException"))) {
+      return mapped("验证码不正确，请核对后重试。", "CodeMismatchException");
     }
-    if (message.includes("CodeMismatchException")) return portalError("验证码不正确，请核对后重试。");
-    if (message.includes("ExpiredCodeException")) return portalError("验证码已过期，请重新发送。");
+    if (message.includes("LimitExceededException")
+      || message.includes("TooManyFailedAttemptsException")
+      || message.includes("TooManyRequestsException")) {
+      // ForgotPassword + ConfirmForgotPassword share one per-account
+      // quota that can take ~1 hour to recover; say so plainly and
+      // note the old password still works until the reset succeeds.
+      return mapped(context === "forgot"
+        ? "操作次数过多：发送验证码和验证验证码共用次数限额，可能需要等待约 1 小时后再试。等待期间请勿连续点击；重置成功前，旧密码仍可登录。"
+        : "操作过于频繁，请稍后再试。");
+    }
+    if (message.includes("CodeMismatchException")) {
+      return mapped("验证码不正确，请核对后重试。");
+    }
+    if (message.includes("ExpiredCodeException")) {
+      return mapped("验证码已过期，请重新发送。");
+    }
     if (message.includes("InvalidPasswordException")) {
-      return portalError("新密码不符合要求：至少 8 位，包含大写字母、数字和符号。");
+      if (/used recently|previously used/i.test(message)) {
+        return mapped("新密码不能与最近使用过的密码相同，请换一个新密码。");
+      }
+      return mapped("新密码不符合要求：至少 8 位，包含大写字母、数字和符号。");
     }
-    if (message.includes("NotAuthorizedException")) return portalError("当前密码不正确。");
-    if (message.includes("UserNotConfirmedException")) return portalError("邮箱尚未验证，请先完成注册验证。");
-    return portalError(fallback);
+    if (message.includes("NotAuthorizedException")) {
+      return mapped(context === "changePassword"
+        ? "当前密码不正确。"
+        : "验证码不正确或已过期，请重新发送后再试。");
+    }
+    if (message.includes("UserNotConfirmedException")) return mapped("邮箱尚未验证，请先完成注册验证。");
+    return mapped(fallback);
   }
 
   return {
@@ -1584,9 +1628,11 @@ export function createHttpUserPortalClient(
       try {
         await cognitoForgotPassword(email);
       } catch (error) {
-        // Do not reveal whether the account exists.
+        // Do not reveal whether the account exists or is verified:
+        // both get the same outward "code sent" result.
         const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("UserNotFoundException")) return;
+        if (message.includes("UserNotFoundException")
+          || message.includes("UserNotConfirmedException")) return;
         throw passwordFlowError(error, "验证码发送失败，请稍后重试。");
       }
     },
@@ -1615,7 +1661,7 @@ export function createHttpUserPortalClient(
         await cognitoChangePassword(await cognitoAccessToken(), currentPassword, newPassword);
       } catch (error) {
         if (error instanceof Error && error.message.includes("登录状态已失效")) throw error;
-        throw passwordFlowError(error, "修改密码失败，请稍后重试。");
+        throw passwordFlowError(error, "修改密码失败，请稍后重试。", "changePassword");
       }
     },
 

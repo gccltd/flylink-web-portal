@@ -52,6 +52,45 @@ describe("portalAuthErrorMessage", () => {
       .toBe("Could not send the code.");
   });
 
+  it("forgot context never reveals unregistered/unconfirmed (anti-enumeration)", () => {
+    for (const name of ["UserNotFoundException", "UserNotConfirmedException"]) {
+      const error = new Error(`cognito_ConfirmForgotPassword_failed:${name}`);
+      const zh = portalAuthErrorMessage(error, "zh", "失败。", "forgot");
+      expect(zh).toBe("验证码不正确，请核对后重试。");
+      expect(zh).not.toContain("尚未注册");
+      expect(zh).not.toContain("尚未验证");
+      const en = portalAuthErrorMessage(error, "en", "Failed.", "forgot");
+      expect(en).toBe("The verification code is incorrect. Check it and try again.");
+      // Even if a code property rides along, forgot stays suppressed.
+      const withCode = new Error("验证码不正确") as Error & { code?: string };
+      withCode.code = name;
+      expect(portalAuthErrorMessage(withCode, "zh", "失败。", "forgot"))
+        .toBe("验证码不正确，请核对后重试。");
+    }
+    // Login/register keep their existing guidance.
+    expect(portalAuthErrorMessage(
+      cognitoError("UserNotFoundException", "User does not exist."), "zh", "失败。", "login",
+    )).toContain("尚未注册");
+  });
+
+  it("limit mapping stays scoped: login/register/secondFactor unchanged", () => {
+    const limit = new Error("cognito_ForgotPassword_failed:LimitExceededException");
+    for (const context of ["login", "register", "secondFactor"] as const) {
+      expect(portalAuthErrorMessage(limit, "zh", "失败。", context))
+        .toBe("操作过于频繁，请稍后再试。");
+    }
+    // TooManyFailedAttemptsException outside forgot is not remapped
+    // to the forgot shared-quota copy.
+    const failed = new Error("cognito_x_failed:TooManyFailedAttemptsException");
+    expect(portalAuthErrorMessage(failed, "zh", "失败，请稍后重试。", "login"))
+      .toBe("失败，请稍后重试。");
+    // Login lockout wording remains; forgot never promises it.
+    const login = cognitoError("NotAuthorizedException", "Password attempts exceeded");
+    expect(portalAuthErrorMessage(login, "zh", "失败。", "login")).toContain("等待 15 分钟");
+    expect(portalAuthErrorMessage(login, "zh", "失败。", "forgot")).not.toContain("锁定");
+    expect(portalAuthErrorMessage(login, "zh", "失败。", "forgot")).not.toContain("15 分钟");
+  });
+
   it("keeps current-password wording in the change-password context", () => {
     const error = cognitoError("NotAuthorizedException", "Incorrect username or password.");
     expect(portalAuthErrorMessage(error, "zh", "失败。", "changePassword"))

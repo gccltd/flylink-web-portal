@@ -166,7 +166,15 @@ async function cognitoApi(
   });
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
-    throw new Error(`cognito_${target}_failed:${String(payload.__type ?? response.status)}`);
+    // Keep Cognito's message detail after the exception type: some
+    // distinctions (e.g. password-history reuse vs. password rule,
+    // both InvalidPasswordException) exist only in that message.
+    // Presentation layers map it to localized copy; it is never
+    // shown raw (portal-auth-errors guards cognito_ tokens).
+    const detail = typeof payload.message === "string" ? payload.message.trim() : "";
+    throw new Error(
+      `cognito_${target}_failed:${String(payload.__type ?? response.status)}${detail ? `:${detail}` : ""}`,
+    );
   }
   return payload;
 }
