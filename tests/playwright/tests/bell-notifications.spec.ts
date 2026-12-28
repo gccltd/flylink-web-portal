@@ -1,14 +1,17 @@
-// Bell notification center (2026-12-12): the topbar bell used to be an
-// order-management shortcut, so clicking it landed on the orders table.
-// It now opens a message notification panel aggregated from the support
-// ticket list + paid orders + wallet credit entries. Synthetic session
-// and payloads only (page.route) — no real account, no real backend.
+// Bell notification center (2026-12-28): server-backed feed. The
+// topbar bell opens the message drawer; list/unread/read state come
+// from the backend notification endpoints (platform=web, incl. the
+// windows/macos version entries with the download pill). Synthetic
+// session and payloads only (page.route) — no real account, no real
+// backend.
 //
-// Like support-entry.spec.ts this seeds both session shapes: the CI
-// build is Cognito-off (legacy session, no ticket client, legacy paid
-// order + ledger credit), the production build is Cognito-on (ticket
-// reply + ledger credit). Either way the badge must equal the unread
-// items in the panel, and the bell must not navigate to orders.
+// Two build shapes, like support-entry.spec.ts: the CI build is
+// Cognito-off (no notification client -> the drawer states
+// unavailable, no badge, no fake empty feed); the production build
+// is Cognito-on (mocked /api/read|write/v1/me/notifications* feed:
+// support reply + version entry, badge = server unread count,
+// mark-all clears via the write endpoint). Either way the bell must
+// not navigate to orders.
 import { test, expect, type Page } from '@playwright/test';
 
 const now = new Date();
@@ -36,44 +39,33 @@ const TICKET = {
   lastMessageAt: '2026-12-12T01:00:00.000Z',
   safety: { noRawMessageReturned: true },
 };
-const LEDGER_ENTRIES = [
+// Backend-real notification shapes.
+const NOTIFICATIONS = [
   {
-    entryRef: 'entry_credit_001',
-    category: 'credit',
-    coinType: 'paid_coins',
-    amountUnits: 40,
-    availableDeltaUnits: null,
-    pendingDeltaUnits: null,
-    heldDeltaUnits: null,
-    totalDeltaUnits: 40,
-    relatedOrderRef: null,
-    occurredAt: '2026-12-10T21:30:00.000Z',
+    id: 'ntf_support_1', kind: 'support',
+    titleZh: '客服已回复你的工单', titleEn: 'Support replied to your ticket',
+    bodyZh: '客户端导入', bodyEn: 'Client import',
+    actionType: 'support', actionRef: TICKET_ID, actionUrl: null,
+    appVersion: null, versionCode: null, downloadUrl: null,
+    createdAtMs: Date.parse('2026-12-28T01:00:00.000Z'), read: false,
   },
-];
-const WALLET_SUMMARY = {
-  wallet: {
-    status: 'active',
-    version: 1,
-    balances: { paidCoins: 100, bonusCoins: 0, rewardCoins: 0 },
-    spendableUnits: 100,
-    heldUnits: 0,
-    pendingUnits: 0,
-  },
-};
-const LEGACY_PAID_ORDERS = [
   {
-    accessRequestRef: 'access_request_001',
-    accessRequestStatus: 'subscription_ready',
-    amountMinor: 2000,
-    channel: 'alipay',
-    createdAt: '2026-12-09T13:00:00.000Z',
-    currency: 'CNY',
-    orderRef: 'pay_001',
-    paidAt: '2026-12-09T13:01:00.000Z',
-    planId: 'monthly_basic',
-    planLabel: '基础月付',
-    status: 'paid_access_delivered',
-    safety: { noRawMerchantKey: true, noRawProviderPayload: true },
+    id: 'ntf_ver_win', kind: 'version',
+    titleZh: '新版本 v0.2.12 已发布', titleEn: 'Version v0.2.12 is available',
+    bodyZh: 'Windows 版更新', bodyEn: 'Windows update',
+    actionType: 'download_update', actionRef: 'windows:0.2.12', actionUrl: null,
+    appVersion: '0.2.12', versionCode: 212,
+    downloadUrl: 'https://github.com/gccltd/flylink-desktop/releases/download/v0.2.12/FlyLink_0.2.12_x64_en-US.msi',
+    createdAtMs: Date.parse('2026-12-28T00:00:00.000Z'), read: false,
+  },
+  {
+    id: 'ntf_ver_mac', kind: 'version',
+    titleZh: '新版本 v0.2.12 已发布', titleEn: 'Version v0.2.12 is available',
+    bodyZh: 'macOS 版更新', bodyEn: 'macOS update',
+    actionType: 'download_update', actionRef: 'macos:0.2.12', actionUrl: null,
+    appVersion: '0.2.12', versionCode: 212,
+    downloadUrl: 'https://github.com/gccltd/flylink-desktop/releases/download/v0.2.12/FlyLink_0.2.12_universal.dmg',
+    createdAtMs: Date.parse('2026-12-28T00:00:00.000Z'), read: false,
   },
 ];
 
@@ -88,10 +80,13 @@ function fakeJwt(): string {
 }
 
 async function installMocks(page: Page) {
+  // Stateful server feed: mark-read/mark-all mutate read flags and
+  // the unread count exactly like the backend view (platform=web).
+  const feed = NOTIFICATIONS.map((item) => ({ ...item }));
+  const unread = () => feed.filter((item) => !item.read).length;
   await page.addInitScript(() => {
     localStorage.setItem('portal-cognito-email-v1', 'mock@example.com');
     localStorage.setItem('portal-cognito-refresh-v1', 'mock-refresh-token');
-    localStorage.removeItem('portal-notification-seen-v1');
   });
   // Catch-all FIRST: Playwright matches routes in reverse registration order.
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
@@ -99,14 +94,7 @@ async function installMocks(page: Page) {
   await page.route('**/api/portal/commerce/model', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ commerceModel: 'legacy' }) }));
   await page.route('**/api/portal/access-requests/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], accountEntitlements: [] }) }));
   await page.route('**/api/portal/security/current', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ security: {} }) }));
-  await page.route('**/api/portal/payments/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: LEGACY_PAID_ORDERS } }) }));
-  // Wallet summary + ledger, legacy paths and Cognito BFF paths.
-  for (const pattern of ['**/api/portal/coins/wallet', '**/api/read/v1/me/wallet']) {
-    await page.route(pattern, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(WALLET_SUMMARY) }));
-  }
-  for (const pattern of ['**/api/portal/coins/wallet/ledger?*', '**/api/read/v1/me/wallet/ledger?*', '**/api/read/v1/me/wallet/ledger']) {
-    await page.route(pattern, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entries: LEDGER_ENTRIES, nextCursor: null }) }));
-  }
+  await page.route('**/api/portal/payments/current*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ payments: { orders: [] } }) }));
   // Cognito session shape (production build).
   await page.route('https://cognito-idp.ap-northeast-1.amazonaws.com/**', (r) => r.fulfill({
     status: 200, contentType: 'application/x-amz-json-1.1',
@@ -118,6 +106,31 @@ async function installMocks(page: Page) {
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ account: { id: 'acct-mock-1', status: 'active' } }),
   }));
+  // Server notification feed (read + write surfaces).
+  await page.route('**/api/read/v1/me/notifications/unread-count**', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ unreadCount: unread() }),
+  }));
+  await page.route('**/api/read/v1/me/notifications**', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ notifications: feed, nextCursor: null, unreadCount: unread() }),
+  }));
+  await page.route('**/api/write/v1/me/notifications/read-all', (r) => {
+    for (const item of feed) item.read = true;
+    return r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ok: true, unreadCount: unread() }),
+    });
+  });
+  await page.route('**/api/write/v1/me/notifications/*/read', (r) => {
+    const id = r.request().url().split('/').at(-2);
+    const item = feed.find((entry) => entry.id === id);
+    if (item) item.read = true;
+    return r.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ok: true, unreadCount: unread() }),
+    });
+  });
   await page.route('**/api/read/v1/me/support-requests**', (r) => {
     const isDetail = r.request().url().includes(TICKET_ID);
     return r.fulfill({
@@ -132,7 +145,7 @@ async function installMocks(page: Page) {
   });
 }
 
-test('bell opens the notification panel (not orders), badge matches unread, item deep-links', async ({ page }) => {
+test('bell opens the notification panel (not orders), badge matches server unread', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   await installMocks(page);
@@ -140,9 +153,6 @@ test('bell opens the notification panel (not orders), badge matches unread, item
 
   const bell = page.getByRole('button', { name: /消息通知/ });
   await expect(bell).toBeVisible({ timeout: 20000 });
-  // Wait for the aggregated sources (ticket list / ledger) to land so
-  // the badge reflects the mocked data before asserting on it.
-  await expect(bell).toHaveAccessibleName(/条未读/, { timeout: 20000 });
 
   // Global white surface: main page pure white, rail light blue-grey,
   // topbar white (2026-12-14).
@@ -180,39 +190,52 @@ test('bell opens the notification panel (not orders), badge matches unread, item
   expect(drawerStyles.backdropBg).toBe('rgba(25, 40, 65, 0.1)');
   expect(drawerStyles.mainOverflow).toBe('hidden');
   await page.screenshot({ path: test.info().outputPath('notification-drawer.png') });
-  // ESC closes and unlocks; reopen for the rest of the flow.
-  await page.keyboard.press('Escape');
-  await expect(panel).toHaveCount(0);
-  await bell.click();
-  await expect(panel).toBeVisible();
   // Not the orders page: still on the dashboard hash, no orders heading.
   await expect(page).toHaveURL(/#portal=dashboard/);
   await expect(page.getByRole('heading', { name: '订单流水' })).toHaveCount(0);
 
+  // Cognito-off build: no notification client. The drawer states
+  // unavailable (never a fake empty feed), there is no badge, and
+  // ESC closes and unlocks.
+  const unavailable = panel.getByText('消息通知暂不可用。');
+  if (await unavailable.count()) {
+    await expect(unavailable).toBeVisible();
+    await expect(bell.locator('[data-unread-badge]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    expect(errors).toEqual([]);
+    return;
+  }
+
+  // Cognito-on build: server feed. ESC closes and unlocks; reopen
+  // for the rest of the flow.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await bell.click();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText('客服已回复你的工单')).toBeVisible();
+  await expect(panel.getByText('新版本 v0.2.12 已发布').first()).toBeVisible();
+  // Version entries carry the blue pill download button; the visiting
+  // device here is neither Windows nor Mac, so it falls back to the
+  // official download area instead of guessing an installer.
+  const pills = panel.getByRole('link', { name: /下载更新/ });
+  await expect(pills).toHaveCount(2);
+  await expect(pills.first()).toHaveAttribute('href', 'https://flinkvpn.com/install');
+
   const unreadItems = panel.locator('.portal-v2-notification-item.unread');
   const unreadCount = await unreadItems.count();
-  expect(unreadCount).toBeGreaterThan(0);
+  expect(unreadCount).toBe(NOTIFICATIONS.length);
   const badge = bell.locator('[data-unread-badge]');
   await expect(badge).toHaveText(String(unreadCount));
   await expect(bell).toHaveAccessibleName(`消息通知，${unreadCount} 条未读`);
-  // A real aggregated event is shown (support reply and/or order credit).
-  await expect(panel.getByText(/客服已回复你的工单|订单到账/).first()).toBeVisible();
 
-  // Mark-all-read clears the badge and the unread styling.
+  // Mark-all-read (server write) clears the badge and unread styling.
   await panel.getByRole('button', { name: '全部已读' }).click();
   await expect(badge).toHaveCount(0);
   await expect(unreadItems).toHaveCount(0);
 
-  // Clicking a notification deep-links: support item -> ticket detail,
-  // order item -> orders view (its original entry stays reachable).
-  const supportItem = panel.getByRole('button', { name: /客服已回复你的工单/ });
-  if (await supportItem.count()) {
-    await supportItem.first().click();
-    await expect(page).toHaveURL(/#portal=support/);
-    await expect(page.getByText('请提供客户端版本')).toBeVisible({ timeout: 20000 });
-  } else {
-    await panel.getByRole('button', { name: /订单到账/ }).first().click();
-    await expect(page).toHaveURL(/#portal=orders/);
-  }
+  // Clicking the support notification deep-links to the ticket detail.
+  await panel.getByRole('button', { name: /客服已回复你的工单/ }).first().click();
+  await expect(page.getByText('请提供客户端版本')).toBeVisible({ timeout: 20000 });
   expect(errors).toEqual([]);
 });

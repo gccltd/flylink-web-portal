@@ -1,6 +1,7 @@
 import { Globe2, ChevronDown, Gift, LogOut, Settings, Sparkles, UserRound } from "lucide-react";
 import { isPortalWebPath, portalAssetPath } from "../portal-entry";
-import { PortalNotificationBell } from "../notifications/portal-notification-bell";
+import { PortalNotificationCenter } from "../notifications/portal-notification-center";
+import type { PortalNotificationsClient } from "../notifications/notifications-client";
 import type { PortalNotification } from "../notifications/portal-notifications";
 
 
@@ -39,20 +40,13 @@ type PortalTopbarProps = {
   orderSearch: string;
   onOrderSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
-  notifications: readonly PortalNotification[];
-  notificationsUnreadCount: number | null;
-  notificationsLoading?: boolean;
-  notificationsLoadError?: boolean;
-  notificationsMarkError?: boolean;
-  notificationsUnavailable?: boolean;
-  notificationsHasMore?: boolean;
-  notificationsOpenSignal?: number;
-  onNotificationsOpenSignalConsumed?: () => void;
-  onNotificationsOpen?: () => void;
-  onNotificationsLoadMore?: () => void;
+  notificationsClient: PortalNotificationsClient | null;
+  notificationSessionRef: string | null;
+  notificationSessionGeneration: number;
+  notificationsDeepLinkActive: boolean;
+  onNotificationsDeepLinkHandled: () => void;
   onNotificationSelect: (notification: PortalNotification) => void;
-  onNotificationMarkRead: (notification: PortalNotification) => void;
-  onNotificationsMarkAllRead: () => void;
+  onSupportUnreadCountChange: (count: number) => void;
   onOpenSupport: () => void;
   onOpenProfile: () => void;
   onOpenReferrals: () => void;
@@ -74,20 +68,13 @@ export function PortalTopbar({
   pageTitle,
   mobileTitle,
   supportActive,
-  notifications,
-  notificationsUnreadCount,
-  notificationsLoading,
-  notificationsLoadError,
-  notificationsMarkError,
-  notificationsUnavailable,
-  notificationsHasMore,
-  notificationsOpenSignal,
-  onNotificationsOpenSignalConsumed,
-  onNotificationsOpen,
-  onNotificationsLoadMore,
+  notificationsClient,
+  notificationSessionRef,
+  notificationSessionGeneration,
+  notificationsDeepLinkActive,
+  onNotificationsDeepLinkHandled,
   onNotificationSelect,
-  onNotificationMarkRead,
-  onNotificationsMarkAllRead,
+  onSupportUnreadCountChange,
   onOpenSupport,
   onOpenProfile,
   onOpenReferrals,
@@ -118,22 +105,15 @@ export function PortalTopbar({
           {/* Keep the legacy layout hook for the build verifier; global search is intentionally not rendered in the header. */}
           <span className="portal-v2-global-search-form" hidden aria-hidden="true" />
           <div className="portal-v2-utility-actions" aria-label={zh ? "全局操作" : "Global actions"}>
-            <PortalNotificationBell
+            <PortalNotificationCenter
               locale={locale}
-              notifications={notifications}
-              unreadCount={notificationsUnreadCount}
-              loading={notificationsLoading}
-              loadError={notificationsLoadError}
-              markError={notificationsMarkError}
-              unavailable={notificationsUnavailable}
-              hasMore={notificationsHasMore}
-              openSignal={notificationsOpenSignal}
-              onOpenSignalConsumed={onNotificationsOpenSignalConsumed}
-              onOpen={onNotificationsOpen}
-              onLoadMore={onNotificationsLoadMore}
+              client={notificationsClient}
+              sessionRef={notificationSessionRef}
+              sessionGeneration={notificationSessionGeneration}
+              deepLinkActive={notificationsDeepLinkActive}
+              onDeepLinkHandled={onNotificationsDeepLinkHandled}
               onSelect={onNotificationSelect}
-              onMarkRead={onNotificationMarkRead}
-              onMarkAllRead={onNotificationsMarkAllRead}
+              onSupportUnreadCountChange={onSupportUnreadCountChange}
             />
             <button
               type="button"

@@ -69,10 +69,7 @@ import {
 import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
 import { PortalSidebar } from "./layout/portal-sidebar";
-import {
-  notificationTarget,
-  type PortalNotification
-} from "./notifications/portal-notifications";
+import type { PortalNotification } from "./notifications/portal-notifications";
 import type {
   PortalSupportPrefill,
   SupportRelatedOrderSelection,
@@ -2504,156 +2501,19 @@ export function UserPortalPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView, portalClient.cognitoMode, portalSession]);
 
-  // Bell notification center (2026-12-28): server-backed feed. The
-  // list, unread count and read state come from the backend
-  // (platform=web, so windows/macos version entries ride along for
-  // the download pill); nothing is aggregated or stored locally any
-  // more. A failed read keeps the last known list/count (badge stays
-  // hidden until the first successful read) instead of inventing an
-  // empty or unread feed. Every async completion is guarded by the
-  // session generation + a request sequence so a late response from
-  // a previous session (or an older refresh) can never overwrite the
-  // current account's feed.
-  const [portalNotifications, setPortalNotifications] = useState<PortalNotification[]>([]);
-  const [notificationsUnreadCount, setNotificationsUnreadCount] = useState<number | null>(null);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationsLoadError, setNotificationsLoadError] = useState(false);
-  const [notificationsMarkError, setNotificationsMarkError] = useState(false);
-  const [notificationsNextCursor, setNotificationsNextCursor] = useState<string | null>(null);
-  const [notificationsOpenSignal, setNotificationsOpenSignal] = useState(0);
-  const notificationSessionRef = portalSession?.sessionRef ?? null;
+  // Bell notification center (2026-12-28): server-backed feed; the
+  // state logic lives in the lazy topbar chunk
+  // (portal-notification-center) so it stays out of the first-screen
+  // entry JS. The page only owns the deep-link open signal, the
+  // support-unread count for the robot badge, and navigation.
+  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
   const notificationsClient = portalClient.cognitoMode
     ? portalClient.notifications ?? null
     : null;
-  const notificationsGenerationRef = useRef(sessionGeneration);
-  notificationsGenerationRef.current = sessionGeneration;
-  const notificationsListSeqRef = useRef(0);
-  const portalNotificationsRef = useRef<PortalNotification[]>([]);
-  portalNotificationsRef.current = portalNotifications;
-  const refreshNotifications = useCallback(async (cursor?: string | null) => {
-    if (!notificationsClient || !notificationSessionRef) return;
-    const generation = notificationsGenerationRef.current;
-    const seq = ++notificationsListSeqRef.current;
-    const isCurrent = () => generation === notificationsGenerationRef.current
-      && seq === notificationsListSeqRef.current;
-    setNotificationsLoading(true);
-    try {
-      const page = await notificationsClient.list({
-        sessionRef: notificationSessionRef,
-        cursor: cursor ?? null,
-      });
-      if (!isCurrent()) return;
-      setPortalNotifications((current) => {
-        if (!cursor) return page.notifications;
-        const seen = new Set(current.map((item) => item.id));
-        return [...current, ...page.notifications.filter((item) => !seen.has(item.id))];
-      });
-      setNotificationsNextCursor(page.nextCursor);
-      setNotificationsUnreadCount(page.unreadCount);
-      setNotificationsLoadError(false);
-    } catch {
-      if (isCurrent()) setNotificationsLoadError(true);
-    } finally {
-      if (isCurrent()) setNotificationsLoading(false);
-    }
-  }, [notificationSessionRef, notificationsClient]);
-  // Badge first: the unread-count read is cheap and runs on session
-  // restore; the full list loads when the drawer opens (or via the
-  // deep link below).
-  useEffect(() => {
-    if (!notificationsClient || !notificationSessionRef) {
-      setPortalNotifications([]);
-      setNotificationsUnreadCount(null);
-      setNotificationsNextCursor(null);
-      setNotificationsLoadError(false);
-      setNotificationsMarkError(false);
-      return;
-    }
-    const generation = sessionGeneration;
-    let cancelled = false;
-    void notificationsClient.unreadCount({ sessionRef: notificationSessionRef })
-      .then((count) => {
-        if (!cancelled && generation === notificationsGenerationRef.current) {
-          setNotificationsUnreadCount(count);
-        }
-      })
-      .catch(() => { /* keep last known count / hidden badge */ });
-    return () => { cancelled = true; };
-  }, [notificationsClient, notificationSessionRef, sessionGeneration]);
-  // #portal=notifications deep link (e.g. the desktop F mark jumps to
-  // https://web.flinkvpn.com/#portal=notifications): land on the
-  // dashboard with the drawer open. Signed out, the login screen
-  // shows first and the hash intent survives, so the drawer opens
-  // right after sign-in. Without a notification client (non-Cognito)
-  // the deep link just lands on the dashboard instead of opening an
-  // empty drawer.
-  useEffect(() => {
-    if (activeView === "notifications" && portalSession) {
-      if (portalClient.cognitoMode && notificationsClient) {
-        setNotificationsOpenSignal((signal) => signal + 1);
-      }
-      updatePortalView("dashboard");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeView, portalSession, portalClient.cognitoMode, notificationsClient]);
-  const markPortalNotificationRead = useCallback((notification: PortalNotification) => {
-    if (notification.read || !notificationsClient || !notificationSessionRef) return;
-    const generation = notificationsGenerationRef.current;
-    const isCurrent = () => generation === notificationsGenerationRef.current;
-    // Optimistic: flip locally, then take the server's count. On
-    // failure restore the entry and count so read state is never
-    // shown as something the server did not confirm.
-    setPortalNotifications((current) => current.map((item) =>
-      item.id === notification.id ? { ...item, read: true } : item));
-    setNotificationsUnreadCount((count) =>
-      count === null ? count : Math.max(0, count - 1));
-    void notificationsClient.markRead({
-      sessionRef: notificationSessionRef,
-      notificationId: notification.id,
-    }).then((count) => {
-      if (!isCurrent()) return;
-      setNotificationsUnreadCount(count);
-      setNotificationsMarkError(false);
-    }).catch(() => {
-      if (!isCurrent()) return;
-      setPortalNotifications((current) => current.map((item) =>
-        item.id === notification.id ? { ...item, read: false } : item));
-      setNotificationsUnreadCount((count) => count === null ? count : count + 1);
-      setNotificationsMarkError(true);
-    });
-  }, [notificationSessionRef, notificationsClient]);
-  const markAllPortalNotificationsRead = useCallback(() => {
-    if (!notificationsClient || !notificationSessionRef) return;
-    const generation = notificationsGenerationRef.current;
-    const isCurrent = () => generation === notificationsGenerationRef.current;
-    const previouslyUnread = new Set(
-      portalNotificationsRef.current.filter((item) => !item.read).map((item) => item.id));
-    setPortalNotifications((current) => current.map((item) => ({ ...item, read: true })));
-    setNotificationsUnreadCount(0);
-    void notificationsClient.markAllRead({ sessionRef: notificationSessionRef })
-      .then((count) => {
-        if (!isCurrent()) return;
-        setNotificationsUnreadCount(count);
-        setNotificationsMarkError(false);
-      })
-      .catch(() => {
-        if (!isCurrent()) return;
-        // Functional rollback: only the entries this call flipped
-        // (and that are still shown read) go back to unread, so a
-        // refresh that landed meanwhile is not clobbered.
-        const restored = portalNotificationsRef.current
-          .filter((item) => previouslyUnread.has(item.id) && item.read).length;
-        setPortalNotifications((current) => current.map((item) =>
-          previouslyUnread.has(item.id) && item.read
-            ? { ...item, read: false }
-            : item));
-        setNotificationsUnreadCount((count) =>
-          count === null ? count : count + restored);
-        setNotificationsMarkError(true);
-      });
-  }, [notificationSessionRef, notificationsClient]);
-  function selectPortalNotification(notification: PortalNotification) {
-    markPortalNotificationRead(notification);
+  async function selectPortalNotification(notification: PortalNotification) {
+    // Lazy: target routing helpers ride the bell chunk, not entry JS.
+    // (Mark-read already happened in the notification center.)
+    const { notificationTarget } = await import("./notifications/portal-notifications");
     const target = notificationTarget(notification);
     if (target.type === "support") {
       openSupportDrawer(target.ticketId ? { ticketId: target.ticketId } : undefined);
@@ -3321,20 +3181,13 @@ export function UserPortalPage({
                 orderSearch={orderSearch}
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
-                notifications={portalNotifications}
-                notificationsUnreadCount={notificationsUnreadCount}
-                notificationsLoading={notificationsLoading}
-                notificationsLoadError={notificationsLoadError}
-                notificationsMarkError={notificationsMarkError}
-                notificationsUnavailable={!notificationsClient}
-                notificationsHasMore={notificationsNextCursor !== null}
-                notificationsOpenSignal={notificationsOpenSignal}
-                onNotificationsOpenSignalConsumed={() => setNotificationsOpenSignal(0)}
-                onNotificationsOpen={() => { void refreshNotifications(); }}
-                onNotificationsLoadMore={() => { void refreshNotifications(notificationsNextCursor); }}
-                onNotificationSelect={selectPortalNotification}
-                onNotificationMarkRead={markPortalNotificationRead}
-                onNotificationsMarkAllRead={markAllPortalNotificationsRead}
+                notificationsClient={notificationsClient}
+                notificationSessionRef={portalSession.sessionRef ?? null}
+                notificationSessionGeneration={sessionGeneration}
+                notificationsDeepLinkActive={activeView === "notifications"}
+                onNotificationsDeepLinkHandled={() => updatePortalView("dashboard")}
+                onNotificationSelect={(notification) => { void selectPortalNotification(notification); }}
+                onSupportUnreadCountChange={setSupportUnreadCount}
                 onOpenSupport={() => navigatePortalView("support")}
                 onOpenProfile={() => navigatePortalView("profile")}
                 onOpenReferrals={() => navigatePortalView("referrals")}
@@ -3750,8 +3603,7 @@ export function UserPortalPage({
           <PortalSupportRobotButton
             locale={locale}
             active={supportDrawerOpen}
-            unreadCount={portalNotifications.filter(
-              (item) => notificationTarget(item).type === "support" && !item.read).length}
+            unreadCount={supportUnreadCount}
             onOpen={() => navigatePortalView("support")}
           />
       </PortalAppShell>

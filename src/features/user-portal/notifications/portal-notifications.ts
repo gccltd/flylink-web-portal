@@ -124,11 +124,23 @@ function safeDownloadUrl(value: string | null | undefined): string | null {
 }
 
 /** Action address: an own-domain https URL or a single-slash
- *  relative path (never protocol-relative "//host"). */
+ *  relative path (never protocol-relative "//host"). Browsers strip
+ *  tabs/newlines inside URLs, so "/\t/evil.example" would parse as
+ *  protocol-relative off-site: any whitespace/control character
+ *  anywhere rejects, and the relative form must still resolve
+ *  same-origin against a dummy base. */
 function safeActionUrl(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) {
-    return value;
+  // eslint-disable-next-line no-control-regex
+  if (/[\s\u0000-\u001f\u007f\\]/u.test(value)) return null;
+  if (value.startsWith("/")) {
+    if (value.startsWith("//")) return null;
+    try {
+      const resolved = new URL(value, "https://flinkvpn.com");
+      return resolved.origin === "https://flinkvpn.com" ? value : null;
+    } catch {
+      return null;
+    }
   }
   const url = parseHttpsUrl(value);
   return url && isOwnHost(url.hostname) ? url.toString() : null;
@@ -159,6 +171,7 @@ export function resolveNotificationDownloadHref(
   const sibling = notifications.find((candidate) =>
     candidate.id !== item.id
     && isVersionNotification(candidate)
+    && Boolean(item.appVersion)
     && candidate.appVersion === item.appVersion
     && notificationEntryPlatform(candidate) === devicePlatform
     && safeDownloadUrl(candidate.downloadUrl));

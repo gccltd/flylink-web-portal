@@ -11,7 +11,12 @@ import {
 import { createPortalNotificationsClient } from "../features/user-portal/notifications/notifications-client";
 import { PortalNotificationBell } from "../features/user-portal/notifications/portal-notification-bell";
 import { parsePortalHash } from "../features/user-portal/portal-browser-session";
-import { createHttpUserPortalClient } from "../features/user-portal/user-portal-http";
+import {
+  createHttpUserPortalClient,
+  mapCognitoMoneyWrite,
+  mapCognitoReadPath,
+} from "../features/user-portal/user-portal-http";
+import { PortalNotificationCenter } from "../features/user-portal/notifications/portal-notification-center";
 import { createLocalUserPortalClient } from "../features/user-portal/user-portal-preview-client";
 import { UserPortalPage } from "../features/user-portal/user-portal-page";
 
@@ -446,5 +451,168 @@ describe("portal notifications page wiring", () => {
       expect(within(panel).queryByLabelText("未读")).toBeNull();
     });
     expect(notifications.markAllRead).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("portal notification hardening", () => {
+  test("control-character relative action URLs never navigate off-site", () => {
+    for (const actionUrl of [
+      "/\t/evil.example.com",
+      "/\n/evil.example.com",
+      "/\r/evil.example.com",
+      "/ /evil.example.com",
+      "/\\evil.example.com",
+      "https://flinkvpn.com/\t@evil.example.com",
+    ]) {
+      expect(notificationTarget(notification({
+        kind: "announcement", actionType: "url", actionUrl,
+      }))).toEqual({ type: "none" });
+    }
+    // A sibling with no appVersion is never borrowed either.
+    const noVersionMac = { ...macosVersion, appVersion: null };
+    expect(resolveNotificationDownloadHref(
+      { ...windowsVersion, appVersion: null },
+      [{ ...windowsVersion, appVersion: null }, noVersionMac], "macos"))
+      .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
+  });
+
+  test("gate rejects multi-key and non-web platform mark bodies", () => {
+    const init = (body: unknown) => ({
+      method: "POST",
+      headers: { "Idempotency-Key": "notifications-1234567890abcdef" },
+      body: JSON.stringify(body),
+    });
+    expect(mapCognitoMoneyWrite(
+      "/api/portal/notifications/read-all", init({ platform: "web" })))
+      .toMatchObject({ path: "/api/write/v1/me/notifications/read-all", body: { platform: "web" } });
+    expect(mapCognitoMoneyWrite(
+      "/api/portal/notifications/read-all", init({ platform: "windows" }))).toBeNull();
+    expect(mapCognitoMoneyWrite(
+      "/api/portal/notifications/read-all", init({ platform: "web", appVersion: "0.2.12" }))).toBeNull();
+    expect(mapCognitoMoneyWrite(
+      "/api/portal/notifications/ntf_1/read", init({}))).toBeNull();
+    expect(mapCognitoMoneyWrite(
+      "/api/portal/notifications/ntf_1/read", init({ platform: "web", extra: 1 }))).toBeNull();
+    expect(mapCognitoReadPath(
+      "/api/portal/notifications", new URLSearchParams("limit=20&platform=windows"))).toBeNull();
+    expect(mapCognitoReadPath(
+      "/api/portal/notifications/unread-count", new URLSearchParams("platform=web&limit=20"))).toBeNull();
+  });
+
+  test("closing drawer reopens on bell click and openSignal resets after consume", async () => {
+    const onConsumed = vi.fn();
+    const bellProps = {
+      locale: "zh" as const, notifications: [], unreadCount: 0,
+      onSelect: vi.fn(), onMarkRead: vi.fn(), onMarkAllRead: vi.fn(),
+      onOpenSignalConsumed: onConsumed,
+    };
+    const { rerender } = render(<PortalNotificationBell {...bellProps} openSignal={1} />);
+    expect(screen.getByRole("dialog", { name: "消息通知" })).toBeTruthy();
+    expect(onConsumed).toHaveBeenCalledTimes(1);
+    rerender(<PortalNotificationBell {...bellProps} openSignal={0} />);
+    // Close, then re-click during the 200ms slide-out: stays open.
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    fireEvent.click(screen.getByRole("button", { name: "消息通知" }));
+    await new Promise((resolve) => { setTimeout(resolve, 260); });
+    expect(screen.getByRole("dialog", { name: "消息通知" })).toBeTruthy();
+    // A fresh deep-link signal after reset opens again.
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
+    });
+    rerender(<PortalNotificationBell {...bellProps} openSignal={1} />);
+    expect(screen.getByRole("dialog", { name: "消息通知" })).toBeTruthy();
+    expect(onConsumed).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("portal notification center async guards", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  }
+
+  function renderCenter(client: Record<string, unknown>) {
+    render(
+      <PortalNotificationCenter
+        locale="zh"
+        client={client as never}
+        sessionRef="cognito_read_only"
+        sessionGeneration={0}
+        deepLinkActive={false}
+        onDeepLinkHandled={vi.fn()}
+        onSelect={vi.fn()}
+        onSupportUnreadCountChange={vi.fn()}
+      />,
+    );
+  }
+
+  test("a stale list response never overwrites a newer refresh", async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    let listCalls = 0;
+    const client = {
+      list: vi.fn(() => (++listCalls === 1 ? first.promise : second.promise)),
+      unreadCount: vi.fn(async () => 0),
+      markRead: vi.fn(async () => 0),
+      markAllRead: vi.fn(async () => 0),
+    };
+    renderCenter(client);
+    const bell = await screen.findByRole("button", { name: "消息通知" });
+    fireEvent.click(bell);
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
+    });
+    fireEvent.click(bell);
+    const panel = screen.getByRole("dialog", { name: "消息通知" });
+    // Newer refresh resolves first, stale one after: stale is dropped.
+    second.resolve({
+      notifications: [notification({ id: "ntf_new", titleZh: "新列表" })],
+      nextCursor: null, unreadCount: 1,
+    });
+    expect(await within(panel).findByText("新列表")).toBeTruthy();
+    first.resolve({
+      notifications: [notification({ id: "ntf_old", titleZh: "旧列表" })],
+      nextCursor: null, unreadCount: 1,
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    expect(within(panel).queryByText("旧列表")).toBeNull();
+    expect(within(panel).getByText("新列表")).toBeTruthy();
+  });
+
+  test("mark-all rollback keeps entries that arrived during the write", async () => {
+    const write = deferred<number>();
+    const announcement = notification({ id: "ntf_ann" });
+    const arrived = notification({ id: "ntf_arrived", titleZh: "期间到达" });
+    let listCalls = 0;
+    const client = {
+      list: vi.fn(async () => (++listCalls === 1
+        ? { notifications: [announcement], nextCursor: null, unreadCount: 1 }
+        : { notifications: [announcement, arrived], nextCursor: null, unreadCount: 2 })),
+      unreadCount: vi.fn(async () => 2),
+      markRead: vi.fn(async () => 0),
+      markAllRead: vi.fn(() => write.promise),
+    };
+    renderCenter(client);
+    fireEvent.click(await screen.findByRole("button", { name: "消息通知，2 条未读" }));
+    const panel = screen.getByRole("dialog", { name: "消息通知" });
+    expect(await within(panel).findByText("公告标题")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "全部已读" }));
+    // Refresh during the pending write brings a new unread entry.
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /消息通知/ }));
+    const panel2 = screen.getByRole("dialog", { name: "消息通知" });
+    expect(await within(panel2).findByText("期间到达")).toBeTruthy();
+    write.reject(new Error("offline"));
+    expect(await within(panel2).findByText("已读状态同步失败，请重试。")).toBeTruthy();
+    // Both the flipped entry and the arrived entry are unread; the
+    // arrived entry was not clobbered by the rollback.
+    expect(within(panel2).getAllByLabelText("未读")).toHaveLength(2);
   });
 });

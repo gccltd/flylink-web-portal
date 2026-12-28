@@ -43,9 +43,10 @@ describe("Portal desktop shell components", () => {
       locale="zh" pageTitle="账户概览" mobileTitle="概览"
       supportActive={false} orderSearch=""
       onOrderSearchChange={vi.fn()} onSearchSubmit={vi.fn()}
-      notifications={[]} notificationsUnreadCount={null}
-      onNotificationSelect={vi.fn()} onNotificationMarkRead={vi.fn()}
-      onNotificationsMarkAllRead={vi.fn()}
+      notificationsClient={null} notificationSessionRef={null}
+      notificationSessionGeneration={0} notificationsDeepLinkActive={false}
+      onNotificationsDeepLinkHandled={vi.fn()}
+      onNotificationSelect={vi.fn()} onSupportUnreadCountChange={vi.fn()}
       onOpenSupport={vi.fn()} onOpenProfile={vi.fn()}
       onOpenReferrals={vi.fn()} onOpenSettings={vi.fn()}
       userDisplayName="portal_9087" userMenuOpen={false}
@@ -104,9 +105,8 @@ describe("Portal desktop shell components", () => {
     expect(onNavigate).toHaveBeenCalledWith("referrals");
   });
 
-  test("renders a browser-first global header with working notifications, help, account menu, and no window controls", () => {
+  test("renders a browser-first global header with working notifications, help, account menu, and no window controls", async () => {
     const onNotificationSelect = vi.fn();
-    const onNotificationsMarkAllRead = vi.fn();
     const onOpenSupport = vi.fn();
     const onOpenProfile = vi.fn();
     const onOpenReferrals = vi.fn();
@@ -123,19 +123,29 @@ describe("Portal desktop shell components", () => {
         orderSearch=""
         onOrderSearchChange={vi.fn()}
         onSearchSubmit={vi.fn()}
-        notifications={[{
-          id: "ntf_support_1", kind: "support",
-          titleZh: "客服已回复你的工单", titleEn: "Support replied to your ticket",
-          bodyZh: "客户端导入", bodyEn: "Client import",
-          actionType: "support", actionRef: "supt_abc123_def456",
-          actionUrl: null, appVersion: null, versionCode: null,
-          downloadUrl: null, createdAtMs: Date.parse("2026-12-12T01:00:00.000Z"),
-          read: false
-        }]}
-        notificationsUnreadCount={1}
+        notificationsClient={{
+          list: vi.fn(async () => ({
+            notifications: [{
+              id: "ntf_support_1", kind: "support",
+              titleZh: "客服已回复你的工单", titleEn: "Support replied to your ticket",
+              bodyZh: "客户端导入", bodyEn: "Client import",
+              actionType: "support", actionRef: "supt_abc123_def456",
+              actionUrl: null, appVersion: null, versionCode: null,
+              downloadUrl: null, createdAtMs: Date.parse("2026-12-12T01:00:00.000Z"),
+              read: false
+            }],
+            nextCursor: null, unreadCount: 1,
+          })),
+          unreadCount: vi.fn(async () => 1),
+          markRead: vi.fn(async () => 0),
+          markAllRead: vi.fn(async () => 0),
+        }}
+        notificationSessionRef="cognito_read_only"
+        notificationSessionGeneration={0}
+        notificationsDeepLinkActive={false}
+        onNotificationsDeepLinkHandled={vi.fn()}
         onNotificationSelect={onNotificationSelect}
-        onNotificationMarkRead={vi.fn()}
-        onNotificationsMarkAllRead={onNotificationsMarkAllRead}
+        onSupportUnreadCountChange={vi.fn()}
         onOpenSupport={onOpenSupport}
         onOpenProfile={onOpenProfile}
         onOpenReferrals={onOpenReferrals}
@@ -157,11 +167,11 @@ describe("Portal desktop shell components", () => {
     expect(screen.getByText("用户中心")).toBeTruthy();
     // The bell is the message notification center, not an orders
     // shortcut: it opens the panel in place and shows the unread count.
-    const bell = screen.getByRole("button", { name: "消息通知，1 条未读" });
+    const bell = await screen.findByRole("button", { name: "消息通知，1 条未读" });
     expect(bell.querySelector("[data-unread-badge]")?.textContent).toBe("1");
     fireEvent.click(bell);
     const panel = screen.getByRole("dialog", { name: "消息通知" });
-    expect(within(panel).getByText("客服已回复你的工单")).toBeTruthy();
+    expect(await within(panel).findByText("客服已回复你的工单")).toBeTruthy();
     vi.useFakeTimers();
     fireEvent.click(within(panel).getByRole("button", { name: /客服已回复你的工单/ }));
     expect(onNotificationSelect).toHaveBeenCalledTimes(1);

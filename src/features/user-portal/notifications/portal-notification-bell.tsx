@@ -202,7 +202,9 @@ export function PortalNotificationBell({
         aria-expanded={open}
         onClick={() => {
           if (open) close();
-          else if (phase === "closed") openDrawer();
+          // Reopen mid-slide-out too: openDrawer cancels the pending
+          // close timer instead of letting it unmount the drawer.
+          else openDrawer();
         }}
       >
         <Bell aria-hidden="true" />

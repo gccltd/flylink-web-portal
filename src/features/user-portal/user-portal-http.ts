@@ -40,7 +40,7 @@ import {
 import { createPortalReferralClient, type PortalReferralClient } from "./referrals/referral-client";
 import { createPortalGiftcardClient, type PortalGiftcardClient } from "./giftcard/giftcard-client";
 import { createPortalSupportClient, type PortalSupportClient } from "./support/support-client";
-import { createPortalNotificationsClient, type PortalNotificationsClient } from "./notifications/notifications-client";
+import type { PortalNotificationsClient } from "./notifications/notifications-client";
 import {
   backendFactor,
   backendHumanVerification,
@@ -233,7 +233,7 @@ function mapPortalAdsConsent(raw: unknown): PortalAdsConsentState {
 // config-derived offers) fails closed locally with no network call, so a
 // Cognito session never depends on a BWH cookie/session (no dual
 // recognition) and no business write is opened by the identity switch.
-function mapCognitoReadPath(path: string, params: URLSearchParams): string | null {
+export function mapCognitoReadPath(path: string, params: URLSearchParams): string | null {
   // Worker list routes accept only `limit` (wallet ledger and commerce
   // orders also accept their cursor pair); anything else fails closed
   // instead of silently repeating page one.
@@ -468,7 +468,7 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
 // writes, refund, subscription delivery, malformed body/key) returns null and fails closed locally.
 // adsClick attribution has no Worker surface (server-side switch
 // off); it must not block the purchase itself.
-function mapCognitoMoneyWrite(
+export function mapCognitoMoneyWrite(
   path: string,
   init: RequestInit,
 ): { path: string; idempotencyKey: string; body: Record<string, string> } | null {
@@ -1139,7 +1139,19 @@ export function createHttpUserPortalClient(
       previewFetch: (input, init) => (options.fetchFn ?? fetch)(portalBffPath(String(input)), init),
     }),
     support: createPortalSupportClient({ fetchFn: subClientFetch }),
-    notifications: createPortalNotificationsClient({ fetchFn: subClientFetch }),
+    // Lazy: the notification client rides its own chunk, loaded on
+    // first bell use, so it stays out of the first-screen entry JS
+    // (P1-01 budget). The wrapper is stateless per call.
+    notifications: (() => {
+      const load = async () => (await import("./notifications/notifications-client"))
+        .createPortalNotificationsClient({ fetchFn: subClientFetch });
+      return {
+        list: async (input) => (await load()).list(input),
+        unreadCount: async (input) => (await load()).unreadCount(input),
+        markRead: async (input) => (await load()).markRead(input),
+        markAllRead: async (input) => (await load()).markAllRead(input),
+      };
+    })(),
     recharge: createPortalRechargeClient({
       baseUrl,
       fetchFn: subClientFetch,
