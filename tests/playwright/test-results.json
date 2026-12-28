@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/playwright.config.ts",
-    "rootDir": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/tests",
+    "configFile": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/playwright.config.ts",
+    "rootDir": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests",
     "forbidOnly": false,
     "fullyParallel": false,
     "globalSetup": null,
@@ -33,7 +33,7 @@
     "quiet": false,
     "projects": [
       {
-        "outputDir": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/test-results",
+        "outputDir": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -41,7 +41,7 @@
         },
         "id": "desktop",
         "name": "desktop",
-        "testDir": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/tests",
+        "testDir": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -49,7 +49,7 @@
         "timeout": 60000
       },
       {
-        "outputDir": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/test-results",
+        "outputDir": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -57,7 +57,7 @@
         },
         "id": "mobile",
         "name": "mobile",
-        "testDir": "/home/hatch/workspace/notifications-20261228/portal/tests/playwright/tests",
+        "testDir": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -72,7 +72,7 @@
     "version": "1.57.0",
     "workers": 1,
     "webServer": {
-      "command": "PW_PORT=4173 node serve.mjs",
+      "command": "node serve.mjs",
       "url": "http://127.0.0.1:4173",
       "reuseExistingServer": true,
       "timeout": 30000
@@ -80,248 +80,301 @@
   },
   "suites": [
     {
-      "title": "bell-notifications.spec.ts",
-      "file": "bell-notifications.spec.ts",
+      "title": "orders-rebuild.spec.ts",
+      "file": "orders-rebuild.spec.ts",
       "column": 0,
       "line": 0,
-      "specs": [
+      "specs": [],
+      "suites": [
         {
-          "title": "bell opens the notification panel (not orders), badge matches server unread",
-          "ok": true,
-          "tags": [],
-          "tests": [
+          "title": "orders rebuild: desktop interactions",
+          "file": "orders-rebuild.spec.ts",
+          "line": 194,
+          "column": 6,
+          "specs": [
             {
-              "timeout": 60000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
+              "title": "list loads, expand/collapse/copy work, no console errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
                 {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 3459,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:19:48.858Z",
+                  "timeout": 60000,
                   "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "41ef7b50531c3896cdde-1566cd5cc649412ed997",
-          "file": "bell-notifications.spec.ts",
-          "line": 148,
-          "column": 5
-        },
-        {
-          "title": "bell opens the notification panel (not orders), badge matches server unread",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 60000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile",
-              "projectName": "mobile",
-              "results": [
-                {
-                  "workerIndex": 1,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2792,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:20:01.884Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "41ef7b50531c3896cdde-9a064a1a50161082cf47",
-          "file": "bell-notifications.spec.ts",
-          "line": 148,
-          "column": 5
-        }
-      ]
-    },
-    {
-      "title": "p101-code-split.spec.ts",
-      "file": "p101-code-split.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [
-        {
-          "title": "P1-01: logged-out first load fetches only the entry JS, no lazy view code",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 60000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2009,
-                  "errors": [],
-                  "stdout": [
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
                     {
-                      "text": "P1-01 first load: 3 JS files, 759562 B total\n"
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 35906,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:21:30.408Z",
+                      "annotations": [],
+                      "attachments": []
                     }
                   ],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:19:53.280Z",
-                  "annotations": [],
-                  "attachments": []
+                  "status": "expected"
                 }
               ],
-              "status": "expected"
-            }
-          ],
-          "id": "79a2b36d6a84c0a43ba3-0f312622c55e714ab1d5",
-          "file": "p101-code-split.spec.ts",
-          "line": 50,
-          "column": 5
-        },
-        {
-          "title": "P1-01: every lazy view loads its chunk on demand and renders",
-          "ok": true,
-          "tags": [],
-          "tests": [
+              "id": "7e31b1883bcc33217b51-420e1742c980594e3bb4",
+              "file": "orders-rebuild.spec.ts",
+              "line": 195,
+              "column": 7
+            },
             {
-              "timeout": 120000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
+              "title": "screenshots across desktop widths and zoom levels",
+              "ok": true,
+              "tags": [],
+              "tests": [
                 {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 5298,
-                  "errors": [],
-                  "stdout": [
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
                     {
-                      "text": "P1-01 lazy views: 18 JS files fetched across 5 views\n"
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 76618,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:22:09.408Z",
+                      "annotations": [],
+                      "attachments": []
                     }
                   ],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:19:55.303Z",
-                  "annotations": [],
-                  "attachments": []
+                  "status": "expected"
                 }
               ],
-              "status": "expected"
-            }
-          ],
-          "id": "79a2b36d6a84c0a43ba3-4ad6d05a8278efefed95",
-          "file": "p101-code-split.spec.ts",
-          "line": 96,
-          "column": 5
-        },
-        {
-          "title": "P1-01: logged-out first load fetches only the entry JS, no lazy view code",
-          "ok": true,
-          "tags": [],
-          "tests": [
+              "id": "7e31b1883bcc33217b51-df7acb2d80e163786bfd",
+              "file": "orders-rebuild.spec.ts",
+              "line": 251,
+              "column": 7
+            },
             {
-              "timeout": 60000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile",
-              "projectName": "mobile",
-              "results": [
+              "title": "list loads, expand/collapse/copy work, no console errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
                 {
-                  "workerIndex": 1,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 3778,
-                  "errors": [],
-                  "stdout": [
+                  "timeout": 60000,
+                  "annotations": [
                     {
-                      "text": "P1-01 first load: 3 JS files, 759562 B total\n"
+                      "type": "skip",
+                      "description": "desktop sizes only",
+                      "location": {
+                        "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                        "line": 196,
+                        "column": 10
+                      }
                     }
                   ],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:20:05.081Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "79a2b36d6a84c0a43ba3-6c2df9318a790c0c293a",
-          "file": "p101-code-split.spec.ts",
-          "line": 50,
-          "column": 5
-        },
-        {
-          "title": "P1-01: every lazy view loads its chunk on demand and renders",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 120000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile",
-              "projectName": "mobile",
-              "results": [
-                {
-                  "workerIndex": 1,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 11170,
-                  "errors": [],
-                  "stdout": [
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile",
+                  "projectName": "mobile",
+                  "results": [
                     {
-                      "text": "P1-01 lazy views: 18 JS files fetched across 5 views\n"
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 4290,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:23:47.914Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "desktop sizes only",
+                          "location": {
+                            "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                            "line": 196,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
                     }
                   ],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-28T07:20:08.883Z",
-                  "annotations": [],
-                  "attachments": []
+                  "status": "skipped"
                 }
               ],
-              "status": "expected"
+              "id": "7e31b1883bcc33217b51-aeb82c96c091e3359c9a",
+              "file": "orders-rebuild.spec.ts",
+              "line": 195,
+              "column": 7
+            },
+            {
+              "title": "screenshots across desktop widths and zoom levels",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "desktop sizes only",
+                      "location": {
+                        "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                        "line": 253,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "mobile",
+                  "projectName": "mobile",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 3505,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:23:55.654Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "desktop sizes only",
+                          "location": {
+                            "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                            "line": 253,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "7e31b1883bcc33217b51-3017299c85b389820892",
+              "file": "orders-rebuild.spec.ts",
+              "line": 251,
+              "column": 7
             }
-          ],
-          "id": "79a2b36d6a84c0a43ba3-a6a321444fbbae2a4d44",
-          "file": "p101-code-split.spec.ts",
-          "line": 96,
-          "column": 5
+          ]
+        },
+        {
+          "title": "orders rebuild: mobile",
+          "file": "orders-rebuild.spec.ts",
+          "line": 306,
+          "column": 6,
+          "specs": [
+            {
+              "title": "390px: list + expanded card fit without horizontal overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "mobile size only",
+                      "location": {
+                        "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                        "line": 308,
+                        "column": 10
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "desktop",
+                  "projectName": "desktop",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1782,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:23:26.320Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "mobile size only",
+                          "location": {
+                            "file": "/home/hatch/workspace/pgm-lanes/web-orders-rebuild-2026-12-11-work/repo/tests/playwright/tests/orders-rebuild.spec.ts",
+                            "line": 308,
+                            "column": 10
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "7e31b1883bcc33217b51-5998505899b84dbe1f2c",
+              "file": "orders-rebuild.spec.ts",
+              "line": 307,
+              "column": 7
+            },
+            {
+              "title": "390px: list + expanded card fit without horizontal overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 60000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "mobile",
+                  "projectName": "mobile",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 25857,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T12:23:59.359Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "7e31b1883bcc33217b51-bc43d878d45605a86da8",
+              "file": "orders-rebuild.spec.ts",
+              "line": 307,
+              "column": 7
+            }
+          ]
         }
       ]
     }
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-28T07:19:47.399Z",
-    "duration": 33090.098,
-    "expected": 6,
-    "skipped": 0,
+    "startTime": "2026-12-11T12:21:09.346Z",
+    "duration": 197460.991,
+    "expected": 3,
+    "skipped": 3,
     "unexpected": 0,
     "flaky": 0
   }
