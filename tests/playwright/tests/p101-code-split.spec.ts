@@ -84,6 +84,10 @@ test('P1-01: logged-out first load fetches only the entry JS, no lazy view code'
   // line moves to 758 KB.
   // Ads-consent no-second-prompt + /web/api BFF routing (2026-12-26)
   // added ~2.1 KB entry code (measured 758,550 B); line moves to 760 KB.
+  // Server notification center (2026-12-28) initially carried the
+  // entry to 766,909 B; its client, feed state and routing helpers
+  // now ride lazy chunks (topbar/notification-client), measured back
+  // to 759,562 B with the line unchanged.
   expect(jsBytes).toBeLessThan(760_000);
   const initialJs = [...jsBodies.values()].join('\n');
   for (const [view, marker] of Object.entries(LAZY_VIEW_MARKERS)) {

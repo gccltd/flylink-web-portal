@@ -40,6 +40,7 @@ import {
 import { createPortalReferralClient, type PortalReferralClient } from "./referrals/referral-client";
 import { createPortalGiftcardClient, type PortalGiftcardClient } from "./giftcard/giftcard-client";
 import { createPortalSupportClient, type PortalSupportClient } from "./support/support-client";
+import type { PortalNotificationsClient } from "./notifications/notifications-client";
 import {
   backendFactor,
   backendHumanVerification,
@@ -232,7 +233,7 @@ function mapPortalAdsConsent(raw: unknown): PortalAdsConsentState {
 // config-derived offers) fails closed locally with no network call, so a
 // Cognito session never depends on a BWH cookie/session (no dual
 // recognition) and no business write is opened by the identity switch.
-function mapCognitoReadPath(path: string, params: URLSearchParams): string | null {
+export function mapCognitoReadPath(path: string, params: URLSearchParams): string | null {
   // Worker list routes accept only `limit` (wallet ledger and commerce
   // orders also accept their cursor pair); anything else fails closed
   // instead of silently repeating page one.
@@ -299,6 +300,23 @@ function mapCognitoReadPath(path: string, params: URLSearchParams): string | nul
     return isList
       ? `/api/read/v1/me/support-requests?${query.toString()}`
       : `/api/read/v1/me/support-requests/${path.split("/").pop()}?${query.toString()}`;
+  }
+  if (path === "/api/portal/notifications"
+      || path === "/api/portal/notifications/unread-count") {
+    // Notification center (2026-12-28): list is limit + keyset cursor
+    // + platform=web (windows/macos version entries for the download
+    // pill); unread-count is platform only. Anything else fails closed.
+    const isList = path === "/api/portal/notifications";
+    const cursor = params.get("cursor");
+    const cursorOk = cursor === null || /^[A-Za-z0-9_-]{1,512}$/.test(cursor);
+    if (params.get("platform") !== "web" || !cursorOk
+        || (isList ? !limitOk : limit !== null || cursor !== null)
+        || keys.some((key) => !["limit", "cursor", "platform"].includes(key))
+        || new Set(keys).size !== keys.length) return null;
+    if (!isList) return "/api/read/v1/me/notifications/unread-count?platform=web";
+    const query = new URLSearchParams({ limit: limit!, platform: "web" });
+    if (cursor) query.set("cursor", cursor);
+    return `/api/read/v1/me/notifications?${query.toString()}`;
   }
   if (keys.some((key) => key !== "limit")) return null;
   switch (path) {
@@ -450,7 +468,7 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
 // writes, refund, subscription delivery, malformed body/key) returns null and fails closed locally.
 // adsClick attribution has no Worker surface (server-side switch
 // off); it must not block the purchase itself.
-function mapCognitoMoneyWrite(
+export function mapCognitoMoneyWrite(
   path: string,
   init: RequestInit,
 ): { path: string; idempotencyKey: string; body: Record<string, string> } | null {
@@ -643,6 +661,26 @@ function mapCognitoMoneyWrite(
       body: { offerRef: record.offerRef, themeId: record.themeId },
     };
   }
+  // Notification read marks (2026-12-28): body is exactly the view
+  // parameter {platform:"web"} — read-all only marks rows visible in
+  // that view, so the platform must forward or version entries stay
+  // unread. Anything else fails closed.
+  const notificationRead = /^\/api\/portal\/notifications\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/read$/.exec(path);
+  if (notificationRead && keys === "platform" && record.platform === "web" && keyOk(headerKey)) {
+    return {
+      path: `/api/write/v1/me/notifications/${notificationRead[1]}/read`,
+      idempotencyKey: headerKey,
+      body: { platform: "web" },
+    };
+  }
+  if (path === "/api/portal/notifications/read-all"
+      && keys === "platform" && record.platform === "web" && keyOk(headerKey)) {
+    return {
+      path: "/api/write/v1/me/notifications/read-all",
+      idempotencyKey: headerKey,
+      body: { platform: "web" },
+    };
+  }
   const giftReissue = /^\/api\/portal\/giftcard\/my-gifts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/reissue$/.exec(path);
   if (giftReissue && keys === "" && keyOk(headerKey)) {
     // Reissue mints a fresh claim link and invalidates the old one;
@@ -751,6 +789,7 @@ export function createHttpUserPortalClient(
   referral: PortalReferralClient;
   giftcard: PortalGiftcardClient;
   support: PortalSupportClient;
+  notifications: PortalNotificationsClient;
   recharge: PortalRechargeClient;
   adsConsent: PortalAdsConsentClient;
 } {
@@ -1100,6 +1139,19 @@ export function createHttpUserPortalClient(
       previewFetch: (input, init) => (options.fetchFn ?? fetch)(portalBffPath(String(input)), init),
     }),
     support: createPortalSupportClient({ fetchFn: subClientFetch }),
+    // Lazy: the notification client rides its own chunk, loaded on
+    // first bell use, so it stays out of the first-screen entry JS
+    // (P1-01 budget). The wrapper is stateless per call.
+    notifications: (() => {
+      const load = async () => (await import("./notifications/notifications-client"))
+        .createPortalNotificationsClient({ fetchFn: subClientFetch });
+      return {
+        list: async (input) => (await load()).list(input),
+        unreadCount: async (input) => (await load()).unreadCount(input),
+        markRead: async (input) => (await load()).markRead(input),
+        markAllRead: async (input) => (await load()).markAllRead(input),
+      };
+    })(),
     recharge: createPortalRechargeClient({
       baseUrl,
       fetchFn: subClientFetch,

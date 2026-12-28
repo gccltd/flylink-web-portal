@@ -405,6 +405,9 @@ const READ_QUERY_PARAMS = new Set([
   "afterEntryRef",
   "afterCreatedAt",
   "afterOrderRef",
+  // Notification center reads (platform=web; appVersion reserved).
+  "platform",
+  "appVersion",
 ]);
 
 function isAllowedReadPath(path: string): boolean {
@@ -419,7 +422,12 @@ function isAllowedReadPath(path: string): boolean {
   if (keys.length === 0 || new Set(keys).size !== keys.length) return false;
   if (!keys.every((key) => READ_QUERY_PARAMS.has(key))) return false;
   const limit = params.get("limit");
-  if (limit === null || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > 100) {
+  if (limit === null) {
+    // Limit-less reads are only the notification unread-count shape
+    // (platform, optionally appVersion); everything else keeps the
+    // limit requirement.
+    if (!keys.every((key) => key === "platform" || key === "appVersion")) return false;
+  } else if (!/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > 100) {
     return false;
   }
   for (const key of keys) {
@@ -434,6 +442,10 @@ function isAllowedReadPath(path: string): boolean {
       if (!["OPEN", "IN_PROGRESS", "WAITING_USER", "RESOLVED", "CLOSED"].includes(value)) return false;
     } else if (key === "category") {
       if (!["subscription", "client_import", "account_security", "other"].includes(value)) return false;
+    } else if (key === "platform") {
+      if (!["web", "windows", "macos", "android", "ios"].includes(value)) return false;
+    } else if (key === "appVersion") {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value)) return false;
     } else if (key === "q") {
       if (!value || value.trim() !== value || [...value].length > 100) return false;
     } else if (key !== "limit"
@@ -498,6 +510,8 @@ export const PORTAL_WRITE_PATHS = [
   "/api/write/v1/me/giftcard/purchase",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
+  // Notification center mark-all-read (2026-12-28): empty body.
+  "/api/write/v1/me/notifications/read-all",
   // Ads consent decision (2026-12-14): body is only {decision}; the
   // account is resolved server-side from the Cognito binding.
   "/api/write/v1/me/ads-consent",
@@ -508,10 +522,12 @@ export const PORTAL_WRITE_PATHS = [
 ] as const;
 
 // Dynamic write paths (one id segment), same allowlist discipline
-// as PORTAL_WRITE_PATHS: support replies and gift reissue only.
+// as PORTAL_WRITE_PATHS: support replies, gift reissue and the
+// notification single mark-read only.
 export const PORTAL_WRITE_PATH_PATTERNS = [
   /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
   /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u,
+  /^\/api\/write\/v1\/me\/notifications\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/read$/u,
 ] as const;
 
 // My-gifts is a GET on the write surface (the purchase backend owns

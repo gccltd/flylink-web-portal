@@ -69,15 +69,7 @@ import {
 import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
 import { PortalSidebar } from "./layout/portal-sidebar";
-import {
-  buildPortalNotifications,
-  markNotificationsSeen,
-  readNotificationSeenMap,
-  writeNotificationSeenMap,
-  type PortalNotification,
-  type PortalNotificationSeenMap
-} from "./notifications/portal-notifications";
-import type { PortalSupportTicket } from "./support/support-client";
+import type { PortalNotification } from "./notifications/portal-notifications";
 import type {
   PortalSupportPrefill,
   SupportRelatedOrderSelection,
@@ -548,6 +540,10 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
     settings: {
       label: uiText(locale, "设置", "Settings"),
       description: uiText(locale, "管理界面语言和显示主题。", "Manage interface language and display theme.")
+    },
+    notifications: {
+      label: uiText(locale, "消息通知", "Notifications"),
+      description: uiText(locale, "查看客服回复、订单动态与版本更新。", "View support replies, order updates and new versions.")
     },
     support: {
       label: uiText(locale, "支持中心", "Support center"),
@@ -2505,52 +2501,27 @@ export function UserPortalPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView, portalClient.cognitoMode, portalSession]);
 
-  // Bell notification center (2026-12-12): aggregate support-ticket
-  // replies and order/credit events from surfaces that already exist;
-  // there is no backend notification feed. Read state is per-browser.
-  const [notificationTickets, setNotificationTickets] = useState<PortalSupportTicket[]>([]);
-  const [notificationTicketsLoading, setNotificationTicketsLoading] = useState(false);
-  const [notificationSeen, setNotificationSeen] = useState<PortalNotificationSeenMap>(() =>
-    readNotificationSeenMap(typeof window === "undefined" ? null : window.localStorage));
-  const notificationSessionRef = portalSession?.sessionRef ?? null;
-  const refreshNotificationTickets = useCallback(async () => {
-    const supportClient = portalClient.support ?? null;
-    if (!supportClient || !notificationSessionRef || !portalClient.cognitoMode) {
-      setNotificationTickets([]);
-      return;
-    }
-    setNotificationTicketsLoading(true);
-    try {
-      const page = await supportClient.list({ sessionRef: notificationSessionRef, limit: 20 });
-      setNotificationTickets(page.items);
-    } catch {
-      // The bell is an aggregation surface: a failed ticket read leaves
-      // the order/credit events visible instead of erroring the shell.
-    } finally {
-      setNotificationTicketsLoading(false);
-    }
-  }, [notificationSessionRef, portalClient]);
-  useEffect(() => {
-    void refreshNotificationTickets();
-  }, [refreshNotificationTickets, sessionGeneration]);
-  const portalNotifications = useMemo(() => buildPortalNotifications({
-    supportTickets: notificationTickets,
-    paymentOrders,
-    ledgerEntries: walletModel.ledger.phase === "ready" || walletModel.ledger.phase === "empty"
-      ? walletModel.ledger.value
-      : [],
-    seen: notificationSeen
-  }), [notificationTickets, paymentOrders, walletModel.ledger, notificationSeen]);
-  const persistNotificationSeen = useCallback((next: PortalNotificationSeenMap) => {
-    setNotificationSeen(next);
-    writeNotificationSeenMap(
-      typeof window === "undefined" ? null : window.localStorage, next);
-  }, []);
-  function selectPortalNotification(notification: PortalNotification) {
-    persistNotificationSeen(markNotificationsSeen(notificationSeen, [notification]));
-    if (notification.kind === "support" && notification.ticketId) {
-      openSupportDrawer({ ticketId: notification.ticketId });
-    } else {
+  // Bell notification center (2026-12-28): server-backed feed; the
+  // state logic lives in the lazy topbar chunk
+  // (portal-notification-center) so it stays out of the first-screen
+  // entry JS. The page only owns the deep-link open signal, the
+  // support-unread count for the robot badge, and navigation.
+  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
+  const notificationsClient = portalClient.cognitoMode
+    ? portalClient.notifications ?? null
+    : null;
+  async function selectPortalNotification(notification: PortalNotification) {
+    // Lazy: target routing helpers ride the bell chunk, not entry JS.
+    // (Mark-read already happened in the notification center.)
+    const { notificationTarget } = await import("./notifications/portal-notifications");
+    const target = notificationTarget(notification);
+    if (target.type === "support") {
+      openSupportDrawer(target.ticketId ? { ticketId: target.ticketId } : undefined);
+    } else if (target.type === "wallet") {
+      navigatePortalView("wallet");
+    } else if (target.type === "external") {
+      window.open(target.url, "_blank", "noopener,noreferrer");
+    } else if (target.type === "orders") {
       navigatePortalView("orders");
     }
   }
@@ -3210,12 +3181,13 @@ export function UserPortalPage({
                 orderSearch={orderSearch}
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
-                notifications={portalNotifications}
-                notificationsLoading={notificationTicketsLoading}
-                onNotificationsOpen={() => { void refreshNotificationTickets(); }}
-                onNotificationSelect={selectPortalNotification}
-                onNotificationsMarkAllRead={() =>
-                  persistNotificationSeen(markNotificationsSeen(notificationSeen, portalNotifications))}
+                notificationsClient={notificationsClient}
+                notificationSessionRef={portalSession.sessionRef ?? null}
+                notificationSessionGeneration={sessionGeneration}
+                notificationsDeepLinkActive={activeView === "notifications"}
+                onNotificationsDeepLinkHandled={() => updatePortalView("dashboard")}
+                onNotificationSelect={(notification) => { void selectPortalNotification(notification); }}
+                onSupportUnreadCountChange={setSupportUnreadCount}
                 onOpenSupport={() => navigatePortalView("support")}
                 onOpenProfile={() => navigatePortalView("profile")}
                 onOpenReferrals={() => navigatePortalView("referrals")}
@@ -3631,8 +3603,7 @@ export function UserPortalPage({
           <PortalSupportRobotButton
             locale={locale}
             active={supportDrawerOpen}
-            unreadCount={portalNotifications.filter(
-              (item) => item.kind === "support" && item.unread).length}
+            unreadCount={supportUnreadCount}
             onOpen={() => navigatePortalView("support")}
           />
       </PortalAppShell>

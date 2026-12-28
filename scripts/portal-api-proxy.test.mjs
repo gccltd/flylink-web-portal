@@ -605,6 +605,91 @@ test("support reads/writes forward to the relay user surface with server-injecte
   assert.equal(captured.length, 4);
 });
 
+test("notification reads/writes forward to the relay user surface with server-injected ingress key", async () => {
+  const captured = [];
+  const handler = createPortalApiProxyHandler({
+    env: ENV,
+    fetchImpl: async (url, options) => {
+      captured.push({ url: String(url), options });
+      return upstreamResponse({ body: { notifications: [], nextCursor: null, unreadCount: 0 } });
+    },
+  });
+
+  const listRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/notifications",
+    query: { limit: 20, cursor: "Y3Vyc29y", platform: "web", bogus: "x" },
+    headers: { cookie: "__Host-PortalSession=" + "a".repeat(43) },
+  }), listRes);
+  assert.equal(listRes.statusCode, 200);
+  assert.equal(
+    captured[0].url,
+    "https://agent-control.flinkvpn.com/api/me/notifications?limit=20&cursor=Y3Vyc29y&platform=web",
+  );
+  assert.equal(captured[0].options.headers.get("cookie"), null);
+  assert.equal(captured[0].options.headers.get("x-flylink-ingress-key"), "synthetic-read-ingress-key");
+
+  const countRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "read",
+    path: "v1/me/notifications/unread-count",
+    query: { platform: "web" },
+  }), countRes);
+  assert.equal(countRes.statusCode, 200);
+  assert.equal(
+    captured[1].url,
+    "https://agent-control.flinkvpn.com/api/me/notifications/unread-count?platform=web",
+  );
+
+  const readRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/notifications/ntf_1/read",
+    method: "POST",
+    body: { platform: "web" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "notifications-1234567890abcdef",
+    },
+  }), readRes);
+  assert.equal(readRes.statusCode, 200);
+  assert.equal(captured[2].url, "https://agent-control.flinkvpn.com/api/me/notifications/ntf_1/read");
+  assert.equal(captured[2].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  // The platform view parameter forwards verbatim (read-all scope).
+  assert.deepEqual(JSON.parse(captured[2].options.body), { platform: "web" });
+
+  const allRes = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/notifications/read-all",
+    method: "POST",
+    body: { platform: "web" },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "notifications-1234567890abcdeg",
+    },
+  }), allRes);
+  assert.equal(allRes.statusCode, 200);
+  assert.equal(captured[3].url, "https://agent-control.flinkvpn.com/api/me/notifications/read-all");
+  assert.deepEqual(JSON.parse(captured[3].options.body), { platform: "web" });
+
+  // Unlisted notification-shaped writes fail closed locally.
+  const blocked = makeResponse();
+  await handler(makeBffRequest({
+    surface: "write",
+    path: "v1/me/notifications/ntf_1/delete",
+    method: "POST",
+    body: {},
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "notifications-1234567890abcdef",
+    },
+  }), blocked);
+  assert.equal(blocked.statusCode, 403);
+  assert.equal(captured.length, 4);
+});
+
 test("BFF gift card preview proxies unauthenticated and forwards no Bearer/idempotency/cookie", async () => {
   const captured = [];
   const handler = createPortalApiProxyHandler({

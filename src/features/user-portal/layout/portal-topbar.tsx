@@ -1,6 +1,7 @@
 import { Globe2, ChevronDown, Gift, LogOut, Settings, Sparkles, UserRound } from "lucide-react";
 import { isPortalWebPath, portalAssetPath } from "../portal-entry";
-import { PortalNotificationBell } from "../notifications/portal-notification-bell";
+import { PortalNotificationCenter } from "../notifications/portal-notification-center";
+import type { PortalNotificationsClient } from "../notifications/notifications-client";
 import type { PortalNotification } from "../notifications/portal-notifications";
 
 
@@ -39,11 +40,13 @@ type PortalTopbarProps = {
   orderSearch: string;
   onOrderSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
-  notifications: readonly PortalNotification[];
-  notificationsLoading?: boolean;
-  onNotificationsOpen?: () => void;
+  notificationsClient: PortalNotificationsClient | null;
+  notificationSessionRef: string | null;
+  notificationSessionGeneration: number;
+  notificationsDeepLinkActive: boolean;
+  onNotificationsDeepLinkHandled: () => void;
   onNotificationSelect: (notification: PortalNotification) => void;
-  onNotificationsMarkAllRead: () => void;
+  onSupportUnreadCountChange: (count: number) => void;
   onOpenSupport: () => void;
   onOpenProfile: () => void;
   onOpenReferrals: () => void;
@@ -65,11 +68,13 @@ export function PortalTopbar({
   pageTitle,
   mobileTitle,
   supportActive,
-  notifications,
-  notificationsLoading,
-  onNotificationsOpen,
+  notificationsClient,
+  notificationSessionRef,
+  notificationSessionGeneration,
+  notificationsDeepLinkActive,
+  onNotificationsDeepLinkHandled,
   onNotificationSelect,
-  onNotificationsMarkAllRead,
+  onSupportUnreadCountChange,
   onOpenSupport,
   onOpenProfile,
   onOpenReferrals,
@@ -100,13 +105,15 @@ export function PortalTopbar({
           {/* Keep the legacy layout hook for the build verifier; global search is intentionally not rendered in the header. */}
           <span className="portal-v2-global-search-form" hidden aria-hidden="true" />
           <div className="portal-v2-utility-actions" aria-label={zh ? "全局操作" : "Global actions"}>
-            <PortalNotificationBell
+            <PortalNotificationCenter
               locale={locale}
-              notifications={notifications}
-              loading={notificationsLoading}
-              onOpen={onNotificationsOpen}
+              client={notificationsClient}
+              sessionRef={notificationSessionRef}
+              sessionGeneration={notificationSessionGeneration}
+              deepLinkActive={notificationsDeepLinkActive}
+              onDeepLinkHandled={onNotificationsDeepLinkHandled}
               onSelect={onNotificationSelect}
-              onMarkAllRead={onNotificationsMarkAllRead}
+              onSupportUnreadCountChange={onSupportUnreadCountChange}
             />
             <button
               type="button"
