@@ -40,6 +40,7 @@ import {
 import { createPortalReferralClient, type PortalReferralClient } from "./referrals/referral-client";
 import { createPortalGiftcardClient, type PortalGiftcardClient } from "./giftcard/giftcard-client";
 import { createPortalSupportClient, type PortalSupportClient } from "./support/support-client";
+import { createPortalNotificationsClient, type PortalNotificationsClient } from "./notifications/notifications-client";
 import {
   backendFactor,
   backendHumanVerification,
@@ -299,6 +300,23 @@ function mapCognitoReadPath(path: string, params: URLSearchParams): string | nul
     return isList
       ? `/api/read/v1/me/support-requests?${query.toString()}`
       : `/api/read/v1/me/support-requests/${path.split("/").pop()}?${query.toString()}`;
+  }
+  if (path === "/api/portal/notifications"
+      || path === "/api/portal/notifications/unread-count") {
+    // Notification center (2026-12-28): list is limit + keyset cursor
+    // + platform=web (windows/macos version entries for the download
+    // pill); unread-count is platform only. Anything else fails closed.
+    const isList = path === "/api/portal/notifications";
+    const cursor = params.get("cursor");
+    const cursorOk = cursor === null || /^[A-Za-z0-9_-]{1,512}$/.test(cursor);
+    if (params.get("platform") !== "web" || !cursorOk
+        || (isList ? !limitOk : limit !== null || cursor !== null)
+        || keys.some((key) => !["limit", "cursor", "platform"].includes(key))
+        || new Set(keys).size !== keys.length) return null;
+    if (!isList) return "/api/read/v1/me/notifications/unread-count?platform=web";
+    const query = new URLSearchParams({ limit: limit!, platform: "web" });
+    if (cursor) query.set("cursor", cursor);
+    return `/api/read/v1/me/notifications?${query.toString()}`;
   }
   if (keys.some((key) => key !== "limit")) return null;
   switch (path) {
@@ -643,6 +661,23 @@ function mapCognitoMoneyWrite(
       body: { offerRef: record.offerRef, themeId: record.themeId },
     };
   }
+  // Notification read marks (2026-12-28): empty body, caller's key
+  // forwards; marking read is idempotent server-side either way.
+  const notificationRead = /^\/api\/portal\/notifications\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/read$/.exec(path);
+  if (notificationRead && keys === "" && keyOk(headerKey)) {
+    return {
+      path: `/api/write/v1/me/notifications/${notificationRead[1]}/read`,
+      idempotencyKey: headerKey,
+      body: {},
+    };
+  }
+  if (path === "/api/portal/notifications/read-all" && keys === "" && keyOk(headerKey)) {
+    return {
+      path: "/api/write/v1/me/notifications/read-all",
+      idempotencyKey: headerKey,
+      body: {},
+    };
+  }
   const giftReissue = /^\/api\/portal\/giftcard\/my-gifts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/reissue$/.exec(path);
   if (giftReissue && keys === "" && keyOk(headerKey)) {
     // Reissue mints a fresh claim link and invalidates the old one;
@@ -751,6 +786,7 @@ export function createHttpUserPortalClient(
   referral: PortalReferralClient;
   giftcard: PortalGiftcardClient;
   support: PortalSupportClient;
+  notifications: PortalNotificationsClient;
   recharge: PortalRechargeClient;
   adsConsent: PortalAdsConsentClient;
 } {
@@ -1100,6 +1136,7 @@ export function createHttpUserPortalClient(
       previewFetch: (input, init) => (options.fetchFn ?? fetch)(portalBffPath(String(input)), init),
     }),
     support: createPortalSupportClient({ fetchFn: subClientFetch }),
+    notifications: createPortalNotificationsClient({ fetchFn: subClientFetch }),
     recharge: createPortalRechargeClient({
       baseUrl,
       fetchFn: subClientFetch,

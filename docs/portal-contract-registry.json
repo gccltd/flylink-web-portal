@@ -24,7 +24,9 @@
     "/api/read/v1/me/subscription/requests",
     "/api/read/v1/recharge/offers",
     "/api/read/v1/me/support-requests",
-    "/api/read/v1/me/support-requests/{ref}"
+    "/api/read/v1/me/support-requests/{ref}",
+    "/api/read/v1/me/notifications",
+    "/api/read/v1/me/notifications/unread-count"
   ],
   "writes": [
     "/api/write/v1/me/checkout/quote",
@@ -45,7 +47,9 @@
     "/api/write/v1/me/support-requests",
     "/api/write/v1/me/support-requests/{ref}/messages",
     "/api/write/v1/me/ads-consent",
-    "/api/write/v1/desktop-login/confirm"
+    "/api/write/v1/desktop-login/confirm",
+    "/api/write/v1/me/notifications/{ref}/read",
+    "/api/write/v1/me/notifications/read-all"
   ],
   "writeSurfaceReads": [
     "/api/write/v1/me/giftcard/my-gifts"
@@ -59,6 +63,7 @@
     { "surface": "checkout refund (self-service)", "state": "BFF route exists server-side; Web entry not wired in this batch, refund via support/Admin" },
     { "surface": "giftcard redeem relay", "state": "Worker POST /v1/me/giftcard/redeem merged behind default-off write gate (batch 2); BFF write-proxy/relay route and authority registry entry still pending in main repo; Web entry wired and presents 404/503 as not enabled until then" },
     { "surface": "giftcard mall purchase", "state": "Web wired 2026-12-14 (purchase/my-gifts/reissue via relay, write ingress injected by portal proxy); backend routes land in parallel in main repo, Worker gate state governs availability; my-gifts is a GET on the write surface, Bearer only" },
-    { "surface": "desktop web-login confirm", "state": "Web wired 2026-12-22 (consent page + loopback handoff); backend route gated by DESKTOP_WEB_LOGIN_ENABLED default off in Worker and BWH write proxy, 503 desktop_login_unavailable until Yi enables it; redeem/refresh/revoke are desktop-direct, never portal BFF" }
+    { "surface": "desktop web-login confirm", "state": "Web wired 2026-12-22 (consent page + loopback handoff); backend route gated by DESKTOP_WEB_LOGIN_ENABLED default off in Worker and BWH write proxy, 503 desktop_login_unavailable until Yi enables it; redeem/refresh/revoke are desktop-direct, never portal BFF" },
+    { "surface": "notification center", "state": "Web wired 2026-12-28 (list/unread-count/mark-read/mark-all via relay user surface /api/me/notifications*, platform=web includes windows/macos version entries); backend routes land in parallel in main repo, bell keeps last known count and states load failure until then" }
   ]
 }

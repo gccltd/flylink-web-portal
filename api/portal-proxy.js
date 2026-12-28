@@ -22,6 +22,13 @@ const UPSTREAM_ORIGIN = "https://portal.gccwebos.com";
 const SUPPORT_RELAY_ORIGIN = "https://agent-control.flinkvpn.com";
 const SUPPORT_READ_PATH = /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u;
 const SUPPORT_WRITE_PATH = /^\/api\/write\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+\/messages)?$/u;
+// Notification center surface (2026-12-28): same relay shape as
+// support (/api/me/notifications* -> Worker /v1/me/notifications*).
+// Reads are the list + unread-count; writes are single mark-read and
+// mark-all-read. Bearer (+ Idempotency-Key on writes), ingress key
+// injected server-side, cookies never forwarded.
+const NOTIFICATIONS_READ_PATH = /^\/api\/read\/v1\/me\/notifications(?:\/unread-count)?$/u;
+const NOTIFICATIONS_WRITE_PATH = /^\/api\/write\/v1\/me\/notifications\/(?:read-all|[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/read)$/u;
 // AI support assistant chat (2026-12-14): exact BFF write path,
 // forwarded to the relay user surface (/api/me/support-assistant/
 // respond -> Worker /v1/me/support-assistant/respond, relay kind
@@ -121,6 +128,7 @@ const BFF_READABLE_PATHS = [
   /^\/api\/read\/v1\/me\/subscription\/requests$/u,
   /^\/api\/read\/v1\/recharge\/offers$/u,
   /^\/api\/read\/v1\/me\/support-requests(?:\/[A-Za-z0-9_-]+)?$/u,
+  /^\/api\/read\/v1\/me\/notifications(?:\/unread-count)?$/u,
 ];
 
 const BFF_WRITE_PATHS = new Set([
@@ -139,6 +147,7 @@ const BFF_WRITE_PATHS = new Set([
   "/api/write/v1/giftcard/preview",
   "/api/write/v1/me/giftcard/preview",
   "/api/write/v1/me/support-requests",
+  "/api/write/v1/me/notifications/read-all",
   "/api/write/v1/me/ads-consent",
   // Desktop web-login confirm (2026-12-22): generic BFF write to the
   // portal upstream (BWH write proxy -> relay -> Worker), Bearer +
@@ -149,11 +158,12 @@ const BFF_WRITE_PATHS = new Set([
   ASSISTANT_BFF_PATH,
 ]);
 
-// Dynamic write paths (one id segment): support replies and gift
-// reissue only.
+// Dynamic write paths (one id segment): support replies, gift
+// reissue and the notification single mark-read only.
 const BFF_WRITE_PATH_PATTERNS = [
   /^\/api\/write\/v1\/me\/support-requests\/supt_[a-z0-9]+_[a-z0-9]{6}\/messages$/u,
   /^\/api\/write\/v1\/me\/giftcard\/my-gifts\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/reissue$/u,
+  /^\/api\/write\/v1\/me\/notifications\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/read$/u,
 ];
 
 const BFF_READ_QUERY_PARAMS = new Set([
@@ -259,7 +269,9 @@ function resolveBffRequestUrl(requestUrl, requestHost) {
     // existing cursor-pair parameters.
     const allowedQuery = SUPPORT_READ_PATH.test(pathname)
       ? new Set(["limit", "cursor", "status", "category", "q"])
-      : BFF_READ_QUERY_PARAMS;
+      : NOTIFICATIONS_READ_PATH.test(pathname)
+        ? new Set(["limit", "cursor", "platform", "appVersion"])
+        : BFF_READ_QUERY_PARAMS;
     for (const [key, value] of parsed.searchParams) {
       if (key !== "__read_path" && allowedQuery.has(key)) {
         query.append(key, value);
@@ -491,15 +503,20 @@ export function createPortalApiProxyHandler({
     const isSupportBff = Boolean(bff)
       && (SUPPORT_READ_PATH.test(resolved.pathname)
         || SUPPORT_WRITE_PATH.test(resolved.pathname));
+    const isNotificationsBff = Boolean(bff)
+      && (NOTIFICATIONS_READ_PATH.test(resolved.pathname)
+        || NOTIFICATIONS_WRITE_PATH.test(resolved.pathname));
     const isAdsConsentBff = Boolean(bff) && resolved.pathname === ADS_CONSENT_BFF_PATH;
     const effectiveUpstreamOrigin = isSupportBff || isAssistantBff || isGiftEmailBff
-      || isGiftcardPurchaseBff || isAdsConsentBff
+      || isGiftcardPurchaseBff || isAdsConsentBff || isNotificationsBff
       ? SUPPORT_RELAY_ORIGIN : upstreamOrigin;
     const upstreamPathname = isAssistantBff
       ? "/api/me/support-assistant/respond"
       : isSupportBff
         ? resolved.pathname.replace(/^\/api\/(?:read|write)\/v1\/me\/support-requests/u, "/api/me/support-requests")
-        : resolved.pathname;
+        : isNotificationsBff
+          ? resolved.pathname.replace(/^\/api\/(?:read|write)\/v1\/me\/notifications/u, "/api/me/notifications")
+          : resolved.pathname;
     const upstreamUrl = new URL(upstreamPathname, effectiveUpstreamOrigin);
     upstreamUrl.search = resolved.query.toString();
 
@@ -511,8 +528,9 @@ export function createPortalApiProxyHandler({
     // browser-supplied header.
     let relayIngressKey;
     if (isSupportBff || isAssistantBff || isGiftEmailBff || isGiftcardPurchaseBff
-      || isAdsConsentBff) {
+      || isAdsConsentBff || isNotificationsBff) {
       relayIngressKey = SUPPORT_READ_PATH.test(resolved.pathname)
+        || NOTIFICATIONS_READ_PATH.test(resolved.pathname)
         ? env.PORTAL_READ_RELAY_INGRESS_KEY
         : env.PORTAL_WRITE_RELAY_INGRESS_KEY;
       if (typeof relayIngressKey !== "string" || !relayIngressKey.trim()) {

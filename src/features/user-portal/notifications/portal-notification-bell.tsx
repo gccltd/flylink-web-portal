@@ -1,57 +1,63 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, LifeBuoy, ReceiptText, X } from "lucide-react";
+import { Bell, Download, LifeBuoy, Megaphone, ReceiptText, WalletCards, X } from "lucide-react";
 import {
-  countUnreadNotifications,
+  detectNotificationDevicePlatform,
+  isVersionNotification,
+  notificationBody,
+  notificationTarget,
+  notificationTitle,
+  resolveNotificationDownloadHref,
   type PortalNotification,
+  type PortalNotificationDevicePlatform,
 } from "./portal-notifications";
 
-// Topbar bell = message notification center (2026-12-12). It used to be
-// an order-management shortcut wearing a bell icon, so clicking it
-// landed on the orders table; orders keep their own sidebar/wallet
-// entries and the bell now opens this panel. Items are aggregated from
-// the support ticket list, paid payment orders, and wallet credit
-// entries (see portal-notifications.ts) — no separate backend feed.
+// Topbar bell = server-backed message notification center
+// (2026-12-28). The list, unread count and read state all come from
+// the backend feed (see portal-notifications.ts); version entries
+// render a blue outline pill download button for the visiting
+// device's desktop installer.
 
 type Props = {
   locale: "zh" | "en";
   notifications: readonly PortalNotification[];
-  /** True while the support ticket list (one source) is loading. */
+  /** Server unread count; null until the first successful read, in
+   *  which case no badge is shown rather than a guessed number. A
+   *  failed refresh keeps the last known count. */
+  unreadCount: number | null;
   loading?: boolean;
-  /** Called when the panel opens so sources can refresh. */
+  /** Last list/count read failed; the drawer says so and keeps the
+   *  previously loaded entries instead of claiming an empty feed. */
+  loadError?: boolean;
+  hasMore?: boolean;
+  /** Increment to open the drawer from outside (deep link). */
+  openSignal?: number;
+  /** Visiting-device platform override (tests); defaults to the UA. */
+  devicePlatform?: PortalNotificationDevicePlatform;
+  /** Called when the panel opens so the list can refresh. */
   onOpen?: () => void;
+  onLoadMore?: () => void;
+  /** Navigating entries (support/orders/wallet/external): the drawer
+   *  closes and the page marks the entry read + navigates. */
   onSelect: (notification: PortalNotification) => void;
+  /** In-place entries (announcements, version download): mark read
+   *  without closing the drawer. */
+  onMarkRead: (notification: PortalNotification) => void;
   onMarkAllRead: () => void;
 };
 
-function categoryLabel(category: PortalNotification["supportCategory"], zh: boolean): string {
-  return {
-    subscription: zh ? "订阅申请" : "Subscription",
-    client_import: zh ? "客户端导入" : "Client import",
-    account_security: zh ? "账号安全" : "Account security",
-    other: zh ? "其他问题" : "Other",
-  }[category ?? "other"];
+function itemIcon(item: PortalNotification) {
+  if (isVersionNotification(item)) return <Download />;
+  const target = notificationTarget(item);
+  if (target.type === "support") return <LifeBuoy />;
+  if (target.type === "wallet") return <WalletCards />;
+  if (target.type === "orders") return <ReceiptText />;
+  return <Megaphone />;
 }
 
-function notificationTitle(item: PortalNotification, zh: boolean): string {
-  if (item.kind === "support") {
-    return item.supportStatus === "RESOLVED"
-      ? (zh ? "客服工单已解决" : "Support ticket resolved")
-      : (zh ? "客服已回复你的工单" : "Support replied to your ticket");
-  }
-  return zh ? "订单到账" : "Order credited";
-}
-
-function notificationDetail(item: PortalNotification, zh: boolean): string {
-  if (item.kind === "support") {
-    return `${categoryLabel(item.supportCategory, zh)} · ${item.ticketId ?? ""}`;
-  }
-  return [item.amountLabel, item.orderRef].filter(Boolean).join(" · ");
-}
-
-function formatTime(iso: string, zh: boolean): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return iso;
+function formatTime(createdAtMs: number, zh: boolean): string {
+  const date = new Date(createdAtMs);
+  if (!Number.isFinite(date.getTime())) return "";
   return new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", {
     month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   }).format(date);
@@ -60,9 +66,16 @@ function formatTime(iso: string, zh: boolean): string {
 export function PortalNotificationBell({
   locale,
   notifications,
+  unreadCount,
   loading = false,
+  loadError = false,
+  hasMore = false,
+  openSignal = 0,
+  devicePlatform,
   onOpen,
+  onLoadMore,
   onSelect,
+  onMarkRead,
   onMarkAllRead,
 }: Props) {
   const zh = locale === "zh";
@@ -75,7 +88,10 @@ export function PortalNotificationBell({
   const bellRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
-  const unreadCount = countUnreadNotifications(notifications);
+  const resolvedDevicePlatform = devicePlatform !== undefined
+    ? devicePlatform
+    : detectNotificationDevicePlatform(
+      typeof navigator === "undefined" ? null : navigator.userAgent);
 
   const close = useCallback(() => {
     setPhase((current) => {
@@ -84,6 +100,22 @@ export function PortalNotificationBell({
       return "closing";
     });
   }, []);
+
+  const openDrawer = useCallback(() => {
+    onOpen?.();
+    setPhase("open");
+  }, [onOpen]);
+
+  // Deep link (#portal=notifications): the page bumps openSignal once
+  // a session exists; opening goes through the same refresh as a bell
+  // click.
+  const seenOpenSignalRef = useRef(0);
+  useEffect(() => {
+    if (openSignal > 0 && openSignal !== seenOpenSignalRef.current) {
+      seenOpenSignalRef.current = openSignal;
+      openDrawer();
+    }
+  }, [openSignal, openDrawer]);
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -110,9 +142,31 @@ export function PortalNotificationBell({
     };
   }, [phase, close]);
 
-  const bellLabel = unreadCount > 0
-    ? (zh ? `消息通知，${unreadCount} 条未读` : `Notifications, ${unreadCount} unread`)
+  const badgeCount = unreadCount !== null && unreadCount > 0 ? unreadCount : null;
+  const bellLabel = badgeCount !== null
+    ? (zh ? `消息通知，${badgeCount} 条未读` : `Notifications, ${badgeCount} unread`)
     : (zh ? "消息通知" : "Notifications");
+
+  function renderItemBody(item: PortalNotification) {
+    const body = notificationBody(item, zh);
+    return (
+      <>
+        <span className="portal-v2-notification-item-icon" aria-hidden="true">
+          {itemIcon(item)}
+        </span>
+        <span className="portal-v2-notification-item-body">
+          <span className="portal-v2-notification-item-title">
+            {notificationTitle(item, zh)}
+            {!item.read ? (
+              <span className="portal-v2-notification-item-dot" aria-label={zh ? "未读" : "Unread"} />
+            ) : null}
+          </span>
+          {body ? <small>{body}</small> : null}
+          <small>{formatTime(item.createdAtMs, zh)}</small>
+        </span>
+      </>
+    );
+  }
 
   return (
     <div className="portal-v2-notification">
@@ -126,16 +180,13 @@ export function PortalNotificationBell({
         aria-expanded={open}
         onClick={() => {
           if (open) close();
-          else if (phase === "closed") {
-            onOpen?.();
-            setPhase("open");
-          }
+          else if (phase === "closed") openDrawer();
         }}
       >
         <Bell aria-hidden="true" />
-        {unreadCount > 0 ? (
-          <span className="portal-v2-notification-badge" data-unread-badge={unreadCount} aria-hidden="true">
-            {unreadCount > 99 ? "99+" : unreadCount}
+        {badgeCount !== null ? (
+          <span className="portal-v2-notification-badge" data-unread-badge={badgeCount} aria-hidden="true">
+            {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         ) : null}
       </button>
@@ -159,7 +210,7 @@ export function PortalNotificationBell({
           <div className="portal-v2-notification-panel-head">
             <strong>{zh ? "消息通知" : "Notifications"}</strong>
             <span className="portal-v2-notification-head-actions">
-              {unreadCount > 0 ? (
+              {badgeCount !== null ? (
                 <button
                   type="button"
                   className="portal-v2-notification-mark-read"
@@ -179,49 +230,94 @@ export function PortalNotificationBell({
               </button>
             </span>
           </div>
-          {notifications.length === 0 ? (
-            <p className="portal-v2-notification-empty">
-              {loading
-                ? (zh ? "正在读取通知…" : "Loading notifications…")
-                : (zh
-                  ? "暂无通知。客服回复和订单到账会显示在这里。"
-                  : "No notifications yet. Support replies and order credits will appear here.")}
+          {loadError ? (
+            <p className="portal-v2-notification-empty" role="status">
+              {zh
+                ? "通知读取失败，请稍后重试。"
+                : "Couldn't load notifications. Please try again later."}
             </p>
+          ) : null}
+          {notifications.length === 0 ? (
+            loadError ? null : (
+              <p className="portal-v2-notification-empty">
+                {loading
+                  ? (zh ? "正在读取通知…" : "Loading notifications…")
+                  : (zh
+                    ? "暂无通知。客服回复、订单动态和版本更新会显示在这里。"
+                    : "No notifications yet. Support replies, order updates and new versions will appear here.")}
+              </p>
+            )
           ) : (
             <ul className="portal-v2-notification-list">
-              {notifications.map((item) => (
-                <li key={item.id}>
+              {notifications.map((item) => {
+                if (isVersionNotification(item)) {
+                  // Container + independent download pill: never a
+                  // button inside a button. Tapping the entry marks
+                  // it read in place; the pill is the download.
+                  return (
+                    <li key={item.id}>
+                      <div
+                        className={["portal-v2-notification-item", "portal-v2-notification-item--version", !item.read && "unread"].filter(Boolean).join(" ")}
+                      >
+                        <button
+                          type="button"
+                          className="portal-v2-notification-item-main"
+                          onClick={() => onMarkRead(item)}
+                        >
+                          {renderItemBody(item)}
+                        </button>
+                        <a
+                          className="portal-v2-notification-download"
+                          href={resolveNotificationDownloadHref(item, notifications, resolvedDevicePlatform)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => onMarkRead(item)}
+                        >
+                          <Download aria-hidden="true" />
+                          {zh ? "下载更新" : "Download update"}
+                        </a>
+                      </div>
+                    </li>
+                  );
+                }
+                const target = notificationTarget(item);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={["portal-v2-notification-item", !item.read && "unread"].filter(Boolean).join(" ")}
+                      onClick={() => {
+                        if (target.type === "none") {
+                          // Announcement: expand in place (body is
+                          // already shown) and mark read.
+                          onMarkRead(item);
+                          return;
+                        }
+                        close();
+                        onSelect(item);
+                      }}
+                    >
+                      {renderItemBody(item)}
+                    </button>
+                  </li>
+                );
+              })}
+              {hasMore ? (
+                <li>
                   <button
                     type="button"
-                    className={["portal-v2-notification-item", item.unread && "unread"].filter(Boolean).join(" ")}
-                    onClick={() => {
-                      close();
-                      onSelect(item);
-                    }}
+                    className="portal-v2-notification-load-more"
+                    disabled={loading}
+                    onClick={onLoadMore}
                   >
-                    <span className="portal-v2-notification-item-icon" aria-hidden="true">
-                      {item.kind === "support" ? <LifeBuoy /> : <ReceiptText />}
-                    </span>
-                    <span className="portal-v2-notification-item-body">
-                      <span className="portal-v2-notification-item-title">
-                        {notificationTitle(item, zh)}
-                        {item.unread ? (
-                          <span className="portal-v2-notification-item-dot" aria-label={zh ? "未读" : "Unread"} />
-                        ) : null}
-                      </span>
-                      <small>{notificationDetail(item, zh)}</small>
-                      <small>{formatTime(item.occurredAt, zh)}</small>
-                    </span>
+                    {loading
+                      ? (zh ? "正在读取…" : "Loading…")
+                      : (zh ? "加载更多" : "Load more")}
                   </button>
                 </li>
-              ))}
+              ) : null}
             </ul>
           )}
-          <p className="portal-v2-notification-source">
-            {zh
-              ? "通知来自客服工单与订单/钱包流水，无单独的消息服务。"
-              : "Notifications come from support tickets and order/wallet activity."}
-          </p>
         </div>
         </>,
         document.body,

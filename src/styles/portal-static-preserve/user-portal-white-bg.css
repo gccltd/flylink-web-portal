@@ -151,3 +151,60 @@
     background-image: none;
   }
 }
+
+/* Version-update entry (2026-12-28): container with an independent
+   blue outline pill download button (never nested in the entry
+   button). Brand blue outline, transparent/light fill, pill radius. */
+.portal-v2-notification-item--version {
+  flex-wrap: wrap;
+  cursor: default;
+}
+.portal-v2-notification-item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+}
+.portal-v2-notification-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 2px 26px;
+  padding: 6px 16px;
+  border: 1px solid var(--brand-primary, #1677ff);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--brand-primary, #1677ff);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+.portal-v2-notification-download:hover,
+.portal-v2-notification-download:focus-visible {
+  background: rgba(22, 119, 255, 0.08);
+  color: var(--brand-primary-hover, #0969da);
+  border-color: var(--brand-primary-hover, #0969da);
+  outline: 0;
+}
+.portal-v2-notification-download svg { width: 14px; height: 14px; }
+.portal-v2-notification-load-more {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary, #1677ff);
+  cursor: pointer;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.portal-v2-notification-load-more:disabled { opacity: 0.6; cursor: default; }

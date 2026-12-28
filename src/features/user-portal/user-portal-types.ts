@@ -14,6 +14,7 @@ export type {
 import type { PortalReferralClient } from "./referrals/referral-client";
 import type { PortalGiftcardClient } from "./giftcard/giftcard-client";
 import type { PortalSupportClient } from "./support/support-client";
+import type { PortalNotificationsClient } from "./notifications/notifications-client";
 import type {
   PortalRechargeClient,
   PortalRechargeTrustedActionOriginsByAdapter
@@ -588,6 +589,7 @@ export type UserPortalClient = {
   referral?: PortalReferralClient;
   giftcard?: PortalGiftcardClient;
   support?: PortalSupportClient;
+  notifications?: PortalNotificationsClient;
   recharge?: PortalRechargeClient;
   adsConsent?: PortalAdsConsentClient;
   desktopLogin?: PortalDesktopLoginClient;

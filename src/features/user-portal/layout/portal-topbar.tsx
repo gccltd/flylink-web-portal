@@ -40,9 +40,15 @@ type PortalTopbarProps = {
   onOrderSearchChange: (value: string) => void;
   onSearchSubmit: () => void;
   notifications: readonly PortalNotification[];
+  notificationsUnreadCount: number | null;
   notificationsLoading?: boolean;
+  notificationsLoadError?: boolean;
+  notificationsHasMore?: boolean;
+  notificationsOpenSignal?: number;
   onNotificationsOpen?: () => void;
+  onNotificationsLoadMore?: () => void;
   onNotificationSelect: (notification: PortalNotification) => void;
+  onNotificationMarkRead: (notification: PortalNotification) => void;
   onNotificationsMarkAllRead: () => void;
   onOpenSupport: () => void;
   onOpenProfile: () => void;
@@ -66,9 +72,15 @@ export function PortalTopbar({
   mobileTitle,
   supportActive,
   notifications,
+  notificationsUnreadCount,
   notificationsLoading,
+  notificationsLoadError,
+  notificationsHasMore,
+  notificationsOpenSignal,
   onNotificationsOpen,
+  onNotificationsLoadMore,
   onNotificationSelect,
+  onNotificationMarkRead,
   onNotificationsMarkAllRead,
   onOpenSupport,
   onOpenProfile,
@@ -103,9 +115,15 @@ export function PortalTopbar({
             <PortalNotificationBell
               locale={locale}
               notifications={notifications}
+              unreadCount={notificationsUnreadCount}
               loading={notificationsLoading}
+              loadError={notificationsLoadError}
+              hasMore={notificationsHasMore}
+              openSignal={notificationsOpenSignal}
               onOpen={onNotificationsOpen}
+              onLoadMore={onNotificationsLoadMore}
               onSelect={onNotificationSelect}
+              onMarkRead={onNotificationMarkRead}
               onMarkAllRead={onNotificationsMarkAllRead}
             />
             <button

@@ -43,7 +43,8 @@ describe("Portal desktop shell components", () => {
       locale="zh" pageTitle="账户概览" mobileTitle="概览"
       supportActive={false} orderSearch=""
       onOrderSearchChange={vi.fn()} onSearchSubmit={vi.fn()}
-      notifications={[]} onNotificationSelect={vi.fn()}
+      notifications={[]} notificationsUnreadCount={null}
+      onNotificationSelect={vi.fn()} onNotificationMarkRead={vi.fn()}
       onNotificationsMarkAllRead={vi.fn()}
       onOpenSupport={vi.fn()} onOpenProfile={vi.fn()}
       onOpenReferrals={vi.fn()} onOpenSettings={vi.fn()}
@@ -123,12 +124,17 @@ describe("Portal desktop shell components", () => {
         onOrderSearchChange={vi.fn()}
         onSearchSubmit={vi.fn()}
         notifications={[{
-          id: "support:supt_abc123_def456", kind: "support",
-          ticketId: "supt_abc123_def456", orderRef: null,
-          supportStatus: "WAITING_USER", supportCategory: "client_import",
-          amountLabel: null, occurredAt: "2026-12-12T01:00:00.000Z", unread: true
+          id: "ntf_support_1", kind: "support",
+          titleZh: "客服已回复你的工单", titleEn: "Support replied to your ticket",
+          bodyZh: "客户端导入", bodyEn: "Client import",
+          actionType: "support", actionRef: "supt_abc123_def456",
+          actionUrl: null, appVersion: null, versionCode: null,
+          downloadUrl: null, createdAtMs: Date.parse("2026-12-12T01:00:00.000Z"),
+          read: false
         }]}
+        notificationsUnreadCount={1}
         onNotificationSelect={onNotificationSelect}
+        onNotificationMarkRead={vi.fn()}
         onNotificationsMarkAllRead={onNotificationsMarkAllRead}
         onOpenSupport={onOpenSupport}
         onOpenProfile={onOpenProfile}
@@ -159,7 +165,7 @@ describe("Portal desktop shell components", () => {
     vi.useFakeTimers();
     fireEvent.click(within(panel).getByRole("button", { name: /客服已回复你的工单/ }));
     expect(onNotificationSelect).toHaveBeenCalledTimes(1);
-    expect(onNotificationSelect.mock.calls[0][0].ticketId).toBe("supt_abc123_def456");
+    expect(onNotificationSelect.mock.calls[0][0].actionRef).toBe("supt_abc123_def456");
     // Drawer slides out over 200ms before unmounting.
     act(() => { vi.advanceTimersByTime(200); });
     vi.useRealTimers();

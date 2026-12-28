@@ -70,14 +70,9 @@ import { useDesktopScrollRegion } from "./use-desktop-scroll-region";
 import { PortalAppShell } from "./layout/portal-app-shell";
 import { PortalSidebar } from "./layout/portal-sidebar";
 import {
-  buildPortalNotifications,
-  markNotificationsSeen,
-  readNotificationSeenMap,
-  writeNotificationSeenMap,
-  type PortalNotification,
-  type PortalNotificationSeenMap
+  notificationTarget,
+  type PortalNotification
 } from "./notifications/portal-notifications";
-import type { PortalSupportTicket } from "./support/support-client";
 import type {
   PortalSupportPrefill,
   SupportRelatedOrderSelection,
@@ -548,6 +543,10 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
     settings: {
       label: uiText(locale, "设置", "Settings"),
       description: uiText(locale, "管理界面语言和显示主题。", "Manage interface language and display theme.")
+    },
+    notifications: {
+      label: uiText(locale, "消息通知", "Notifications"),
+      description: uiText(locale, "查看客服回复、订单动态与版本更新。", "View support replies, order updates and new versions.")
     },
     support: {
       label: uiText(locale, "支持中心", "Support center"),
@@ -2505,52 +2504,119 @@ export function UserPortalPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView, portalClient.cognitoMode, portalSession]);
 
-  // Bell notification center (2026-12-12): aggregate support-ticket
-  // replies and order/credit events from surfaces that already exist;
-  // there is no backend notification feed. Read state is per-browser.
-  const [notificationTickets, setNotificationTickets] = useState<PortalSupportTicket[]>([]);
-  const [notificationTicketsLoading, setNotificationTicketsLoading] = useState(false);
-  const [notificationSeen, setNotificationSeen] = useState<PortalNotificationSeenMap>(() =>
-    readNotificationSeenMap(typeof window === "undefined" ? null : window.localStorage));
+  // Bell notification center (2026-12-28): server-backed feed. The
+  // list, unread count and read state come from the backend
+  // (platform=web, so windows/macos version entries ride along for
+  // the download pill); nothing is aggregated or stored locally any
+  // more. A failed read keeps the last known list/count (badge stays
+  // hidden until the first successful read) instead of inventing an
+  // empty or unread feed.
+  const [portalNotifications, setPortalNotifications] = useState<PortalNotification[]>([]);
+  const [notificationsUnreadCount, setNotificationsUnreadCount] = useState<number | null>(null);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsLoadError, setNotificationsLoadError] = useState(false);
+  const [notificationsNextCursor, setNotificationsNextCursor] = useState<string | null>(null);
+  const [notificationsOpenSignal, setNotificationsOpenSignal] = useState(0);
   const notificationSessionRef = portalSession?.sessionRef ?? null;
-  const refreshNotificationTickets = useCallback(async () => {
-    const supportClient = portalClient.support ?? null;
-    if (!supportClient || !notificationSessionRef || !portalClient.cognitoMode) {
-      setNotificationTickets([]);
+  const notificationsClient = portalClient.cognitoMode
+    ? portalClient.notifications ?? null
+    : null;
+  const refreshNotifications = useCallback(async (cursor?: string | null) => {
+    if (!notificationsClient || !notificationSessionRef) return;
+    setNotificationsLoading(true);
+    try {
+      const page = await notificationsClient.list({
+        sessionRef: notificationSessionRef,
+        cursor: cursor ?? null,
+      });
+      setPortalNotifications((current) => {
+        if (!cursor) return page.notifications;
+        const seen = new Set(current.map((item) => item.id));
+        return [...current, ...page.notifications.filter((item) => !seen.has(item.id))];
+      });
+      setNotificationsNextCursor(page.nextCursor);
+      setNotificationsUnreadCount(page.unreadCount);
+      setNotificationsLoadError(false);
+    } catch {
+      setNotificationsLoadError(true);
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, [notificationSessionRef, notificationsClient]);
+  // Badge first: the unread-count read is cheap and runs on session
+  // restore; the full list loads when the drawer opens (or via the
+  // deep link below).
+  useEffect(() => {
+    if (!notificationsClient || !notificationSessionRef) {
+      setPortalNotifications([]);
+      setNotificationsUnreadCount(null);
+      setNotificationsNextCursor(null);
+      setNotificationsLoadError(false);
       return;
     }
-    setNotificationTicketsLoading(true);
-    try {
-      const page = await supportClient.list({ sessionRef: notificationSessionRef, limit: 20 });
-      setNotificationTickets(page.items);
-    } catch {
-      // The bell is an aggregation surface: a failed ticket read leaves
-      // the order/credit events visible instead of erroring the shell.
-    } finally {
-      setNotificationTicketsLoading(false);
-    }
-  }, [notificationSessionRef, portalClient]);
+    let cancelled = false;
+    void notificationsClient.unreadCount({ sessionRef: notificationSessionRef })
+      .then((count) => { if (!cancelled) setNotificationsUnreadCount(count); })
+      .catch(() => { /* keep last known count / hidden badge */ });
+    return () => { cancelled = true; };
+  }, [notificationsClient, notificationSessionRef, sessionGeneration]);
+  // #portal=notifications deep link (e.g. the desktop F mark jumps to
+  // https://web.flinkvpn.com/#portal=notifications): land on the
+  // dashboard with the drawer open. Signed out, the login screen
+  // shows first and the hash intent survives, so the drawer opens
+  // right after sign-in.
   useEffect(() => {
-    void refreshNotificationTickets();
-  }, [refreshNotificationTickets, sessionGeneration]);
-  const portalNotifications = useMemo(() => buildPortalNotifications({
-    supportTickets: notificationTickets,
-    paymentOrders,
-    ledgerEntries: walletModel.ledger.phase === "ready" || walletModel.ledger.phase === "empty"
-      ? walletModel.ledger.value
-      : [],
-    seen: notificationSeen
-  }), [notificationTickets, paymentOrders, walletModel.ledger, notificationSeen]);
-  const persistNotificationSeen = useCallback((next: PortalNotificationSeenMap) => {
-    setNotificationSeen(next);
-    writeNotificationSeenMap(
-      typeof window === "undefined" ? null : window.localStorage, next);
-  }, []);
+    if (activeView === "notifications" && portalSession) {
+      setNotificationsOpenSignal((signal) => signal + 1);
+      updatePortalView("dashboard");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, portalSession]);
+  const markPortalNotificationRead = useCallback((notification: PortalNotification) => {
+    if (notification.read || !notificationsClient || !notificationSessionRef) return;
+    // Optimistic: flip locally, then take the server's count. On
+    // failure restore the entry and count so read state is never
+    // shown as something the server did not confirm.
+    setPortalNotifications((current) => current.map((item) =>
+      item.id === notification.id ? { ...item, read: true } : item));
+    setNotificationsUnreadCount((count) =>
+      count === null ? count : Math.max(0, count - 1));
+    void notificationsClient.markRead({
+      sessionRef: notificationSessionRef,
+      notificationId: notification.id,
+    }).then((count) => {
+      setNotificationsUnreadCount(count);
+    }).catch(() => {
+      setPortalNotifications((current) => current.map((item) =>
+        item.id === notification.id ? { ...item, read: false } : item));
+      setNotificationsUnreadCount((count) => count === null ? count : count + 1);
+      setNotificationsLoadError(true);
+    });
+  }, [notificationSessionRef, notificationsClient]);
+  const markAllPortalNotificationsRead = useCallback(() => {
+    if (!notificationsClient || !notificationSessionRef) return;
+    const previous = portalNotifications;
+    const previousCount = notificationsUnreadCount;
+    setPortalNotifications((current) => current.map((item) => ({ ...item, read: true })));
+    setNotificationsUnreadCount(0);
+    void notificationsClient.markAllRead({ sessionRef: notificationSessionRef })
+      .then((count) => { setNotificationsUnreadCount(count); })
+      .catch(() => {
+        setPortalNotifications(previous);
+        setNotificationsUnreadCount(previousCount);
+        setNotificationsLoadError(true);
+      });
+  }, [notificationSessionRef, notificationsClient, portalNotifications, notificationsUnreadCount]);
   function selectPortalNotification(notification: PortalNotification) {
-    persistNotificationSeen(markNotificationsSeen(notificationSeen, [notification]));
-    if (notification.kind === "support" && notification.ticketId) {
-      openSupportDrawer({ ticketId: notification.ticketId });
-    } else {
+    markPortalNotificationRead(notification);
+    const target = notificationTarget(notification);
+    if (target.type === "support") {
+      openSupportDrawer(target.ticketId ? { ticketId: target.ticketId } : undefined);
+    } else if (target.type === "wallet") {
+      navigatePortalView("wallet");
+    } else if (target.type === "external") {
+      window.open(target.url, "_blank", "noopener,noreferrer");
+    } else if (target.type === "orders") {
       navigatePortalView("orders");
     }
   }
@@ -3211,11 +3277,16 @@ export function UserPortalPage({
                 onOrderSearchChange={setOrderSearch}
                 onSearchSubmit={() => navigatePortalView("orders")}
                 notifications={portalNotifications}
-                notificationsLoading={notificationTicketsLoading}
-                onNotificationsOpen={() => { void refreshNotificationTickets(); }}
+                notificationsUnreadCount={notificationsUnreadCount}
+                notificationsLoading={notificationsLoading}
+                notificationsLoadError={notificationsLoadError}
+                notificationsHasMore={notificationsNextCursor !== null}
+                notificationsOpenSignal={notificationsOpenSignal}
+                onNotificationsOpen={() => { void refreshNotifications(); }}
+                onNotificationsLoadMore={() => { void refreshNotifications(notificationsNextCursor); }}
                 onNotificationSelect={selectPortalNotification}
-                onNotificationsMarkAllRead={() =>
-                  persistNotificationSeen(markNotificationsSeen(notificationSeen, portalNotifications))}
+                onNotificationMarkRead={markPortalNotificationRead}
+                onNotificationsMarkAllRead={markAllPortalNotificationsRead}
                 onOpenSupport={() => navigatePortalView("support")}
                 onOpenProfile={() => navigatePortalView("profile")}
                 onOpenReferrals={() => navigatePortalView("referrals")}
@@ -3632,7 +3703,7 @@ export function UserPortalPage({
             locale={locale}
             active={supportDrawerOpen}
             unreadCount={portalNotifications.filter(
-              (item) => item.kind === "support" && item.unread).length}
+              (item) => notificationTarget(item).type === "support" && !item.read).length}
             onOpen={() => navigatePortalView("support")}
           />
       </PortalAppShell>
