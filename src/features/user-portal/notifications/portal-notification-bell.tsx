@@ -29,9 +29,17 @@ type Props = {
   /** Last list/count read failed; the drawer says so and keeps the
    *  previously loaded entries instead of claiming an empty feed. */
   loadError?: boolean;
+  /** A mark-read write failed (distinct from a load failure). */
+  markError?: boolean;
+  /** No notification client on this surface (non-Cognito): the
+   *  drawer states unavailability instead of a fake empty feed. */
+  unavailable?: boolean;
   hasMore?: boolean;
   /** Increment to open the drawer from outside (deep link). */
   openSignal?: number;
+  /** Called once an openSignal has been consumed so the owner can
+   *  reset it to 0. */
+  onOpenSignalConsumed?: () => void;
   /** Visiting-device platform override (tests); defaults to the UA. */
   devicePlatform?: PortalNotificationDevicePlatform;
   /** Called when the panel opens so the list can refresh. */
@@ -69,8 +77,11 @@ export function PortalNotificationBell({
   unreadCount,
   loading = false,
   loadError = false,
+  markError = false,
+  unavailable = false,
   hasMore = false,
   openSignal = 0,
+  onOpenSignalConsumed,
   devicePlatform,
   onOpen,
   onLoadMore,
@@ -102,6 +113,12 @@ export function PortalNotificationBell({
   }, []);
 
   const openDrawer = useCallback(() => {
+    // A pending slide-out must not close a drawer that was just
+    // reopened (deep link / fast bell re-click during closing).
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     onOpen?.();
     setPhase("open");
   }, [onOpen]);
@@ -111,11 +128,16 @@ export function PortalNotificationBell({
   // click.
   const seenOpenSignalRef = useRef(0);
   useEffect(() => {
-    if (openSignal > 0 && openSignal !== seenOpenSignalRef.current) {
+    if (openSignal === 0) {
+      seenOpenSignalRef.current = 0;
+      return;
+    }
+    if (openSignal !== seenOpenSignalRef.current) {
       seenOpenSignalRef.current = openSignal;
       openDrawer();
+      onOpenSignalConsumed?.();
     }
-  }, [openSignal, openDrawer]);
+  }, [openSignal, openDrawer, onOpenSignalConsumed]);
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -230,15 +252,28 @@ export function PortalNotificationBell({
               </button>
             </span>
           </div>
-          {loadError ? (
+          {unavailable ? (
+            <p className="portal-v2-notification-empty" role="status">
+              {zh
+                ? "消息通知暂不可用。"
+                : "Notifications are unavailable right now."}
+            </p>
+          ) : loadError ? (
             <p className="portal-v2-notification-empty" role="status">
               {zh
                 ? "通知读取失败，请稍后重试。"
                 : "Couldn't load notifications. Please try again later."}
             </p>
           ) : null}
+          {markError ? (
+            <p className="portal-v2-notification-empty" role="status">
+              {zh
+                ? "已读状态同步失败，请重试。"
+                : "Couldn't sync the read state. Please try again."}
+            </p>
+          ) : null}
           {notifications.length === 0 ? (
-            loadError ? null : (
+            loadError || unavailable ? null : (
               <p className="portal-v2-notification-empty">
                 {loading
                   ? (zh ? "正在读取通知…" : "Loading notifications…")

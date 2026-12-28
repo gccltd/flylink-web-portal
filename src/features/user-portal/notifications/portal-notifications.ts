@@ -65,10 +65,12 @@ export function detectNotificationDevicePlatform(
 
 const VERSION_KIND = /version|update|release|upgrade/iu;
 
-/** A version/update entry: renders the blue outline download pill. */
+/** A version/update entry: renders the blue outline download pill.
+ *  Backend shape: actionType "download_update", actionRef
+ *  "windows:0.2.12" / "macos:0.2.12". */
 export function isVersionNotification(item: PortalNotification): boolean {
   return VERSION_KIND.test(item.kind)
-    || item.actionType === "download"
+    || (item.actionType ?? "").toLowerCase().startsWith("download")
     || Boolean(item.downloadUrl)
     || Boolean(item.appVersion);
 }
@@ -78,7 +80,9 @@ export function isVersionNotification(item: PortalNotification): boolean {
 export function notificationEntryPlatform(
   item: PortalNotification,
 ): PortalNotificationDevicePlatform {
-  const ref = (item.actionRef ?? "").toLowerCase();
+  // Backend actionRef is "windows:0.2.12" (platform:version); a bare
+  // platform name is accepted too.
+  const ref = (item.actionRef ?? "").toLowerCase().split(":")[0];
   if (ref === "windows" || ref === "win") return "windows";
   if (ref === "macos" || ref === "mac" || ref === "darwin") return "macos";
   const url = (item.downloadUrl ?? "").toLowerCase().split(/[?#]/u)[0];
@@ -87,14 +91,47 @@ export function notificationEntryPlatform(
   return null;
 }
 
-function safeHttpsUrl(value: string | null | undefined): string | null {
+// Frontend mirror of the backend URL allowlists: even though the
+// backend only emits allowlisted addresses, a download/action target
+// outside them never becomes a link here.
+const OWN_HOSTS = ["flinkvpn.com", "gccwebos.com"];
+
+function isOwnHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return OWN_HOSTS.some((own) => host === own || host.endsWith(`.${own}`));
+}
+
+function parseHttpsUrl(value: string | null | undefined): URL | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : null;
+    return url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
+}
+
+/** Installer address: the desktop GitHub release area or an own
+ *  domain. Anything else is not a download target. */
+function safeDownloadUrl(value: string | null | undefined): string | null {
+  const url = parseHttpsUrl(value);
+  if (!url) return null;
+  if (url.hostname.toLowerCase() === "github.com"
+      && url.pathname.startsWith("/gccltd/flylink-desktop/releases/download/")) {
+    return url.toString();
+  }
+  return isOwnHost(url.hostname) ? url.toString() : null;
+}
+
+/** Action address: an own-domain https URL or a single-slash
+ *  relative path (never protocol-relative "//host"). */
+function safeActionUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) {
+    return value;
+  }
+  const url = parseHttpsUrl(value);
+  return url && isOwnHost(url.hostname) ? url.toString() : null;
 }
 
 /**
@@ -114,15 +151,19 @@ export function resolveNotificationDownloadHref(
   if (!devicePlatform) return PORTAL_OFFICIAL_DOWNLOAD_URL;
   const ownPlatform = notificationEntryPlatform(item);
   if (ownPlatform === null || ownPlatform === devicePlatform) {
-    return safeHttpsUrl(item.downloadUrl) ?? PORTAL_OFFICIAL_DOWNLOAD_URL;
+    return safeDownloadUrl(item.downloadUrl) ?? PORTAL_OFFICIAL_DOWNLOAD_URL;
   }
+  // Borrow the sibling entry's installer only for the same app
+  // version — never send this device an older/newer build than the
+  // entry announces.
   const sibling = notifications.find((candidate) =>
     candidate.id !== item.id
     && isVersionNotification(candidate)
+    && candidate.appVersion === item.appVersion
     && notificationEntryPlatform(candidate) === devicePlatform
-    && safeHttpsUrl(candidate.downloadUrl));
+    && safeDownloadUrl(candidate.downloadUrl));
   return sibling
-    ? safeHttpsUrl(sibling.downloadUrl)!
+    ? safeDownloadUrl(sibling.downloadUrl)!
     : PORTAL_OFFICIAL_DOWNLOAD_URL;
 }
 
@@ -156,7 +197,7 @@ export function notificationTarget(item: PortalNotification): PortalNotification
       || action === "order" || action === "orders") {
     return { type: "orders" };
   }
-  const url = safeHttpsUrl(item.actionUrl);
+  const url = safeActionUrl(item.actionUrl);
   if ((action === "url" || action === "link" || action === "external") && url) {
     return { type: "external", url };
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   detectNotificationDevicePlatform,
   isVersionNotification,
@@ -11,6 +11,9 @@ import {
 import { createPortalNotificationsClient } from "../features/user-portal/notifications/notifications-client";
 import { PortalNotificationBell } from "../features/user-portal/notifications/portal-notification-bell";
 import { parsePortalHash } from "../features/user-portal/portal-browser-session";
+import { createHttpUserPortalClient } from "../features/user-portal/user-portal-http";
+import { createLocalUserPortalClient } from "../features/user-portal/user-portal-preview-client";
+import { UserPortalPage } from "../features/user-portal/user-portal-page";
 
 afterEach(() => { cleanup(); });
 
@@ -34,25 +37,29 @@ function notification(overrides: Partial<PortalNotification>): PortalNotificatio
   };
 }
 
+// Backend-real version shape: actionType "download_update",
+// actionRef "windows:0.2.12", GitHub release downloadUrl.
+const WINDOWS_MSI = "https://github.com/gccltd/flylink-desktop/releases/download/v0.2.12/FlyLink_0.2.12_x64_en-US.msi";
+const MACOS_DMG = "https://github.com/gccltd/flylink-desktop/releases/download/v0.2.12/FlyLink_0.2.12_universal.dmg";
 const windowsVersion = notification({
   id: "ntf_ver_win",
   kind: "version",
   titleZh: "新版本 v0.2.12 已发布",
   titleEn: "Version v0.2.12 is available",
-  actionType: "download",
-  actionRef: "windows",
+  actionType: "download_update",
+  actionRef: "windows:0.2.12",
   appVersion: "0.2.12",
-  downloadUrl: "https://downloads.example.com/FlyLink-0.2.12.msi",
+  downloadUrl: WINDOWS_MSI,
 });
 const macosVersion = notification({
   id: "ntf_ver_mac",
   kind: "version",
   titleZh: "新版本 v0.2.12 已发布",
   titleEn: "Version v0.2.12 is available",
-  actionType: "download",
-  actionRef: "macos",
+  actionType: "download_update",
+  actionRef: "macos:0.2.12",
   appVersion: "0.2.12",
-  downloadUrl: "https://downloads.example.com/FlyLink-0.2.12.dmg",
+  downloadUrl: MACOS_DMG,
 });
 
 describe("portal notification targets and download selection", () => {
@@ -67,10 +74,21 @@ describe("portal notification targets and download selection", () => {
     expect(notificationTarget(notification({
       kind: "announcement", actionType: "url", actionUrl: "https://flinkvpn.com/news",
     }))).toEqual({ type: "external", url: "https://flinkvpn.com/news" });
-    // Non-https action URLs never become a navigation target.
     expect(notificationTarget(notification({
-      kind: "announcement", actionType: "url", actionUrl: "javascript:alert(1)",
-    }))).toEqual({ type: "none" });
+      kind: "announcement", actionType: "url", actionUrl: "/install",
+    }))).toEqual({ type: "external", url: "/install" });
+    // Off-allowlist action URLs never become a navigation target:
+    // non-https, third-party hosts and protocol-relative URLs.
+    for (const actionUrl of [
+      "javascript:alert(1)",
+      "https://evil.example.com/news",
+      "https://flinkvpn.com.evil.example.com/news",
+      "//evil.example.com/news",
+    ]) {
+      expect(notificationTarget(notification({
+        kind: "announcement", actionType: "url", actionUrl,
+      }))).toEqual({ type: "none" });
+    }
     expect(notificationTarget(notification({}))).toEqual({ type: "none" });
     expect(isVersionNotification(windowsVersion)).toBe(true);
     expect(notificationTarget(windowsVersion)).toEqual({ type: "none" });
@@ -92,12 +110,12 @@ describe("portal notification targets and download selection", () => {
     const both = [windowsVersion, macosVersion];
     // Own entry matches the device: its backend downloadUrl wins.
     expect(resolveNotificationDownloadHref(windowsVersion, both, "windows"))
-      .toBe("https://downloads.example.com/FlyLink-0.2.12.msi");
+      .toBe(WINDOWS_MSI);
     // Entry targets the other platform: the sibling for this device wins.
     expect(resolveNotificationDownloadHref(windowsVersion, both, "macos"))
-      .toBe("https://downloads.example.com/FlyLink-0.2.12.dmg");
+      .toBe(MACOS_DMG);
     expect(resolveNotificationDownloadHref(macosVersion, both, "windows"))
-      .toBe("https://downloads.example.com/FlyLink-0.2.12.msi");
+      .toBe(WINDOWS_MSI);
     // Unknown device: never guess an installer.
     expect(resolveNotificationDownloadHref(windowsVersion, both, null))
       .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
@@ -107,6 +125,25 @@ describe("portal notification targets and download selection", () => {
       .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
     expect(resolveNotificationDownloadHref(windowsVersion, [windowsVersion], "macos"))
       .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
+    // A sibling of a different app version is never borrowed.
+    const olderMac = { ...macosVersion, appVersion: "0.2.11", actionRef: "macos:0.2.11" };
+    expect(resolveNotificationDownloadHref(windowsVersion, [windowsVersion, olderMac], "macos"))
+      .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
+    // Off-allowlist downloadUrls fall back to the official area:
+    // third-party hosts, other GitHub repos, non-https.
+    for (const downloadUrl of [
+      "https://evil.example.com/FlyLink.msi",
+      "https://github.com/evil/flylink-desktop/releases/download/v0.2.12/FlyLink.msi",
+      "http://github.com/gccltd/flylink-desktop/releases/download/v0.2.12/FlyLink.msi",
+    ]) {
+      expect(resolveNotificationDownloadHref(
+        { ...windowsVersion, downloadUrl }, [], "windows"))
+        .toBe(PORTAL_OFFICIAL_DOWNLOAD_URL);
+    }
+    // Own-domain installers are allowlisted.
+    expect(resolveNotificationDownloadHref(
+      { ...windowsVersion, downloadUrl: "https://flinkvpn.com/downloads/FlyLink.msi" },
+      [], "windows")).toBe("https://flinkvpn.com/downloads/FlyLink.msi");
   });
 
   test("the notifications deep link parses as its own view", () => {
@@ -152,8 +189,12 @@ describe("portal notifications client (frozen backend contract)", () => {
     expect(calls[2].url).toBe("/api/portal/notifications/ntf_ver_win/read");
     expect(calls[2].init.method).toBe("POST");
     expect(new Headers(calls[2].init.headers).get("idempotency-key")).toBeTruthy();
+    // The view parameter rides both mark-read bodies so read-all
+    // covers the platform=web version entries too.
+    expect(JSON.parse(String(calls[2].init.body))).toEqual({ platform: "web" });
     expect(await client.markAllRead({ sessionRef: "cognito_read_only" })).toBe(2);
     expect(calls[3].url).toBe("/api/portal/notifications/read-all");
+    expect(JSON.parse(String(calls[3].init.body))).toEqual({ platform: "web" });
   });
 
   test("a malformed payload fails closed instead of inventing entries", async () => {
@@ -188,7 +229,7 @@ describe("portal notification bell drawer", () => {
     // Windows device: both entries resolve to the MSI address.
     for (const pill of pills) {
       expect(pill.getAttribute("href"))
-        .toBe("https://downloads.example.com/FlyLink-0.2.12.msi");
+        .toBe(WINDOWS_MSI);
       expect(pill.classList.contains("portal-v2-notification-download")).toBe(true);
       // The pill is a sibling of the entry button, never inside one.
       expect(pill.closest("button")).toBeNull();
@@ -269,5 +310,141 @@ describe("portal notification bell drawer", () => {
     const panel = screen.getByRole("dialog", { name: "消息通知" });
     expect(within(panel).getByText("通知读取失败，请稍后重试。")).toBeTruthy();
     expect(within(panel).queryByText(/暂无通知/)).toBeNull();
+  });
+});
+
+describe("portal notifications gate mapping (Cognito BFF surface)", () => {
+  test("reads/writes map to /api/read|write/v1/me/notifications with platform body", async () => {
+    const readPaths: string[] = [];
+    const writes: Array<{ path: string; body: unknown }> = [];
+    const client = createHttpUserPortalClient({
+      fetchFn: vi.fn(async () => { throw new Error("bwh_must_not_be_called"); }) as never,
+      cognitoLoginEnabled: true,
+      cognitoLogin: async () => ({ accessToken: "tok", expiresAtMs: 1_900_000_000_000 }),
+      cognitoReadFetch: async (path: string) => {
+        readPaths.push(path);
+        const body = path === "/api/read/v1/me"
+          ? { account: { id: "acct-synth-1", status: "active" } }
+          : path.includes("unread-count")
+            ? { unreadCount: 2 }
+            : { notifications: [windowsVersion], nextCursor: null, unreadCount: 2 };
+        return new Response(JSON.stringify(body), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+      cognitoWriteFetch: async (path: string, _token: string, _key: string, body: unknown) => {
+        writes.push({ path, body });
+        return new Response(JSON.stringify({ ok: true, unreadCount: 1 }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+      cognitoMfaEnabled: async () => false,
+    });
+    const session = await client.authenticate({
+      mode: "password", accountId: "a@example.com", password: "pw",
+      humanVerification: { challengeId: "synthetic", challengeAnswer: "synthetic", honeypot: "" } as never,
+    });
+    if (session.status !== "authenticated_preview" || !session.sessionRef) {
+      throw new Error("expected session");
+    }
+    const page = await client.notifications.list({ sessionRef: session.sessionRef });
+    expect(page.notifications[0].actionRef).toBe("windows:0.2.12");
+    expect(await client.notifications.unreadCount({ sessionRef: session.sessionRef })).toBe(2);
+    expect(readPaths).toContain(
+      "/api/read/v1/me/notifications?limit=20&platform=web");
+    expect(readPaths).toContain(
+      "/api/read/v1/me/notifications/unread-count?platform=web");
+    await client.notifications.markRead({
+      sessionRef: session.sessionRef, notificationId: "ntf_ver_win",
+    });
+    await client.notifications.markAllRead({ sessionRef: session.sessionRef });
+    expect(writes).toEqual([
+      { path: "/api/write/v1/me/notifications/ntf_ver_win/read", body: { platform: "web" } },
+      { path: "/api/write/v1/me/notifications/read-all", body: { platform: "web" } },
+    ]);
+  });
+});
+
+describe("portal notifications page wiring", () => {
+  const pageSession = {
+    status: "authenticated_preview", transport: "cookie",
+    sessionRef: `portalctx_${"a".repeat(64)}`,
+    expiresAt: "2027-01-01T00:00:00.000Z", registeredAt: "2026-09-07T00:00:00.000Z",
+    userRef: "test_account", displayName: "Test Account", authMode: "password",
+    safety: { noAdminApi: true, noPublicAuthActivated: true, noRawPasswordReturned: true },
+  } as never;
+
+  function pageClient(notifications: unknown, cognitoMode = true) {
+    return {
+      ...createLocalUserPortalClient(),
+      cognitoMode,
+      restoreSession: vi.fn(async () => pageSession),
+      logout: vi.fn(async () => {}),
+      issueHumanChallenge: vi.fn(async () => ({ challengeId: "challenge_test", prompt: "1 + 2 = ?" })),
+      notifications,
+    } as never;
+  }
+
+  afterEach(() => { window.history.replaceState(null, "", "/"); });
+
+  test("deep link with a client opens the drawer over the dashboard", async () => {
+    window.history.replaceState(null, "", "/#portal=notifications");
+    const list = vi.fn(async () => ({
+      notifications: [windowsVersion], nextCursor: null, unreadCount: 1,
+    }));
+    const notifications = {
+      list,
+      unreadCount: vi.fn(async () => 1),
+      markRead: vi.fn(async () => 0),
+      markAllRead: vi.fn(async () => 0),
+    };
+    render(<UserPortalPage portalClient={pageClient(notifications)} />);
+    const panel = await screen.findByRole("dialog", { name: "消息通知" }, { timeout: 5000 });
+    expect(within(panel).getByText("新版本 v0.2.12 已发布")).toBeTruthy();
+    expect(list).toHaveBeenCalled();
+  });
+
+  test("deep link without a client lands on the dashboard; bell states unavailable", async () => {
+    window.history.replaceState(null, "", "/#portal=notifications");
+    render(<UserPortalPage portalClient={pageClient(undefined, false)} />);
+    const bell = await screen.findByRole("button", { name: "消息通知" }, { timeout: 5000 });
+    // No empty drawer from the deep link.
+    expect(screen.queryByRole("dialog", { name: "消息通知" })).toBeNull();
+    fireEvent.click(bell);
+    const panel = await screen.findByRole("dialog", { name: "消息通知" });
+    expect(within(panel).getByText("消息通知暂不可用。")).toBeTruthy();
+    expect(within(panel).queryByText(/暂无通知/)).toBeNull();
+  });
+
+  test("mark-read failure rolls back with its own copy; load-more appends; mark-all clears", async () => {
+    const announcement = notification({ id: "ntf_ann" });
+    const second = notification({ id: "ntf_ann_2", titleZh: "第二条公告", read: true });
+    const list = vi.fn(async (input: { cursor?: string | null }) => input.cursor
+      ? { notifications: [second], nextCursor: null, unreadCount: 1 }
+      : { notifications: [announcement], nextCursor: "cursor_1", unreadCount: 1 });
+    const notifications = {
+      list,
+      unreadCount: vi.fn(async () => 1),
+      markRead: vi.fn(async () => { throw new Error("offline"); }),
+      markAllRead: vi.fn(async () => 0),
+    };
+    render(<UserPortalPage portalClient={pageClient(notifications)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "消息通知，1 条未读" }, { timeout: 5000 }));
+    const panel = await screen.findByRole("dialog", { name: "消息通知" });
+    fireEvent.click(within(panel).getByRole("button", { name: /公告标题/ }));
+    // Rollback: the unread dot returns and the mark-specific error
+    // shows (not a load failure).
+    expect(await within(panel).findByText("已读状态同步失败，请重试。")).toBeTruthy();
+    expect(within(panel).queryByText("通知读取失败，请稍后重试。")).toBeNull();
+    expect(within(panel).getByLabelText("未读")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "加载更多" }));
+    expect(await within(panel).findByText("第二条公告")).toBeTruthy();
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: "cursor_1" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "全部已读" }));
+    await waitFor(() => {
+      expect(within(panel).queryByLabelText("未读")).toBeNull();
+    });
+    expect(notifications.markAllRead).toHaveBeenCalledTimes(1);
   });
 });

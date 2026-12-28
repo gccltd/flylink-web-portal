@@ -99,7 +99,7 @@ function notificationProjection(value: unknown): PortalNotification {
     bodyZh: requiredString(value.bodyZh, 2000),
     bodyEn: requiredString(value.bodyEn, 2000),
     actionType: optionalString(value.actionType, 64),
-    actionRef: optionalString(value.actionRef, 128),
+    actionRef: optionalString(value.actionRef, 256),
     actionUrl: optionalString(value.actionUrl, 2048),
     appVersion: optionalString(value.appVersion, 64),
     versionCode: typeof versionCode === "number" ? versionCode : null,
@@ -139,7 +139,11 @@ export function createPortalNotificationsClient(
       const response = await fetchFn(path, {
         method: init.method,
         headers,
-        body: init.method === "POST" ? "{}" : undefined,
+        // The view parameters ride the body: read-all only marks rows
+        // visible in this platform view (platform=web includes the
+        // windows/macos version entries), so omitting it would leave
+        // version entries unread and skew the count.
+        body: init.method === "POST" ? JSON.stringify({ platform: "web" }) : undefined,
         signal: controller.signal,
       });
       if (controller.signal.aborted) {

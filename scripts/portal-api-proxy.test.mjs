@@ -647,7 +647,7 @@ test("notification reads/writes forward to the relay user surface with server-in
     surface: "write",
     path: "v1/me/notifications/ntf_1/read",
     method: "POST",
-    body: {},
+    body: { platform: "web" },
     headers: {
       "content-type": "application/json",
       "idempotency-key": "notifications-1234567890abcdef",
@@ -656,13 +656,15 @@ test("notification reads/writes forward to the relay user surface with server-in
   assert.equal(readRes.statusCode, 200);
   assert.equal(captured[2].url, "https://agent-control.flinkvpn.com/api/me/notifications/ntf_1/read");
   assert.equal(captured[2].options.headers.get("x-flylink-ingress-key"), "synthetic-write-ingress-key");
+  // The platform view parameter forwards verbatim (read-all scope).
+  assert.deepEqual(JSON.parse(captured[2].options.body), { platform: "web" });
 
   const allRes = makeResponse();
   await handler(makeBffRequest({
     surface: "write",
     path: "v1/me/notifications/read-all",
     method: "POST",
-    body: {},
+    body: { platform: "web" },
     headers: {
       "content-type": "application/json",
       "idempotency-key": "notifications-1234567890abcdeg",
@@ -670,6 +672,7 @@ test("notification reads/writes forward to the relay user surface with server-in
   }), allRes);
   assert.equal(allRes.statusCode, 200);
   assert.equal(captured[3].url, "https://agent-control.flinkvpn.com/api/me/notifications/read-all");
+  assert.deepEqual(JSON.parse(captured[3].options.body), { platform: "web" });
 
   // Unlisted notification-shaped writes fail closed locally.
   const blocked = makeResponse();

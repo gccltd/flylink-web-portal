@@ -661,21 +661,24 @@ function mapCognitoMoneyWrite(
       body: { offerRef: record.offerRef, themeId: record.themeId },
     };
   }
-  // Notification read marks (2026-12-28): empty body, caller's key
-  // forwards; marking read is idempotent server-side either way.
+  // Notification read marks (2026-12-28): body is exactly the view
+  // parameter {platform:"web"} — read-all only marks rows visible in
+  // that view, so the platform must forward or version entries stay
+  // unread. Anything else fails closed.
   const notificationRead = /^\/api\/portal\/notifications\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/read$/.exec(path);
-  if (notificationRead && keys === "" && keyOk(headerKey)) {
+  if (notificationRead && keys === "platform" && record.platform === "web" && keyOk(headerKey)) {
     return {
       path: `/api/write/v1/me/notifications/${notificationRead[1]}/read`,
       idempotencyKey: headerKey,
-      body: {},
+      body: { platform: "web" },
     };
   }
-  if (path === "/api/portal/notifications/read-all" && keys === "" && keyOk(headerKey)) {
+  if (path === "/api/portal/notifications/read-all"
+      && keys === "platform" && record.platform === "web" && keyOk(headerKey)) {
     return {
       path: "/api/write/v1/me/notifications/read-all",
       idempotencyKey: headerKey,
-      body: {},
+      body: { platform: "web" },
     };
   }
   const giftReissue = /^\/api\/portal\/giftcard\/my-gifts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/reissue$/.exec(path);

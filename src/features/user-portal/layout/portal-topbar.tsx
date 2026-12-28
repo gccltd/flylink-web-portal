@@ -43,8 +43,11 @@ type PortalTopbarProps = {
   notificationsUnreadCount: number | null;
   notificationsLoading?: boolean;
   notificationsLoadError?: boolean;
+  notificationsMarkError?: boolean;
+  notificationsUnavailable?: boolean;
   notificationsHasMore?: boolean;
   notificationsOpenSignal?: number;
+  onNotificationsOpenSignalConsumed?: () => void;
   onNotificationsOpen?: () => void;
   onNotificationsLoadMore?: () => void;
   onNotificationSelect: (notification: PortalNotification) => void;
@@ -75,8 +78,11 @@ export function PortalTopbar({
   notificationsUnreadCount,
   notificationsLoading,
   notificationsLoadError,
+  notificationsMarkError,
+  notificationsUnavailable,
   notificationsHasMore,
   notificationsOpenSignal,
+  onNotificationsOpenSignalConsumed,
   onNotificationsOpen,
   onNotificationsLoadMore,
   onNotificationSelect,
@@ -118,8 +124,11 @@ export function PortalTopbar({
               unreadCount={notificationsUnreadCount}
               loading={notificationsLoading}
               loadError={notificationsLoadError}
+              markError={notificationsMarkError}
+              unavailable={notificationsUnavailable}
               hasMore={notificationsHasMore}
               openSignal={notificationsOpenSignal}
+              onOpenSignalConsumed={onNotificationsOpenSignalConsumed}
               onOpen={onNotificationsOpen}
               onLoadMore={onNotificationsLoadMore}
               onSelect={onNotificationSelect}
