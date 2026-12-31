@@ -1917,7 +1917,7 @@ describe("PortalOrdersPanel", () => {
       serviceOrders: [SERVICE_ORDER]
     }));
 
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Orders & activity" });
     expect(within(table).getAllByText("Plan payment")).toHaveLength(1);
     expect(within(table).getAllByText("Service record")).toHaveLength(1);
@@ -2156,7 +2156,7 @@ describe("PortalOrdersPanel", () => {
       sessionGeneration: 1,
       onSessionInvalid: vi.fn(),
     }));
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry consumption orders" }));
     expect(await screen.findByText("No records yet")).toBeInTheDocument();
     unavailableView.unmount();
@@ -2171,7 +2171,7 @@ describe("PortalOrdersPanel", () => {
       sessionGeneration: 2,
       onSessionInvalid: vi.fn(),
     }));
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry consumption orders" })).toBeNull();
     errorView.unmount();
 
@@ -2182,7 +2182,7 @@ describe("PortalOrdersPanel", () => {
       sessionGeneration: 3,
       onSessionInvalid: vi.fn(),
     }));
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry consumption orders" })).toBeNull();
   });
 
@@ -2489,7 +2489,7 @@ describe("PortalOrdersPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(newClient.listOrders).toHaveBeenCalledTimes(2);
     await act(async () => newPage.resolve({ orders: [ORDER], nextCursor: null }));
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry consumption orders" }));
     await waitFor(() => expect(newClient.listOrders).toHaveBeenLastCalledWith({
       sessionRef: "session_same_cursor",
@@ -2518,7 +2518,7 @@ describe("PortalOrdersPanel", () => {
     }));
     await screen.findByRole("button", { name: /order_consumption_001/ });
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(await screen.findByText("Some Marketplace orders are temporarily unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/Some Marketplace orders are temporarily unavailable/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /order_consumption_001/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
     const retry = screen.getByRole("button", { name: "Retry consumption orders" });

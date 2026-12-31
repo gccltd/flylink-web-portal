@@ -143,6 +143,13 @@ export type PortalCoinOrderPage = {
     afterCreatedAt: string;
     afterOrderRef: string;
   } | null;
+  /**
+   * Rows the server or this client skipped because one historical order did
+   * not match the current projection contract. Present only when > 0 so a
+   * healthy page keeps its exact previous shape; the UI uses it to warn that
+   * some orders cannot be shown instead of failing the whole list.
+   */
+  skippedCount?: number;
 };
 
 /** Only returned by the authenticated, no-store order delivery endpoint. */

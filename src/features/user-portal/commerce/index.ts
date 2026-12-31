@@ -3,7 +3,8 @@ export {
   createPortalCommerceModelClient,
   createPortalCoinCommerceClient,
   createPortalWalletFirstCommerceClient,
-  PortalCoinCommerceClientError
+  PortalCoinCommerceClientError,
+  commerceErrorDetail
 } from "./commerce-client";
 export * from "./use-coins-purchase-flow";
 export { formatQuoteCountdown, useQuoteCountdown } from "./components/quote-countdown";

@@ -128,19 +128,40 @@ const COMMERCE_READ_TIMEOUT_MS = 15_000;
 export class PortalCoinCommerceClientError extends Error {
   readonly code: PortalCoinCommerceClientErrorCode;
   readonly retryable: boolean;
+  /** HTTP status when a response was received; null for transport failures. */
+  readonly httpStatus: number | null;
 
-  constructor(code: PortalCoinCommerceClientErrorCode, retryable: boolean) {
+  constructor(
+    code: PortalCoinCommerceClientErrorCode,
+    retryable: boolean,
+    httpStatus: number | null = null
+  ) {
     super("Portal Commerce request failed.");
     this.name = "PortalCoinCommerceClientError";
     this.code = code;
     this.retryable = retryable;
+    this.httpStatus = httpStatus;
   }
 }
 
-function requestFailed() {
+/**
+ * Safe one-line diagnostic for UI error copy, e.g.
+ * "commerce_unavailable · HTTP 503". Codes are from the closed client
+ * contract and the status is numeric, so this never leaks server detail;
+ * it lets a screenshot identify the failure class without devtools.
+ */
+export function commerceErrorDetail(error: unknown): string | null {
+  if (!(error instanceof PortalCoinCommerceClientError)) return null;
+  return error.httpStatus === null
+    ? error.code
+    : `${error.code} · HTTP ${error.httpStatus}`;
+}
+
+function requestFailed(httpStatus: number | null = null) {
   return new PortalCoinCommerceClientError(
     "commerce_request_failed",
-    true
+    true,
+    httpStatus
   );
 }
 
@@ -993,9 +1014,44 @@ function orderPageProjection(
   limit: number,
   requestCursor: OrderCursor | null
 ): PortalCoinOrderPage {
-  const value = exactObject(input, ["orders", "nextCursor"]);
-  const orders = exactArray(value.orders).map(orderProjection);
-  if (orders.length > limit) return invalidProjection();
+  // Backend #1221 always sends `skipped` (0 when every row projected);
+  // older backends omit it. Accept exactly those two shapes, nothing else.
+  let value: Record<string, unknown>;
+  let serverSkipped = 0;
+  try {
+    value = exactObject(input, ["orders", "nextCursor", "skipped"]);
+    if (
+      !Number.isSafeInteger(value.skipped)
+      || (value.skipped as number) < 0
+    ) {
+      return invalidProjection();
+    }
+    serverSkipped = value.skipped as number;
+  } catch (error) {
+    if (!(error instanceof PortalCoinCommerceClientError)) throw error;
+    value = exactObject(input, ["orders", "nextCursor"]);
+  }
+  const rawOrders = exactArray(value.orders);
+  if (rawOrders.length > limit) return invalidProjection();
+  // Per-row degradation: one historical order whose snapshot shape no
+  // longer matches the contract must not fail the whole list (that is what
+  // blanked both the owned-packs section and the orders panel). Skip the
+  // bad row, count it, and let the UI warn that some orders are hidden.
+  // Page-level invariants below (bound, duplicates, ordering, cursor)
+  // stay strict: those indicate a server bug, not an old snapshot.
+  const orders: PortalCoinOrder[] = [];
+  let clientSkipped = 0;
+  for (const rawOrder of rawOrders) {
+    try {
+      orders.push(orderProjection(rawOrder));
+    } catch {
+      clientSkipped += 1;
+    }
+  }
+  const skippedCount = serverSkipped + clientSkipped;
+  const withSkipped = (page: PortalCoinOrderPage): PortalCoinOrderPage => (
+    skippedCount > 0 ? { ...page, skippedCount } : page
+  );
   const seenOrderRefs = new Set<string>();
   for (let index = 0; index < orders.length; index += 1) {
     const order = orders[index];
@@ -1014,12 +1070,12 @@ function orderPageProjection(
       return invalidProjection();
     }
   }
-  if (orders.length === 0) {
+  if (rawOrders.length === 0 && serverSkipped === 0) {
     if (value.nextCursor !== null) return invalidProjection();
     return { orders, nextCursor: null };
   }
   if (value.nextCursor === null) {
-    return { orders, nextCursor: null };
+    return withSkipped({ orders, nextCursor: null });
   }
   const cursorValue = exactObject(value.nextCursor, [
     "afterCreatedAt",
@@ -1029,14 +1085,21 @@ function orderPageProjection(
     afterCreatedAt: utcTimestamp(cursorValue.afterCreatedAt),
     afterOrderRef: commerceReference(cursorValue.afterOrderRef)
   };
-  const finalOrder = orders[orders.length - 1];
-  if (
-    nextCursor.afterCreatedAt !== finalOrder.createdAt
-    || nextCursor.afterOrderRef !== finalOrder.orderRef
-  ) {
-    return invalidProjection();
+  // The cursor points at the last raw row. When nothing was skipped that
+  // is the last projected order and must match exactly. When rows were
+  // skipped the last raw row may be one of them, so only its shape (above)
+  // is enforced and pagination continues past the hidden rows.
+  if (skippedCount === 0) {
+    const finalOrder = orders[orders.length - 1];
+    if (
+      !finalOrder
+      || nextCursor.afterCreatedAt !== finalOrder.createdAt
+      || nextCursor.afterOrderRef !== finalOrder.orderRef
+    ) {
+      return invalidProjection();
+    }
   }
-  return { orders, nextCursor };
+  return withSkipped({ orders, nextCursor });
 }
 
 function exactInput(input: unknown, fields: readonly string[]) {
@@ -1176,7 +1239,7 @@ function callerUtcTimestamp(value: unknown) {
   }
 }
 
-function structuredCommerceError(input: unknown) {
+function structuredCommerceError(input: unknown, httpStatus: number) {
   const wrapper = exactObject(input, ["error"]);
   const error = exactObject(wrapper.error, ["code", "retryable"]);
   if (
@@ -1192,7 +1255,8 @@ function structuredCommerceError(input: unknown) {
   }
   return new PortalCoinCommerceClientError(
     code,
-    error.retryable
+    error.retryable,
+    httpStatus
   );
 }
 
@@ -1243,7 +1307,8 @@ async function request<T>(
         if (legacy.error === "Unauthorized") {
           throw new PortalCoinCommerceClientError(
             "commerce_unavailable",
-            true
+            true,
+            status
           );
         }
       } catch (error) {
@@ -1256,7 +1321,7 @@ async function request<T>(
       }
     }
     try {
-      throw structuredCommerceError(body);
+      throw structuredCommerceError(body, status);
     } catch (error) {
       if (
         error instanceof PortalCoinCommerceClientError
@@ -1264,13 +1329,13 @@ async function request<T>(
       ) {
         throw error;
       }
-      throw requestFailed();
+      throw requestFailed(status);
     }
   }
   try {
     return project(body);
   } catch {
-    throw requestFailed();
+    throw requestFailed(status);
   }
 }
 
@@ -1405,7 +1470,7 @@ export function createPortalCoinCommerceClient(
       }
       if (response.status !== 200) {
         try {
-          throw structuredCommerceError(body);
+          throw structuredCommerceError(body, response.status);
         } catch (error) {
           if (
             error instanceof PortalCoinCommerceClientError
@@ -1413,13 +1478,13 @@ export function createPortalCoinCommerceClient(
           ) {
             throw error;
           }
-          throw requestFailed();
+          throw requestFailed(response.status);
         }
       }
       try {
         return planSwitchStateProjection(body);
       } catch {
-        throw requestFailed();
+        throw requestFailed(response.status);
       }
     },
 

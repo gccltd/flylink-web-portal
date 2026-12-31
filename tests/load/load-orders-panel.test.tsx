@@ -154,7 +154,7 @@ describe("orders panel load states", () => {
       .mockRejectedValueOnce(new PortalCoinCommerceClientError("commerce_unavailable", true))
       .mockResolvedValue({ orders: [ORDER], nextCursor: null });
     renderPanel({ commerceClient: commerceClient(listOrders as never) });
-    await screen.findByText("部分商城订单暂不可用");
+    await screen.findByText(/部分商城订单暂不可用/);
     fireEvent.click(screen.getByRole("button", { name: "重试消费订单" }));
     await screen.findByRole("button", { name: /order_consumption_001/ });
     expect(listOrders).toHaveBeenCalledTimes(2);
@@ -166,7 +166,7 @@ describe("orders panel load states", () => {
         throw new PortalCoinCommerceClientError("commerce_request_invalid", false);
       })
     });
-    await screen.findByText("部分商城订单暂不可用");
+    await screen.findByText(/部分商城订单暂不可用/);
     expect(screen.queryByRole("button", { name: "重试消费订单" })).toBeNull();
   });
 
@@ -189,7 +189,7 @@ describe("orders panel load states", () => {
         nextCursor: null
       }))
     });
-    await screen.findByText("部分商城订单暂不可用");
+    await screen.findByText(/部分商城订单暂不可用/);
     expect(screen.getByRole("button", { name: "重试消费订单" })).toBeInTheDocument();
   });
 
@@ -197,7 +197,7 @@ describe("orders panel load states", () => {
     renderPanel({
       commerceClient: commerceClient(async () => ({ orders: null, nextCursor: null }))
     });
-    await screen.findByText("部分商城订单暂不可用");
+    await screen.findByText(/部分商城订单暂不可用/);
     expect(screen.getByRole("button", { name: "重试消费订单" })).toBeInTheDocument();
   });
 
