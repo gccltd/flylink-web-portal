@@ -13,7 +13,8 @@ import { Check, ChevronDown, Copy, Info, LifeBuoy, ReceiptText, Search } from "l
 import {
   PortalCoinCommerceClientError,
   type PortalCoinCommerceClient,
-  type PortalCoinOrder
+  type PortalCoinOrder,
+  commerceErrorDetail
 } from "../commerce";
 import { PortalDataPackSubscription } from "../commerce/components/portal-data-pack-subscription";
 import {
@@ -555,6 +556,8 @@ export function PortalOrdersPanel({
     phase: "loading"
   });
   const [nextCursor, setNextCursor] = useState<Cursor | null>(null);
+  const [coinSkippedCount, setCoinSkippedCount] = useState(0);
+  const [coinErrorDetail, setCoinErrorDetail] = useState<string | null>(null);
   const [listRetryRequest, setListRetryRequest] = useState<{
     cursor: Cursor | null;
     append: boolean;
@@ -663,6 +666,8 @@ export function PortalOrdersPanel({
     setSelectedLedgerDetailRef(null);
     setRechargeContinuationError(null);
     setNextCursor(null);
+    setCoinSkippedCount(0);
+    setCoinErrorDetail(null);
     setListRetryRequest({ cursor: null, append: false });
     visibleOrderRefsRef.current.clear();
     return () => {
@@ -723,6 +728,7 @@ export function PortalOrdersPanel({
 
   const applyListFailure = useCallback((error: unknown, current: CurrentInputs, requestId: number, append: boolean) => {
     if (!listCurrent(current, requestId)) return;
+    setCoinErrorDetail(commerceErrorDetail(error));
     const setFailure = (phase: "unavailable" | "error", retryable: boolean) => {
       setListState((previous) => {
         const value = append ? stateValue(previous) : undefined;
@@ -783,6 +789,8 @@ export function PortalOrdersPanel({
         visibleOrderRefsRef.current = pageRefs;
       }
       setNextCursor(page.nextCursor);
+      setCoinErrorDetail(null);
+      setCoinSkippedCount((previous) => (append ? previous : 0) + (page.skippedCount ?? 0));
       setListState((previous) => {
         const existing = append ? stateValue(previous) ?? [] : [];
         const orders = [...existing, ...page.orders];
@@ -1482,13 +1490,21 @@ export function PortalOrdersPanel({
       ) : null}
       {coinSourceFailed ? (
         <div className="portal-orders-inline-note" role={visibleListState.phase === "error" ? "alert" : "status"}>
-          <span>{copy(locale, "部分商城订单暂不可用", "Some Marketplace orders are temporarily unavailable")}</span>
+          <span>{copy(locale, "部分商城订单暂不可用", "Some Marketplace orders are temporarily unavailable")}
+            {coinErrorDetail ? ` (${coinErrorDetail})` : ""}</span>
           {visibleListState.retryable ? (
             <button type="button" onClick={() => listRetryRequest.append ? loadMore() : void loadList(listRetryRequest.cursor, false)}>
               {copy(locale, "重试消费订单", "Retry consumption orders")}
             </button>
           ) : null}
         </div>
+      ) : null}
+      {showsCoins && coinSkippedCount > 0 ? (
+        <p className="portal-orders-inline-note" role="status">
+          {copy(locale,
+            `部分订单无法显示（已跳过 ${coinSkippedCount} 条，错误码 order_rows_skipped）`,
+            `Some orders cannot be shown (${coinSkippedCount} skipped, code order_rows_skipped)`)}
+        </p>
       ) : null}
       {rechargeLoading && showsRecharge ? (
         <p className="portal-orders-inline-note" role="status">

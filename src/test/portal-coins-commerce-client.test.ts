@@ -1150,6 +1150,8 @@ describe("Portal Coins Commerce HTTP client", () => {
       { ...clone(order), amountUnits: Number.MAX_SAFE_INTEGER + 1 },
       { ...clone(order), createdAt: "2026-07-27T12:00:00Z" }
     ];
+    // Per-row degradation: a single malformed historical order is skipped
+    // and counted instead of failing the whole list.
     for (const invalidOrder of invalidOrders) {
       const commerce = commerceOf(createHttpUserPortalClient({
         fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
@@ -1157,11 +1159,80 @@ describe("Portal Coins Commerce HTTP client", () => {
           nextCursor: null
         }))
       }));
-      await expectSafeFailure(commerce.listOrders({
+      await expect(commerce.listOrders({
         sessionRef: "session_alpha",
         limit: 10
+      })).resolves.toEqual({ orders: [], nextCursor: null, skippedCount: 1 });
+    }
+  });
+
+  test("skips bad rows, keeps good rows, and merges the server skipped count", async () => {
+    const newest = heldOrderAt("order_page_newest", "2026-07-27T12:00:00.000Z");
+    const older = heldOrderAt("order_page_older", "2026-07-27T11:58:00.000Z");
+    const bad = { ...clone(older), orderRef: "order_page_bad", paymentStatus: "unknown" };
+    const commerce = commerceOf(createHttpUserPortalClient({
+      fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
+        orders: [newest, bad, older],
+        nextCursor: { afterCreatedAt: older.createdAt, afterOrderRef: older.orderRef },
+        skipped: 2
+      }))
+    }));
+    await expect(commerce.listOrders({ sessionRef: "session_alpha", limit: 10 }))
+      .resolves.toEqual({
+        orders: [newest, older],
+        nextCursor: { afterCreatedAt: older.createdAt, afterOrderRef: older.orderRef },
+        skippedCount: 3
+      });
+
+    // Backend #1221 sends skipped: 0 on a healthy page; shape stays exact.
+    const healthy = commerceOf(createHttpUserPortalClient({
+      fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
+        orders: [newest], nextCursor: null, skipped: 0
+      }))
+    }));
+    await expect(healthy.listOrders({ sessionRef: "session_alpha", limit: 10 }))
+      .resolves.toEqual({ orders: [newest], nextCursor: null });
+
+    // All rows skipped server-side: empty page still paginates.
+    const allSkipped = commerceOf(createHttpUserPortalClient({
+      fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
+        orders: [],
+        nextCursor: { afterCreatedAt: older.createdAt, afterOrderRef: older.orderRef },
+        skipped: 25
+      }))
+    }));
+    await expect(allSkipped.listOrders({ sessionRef: "session_alpha", limit: 25 }))
+      .resolves.toEqual({
+        orders: [],
+        nextCursor: { afterCreatedAt: older.createdAt, afterOrderRef: older.orderRef },
+        skippedCount: 25
+      });
+
+    // A malformed skipped field is still a hard failure, not a silent pass.
+    for (const skipped of [-1, 1.5, "2", null]) {
+      const hostile = commerceOf(createHttpUserPortalClient({
+        fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
+          orders: [newest], nextCursor: null, skipped
+        }))
+      }));
+      await expectSafeFailure(hostile.listOrders({
+        sessionRef: "session_alpha", limit: 10
       }));
     }
+  });
+
+  test("carries the HTTP status on commerce errors for UI diagnostics", async () => {
+    const commerce = commerceOf(createHttpUserPortalClient({
+      fetchFn: vi.fn<typeof fetch>(async () => wireResponse({
+        error: { code: "commerce_unavailable", retryable: true }
+      }, 503))
+    }));
+    const failure = await commerce.listOrders({
+      sessionRef: "session_alpha", limit: 10
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PortalCoinCommerceClientError);
+    expect((failure as PortalCoinCommerceClientError).code).toBe("commerce_unavailable");
+    expect((failure as PortalCoinCommerceClientError).httpStatus).toBe(503);
   });
 
   test("maps only the exact legacy list 401 while preserving structured session errors", async () => {
