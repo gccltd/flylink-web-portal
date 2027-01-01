@@ -909,6 +909,83 @@ describe("PortalWalletPanel", () => {
     expect(screen.getByRole("button", { name: "立即充值" }))
       .not.toBeDisabled();
   });
+
+  test("wallet channel avoidance never syncs while the recharge dialog is open", () => {
+    // The dialog shares the selection and owns it while open: its
+    // recovery states let the user pick WeChat before choosing a
+    // 30 / 50 tier there. The panel's selected tier (10) must not
+    // stomp that pick back to Alipay.
+    const selectPaymentMethod = vi.fn();
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: true,
+      offers: [avoidanceOffer(10), avoidanceOffer(30)],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "wechat_pay",
+      selectPaymentMethod,
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel
+    }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(selectPaymentMethod).not.toHaveBeenCalled();
+  });
+
+  test("wallet channel avoidance skips v1 catalogs with no declared methods", () => {
+    // v1 projection: paymentMethods empty, channels unknown. The
+    // whole avoidance logic stays out of the way — no notice, no
+    // disabled capsule, no selection sync.
+    const selectPaymentMethod = vi.fn();
+    const v1Offer = (units: number) => ({
+      offerRef: `coins_v1_${units}`,
+      quoteVersion: 1,
+      paidCoinUnits: units,
+      amountMinor: units * 100,
+      currency: "CNY",
+      currencyExponent: 2,
+      paymentMethods: [] as const
+    });
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: false,
+      offers: [v1Offer(10), v1Offer(30)],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "wechat_pay",
+      selectPaymentMethod,
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel
+    }));
+
+    expect(screen.queryByText("该金额暂无可用的支付方式。"))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "立即充值" }))
+      .not.toBeDisabled();
+    expect(selectPaymentMethod).not.toHaveBeenCalled();
+  });
 });
 
 describe("usePortalWalletReadModel", () => {

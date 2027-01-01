@@ -200,6 +200,9 @@ test("only-bonus balance fills the composition bar with the bonus segment alone"
 });
 
 test("six tiers + bottom settlement: WeChat option only exists on 30/50 tiers, never greyed", () => {
+  const selectPaymentMethod = vi.fn((method: string) => {
+    (model as { selectedPaymentMethod?: string }).selectedPaymentMethod = method;
+  });
   const model = recharge({
     offers: [10, 30, 50, 100, 200, 300].map((units) => ({
       offerRef: `layout_offer_${units}`, quoteVersion: 1, paidCoinUnits: units,
@@ -209,9 +212,7 @@ test("six tiers + bottom settlement: WeChat option only exists on 30/50 tiers, n
         : ["alipay"] as const,
     })),
     selectedPaymentMethod: "alipay",
-    selectPaymentMethod: vi.fn((method: string) => {
-      (model as { selectedPaymentMethod?: string }).selectedPaymentMethod = method;
-    }),
+    selectPaymentMethod,
   });
   const view = () => createElement(PortalWalletPanel, { locale: "zh" as const, model: wallet, rechargeModel: model });
   const { rerender } = render(view());
@@ -241,7 +242,8 @@ test("six tiers + bottom settlement: WeChat option only exists on 30/50 tiers, n
   expect(screen.queryByRole("radiogroup", { name: "支付方式" })).not.toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: /微信支付/ })).not.toBeInTheDocument();
   expect(model.selectedPaymentMethod).toBe("alipay");
-  expect(vi.mocked(model.selectPaymentMethod)).toHaveBeenCalledWith("alipay");
+  expect(selectPaymentMethod.mock.calls
+    .filter((call) => call[0] === "alipay")).toHaveLength(1);
   expect(document.querySelector(".portal-wallet-recharge__checkout")).toHaveTextContent("¥10.00");
   expect(screen.getByRole("button", { name: "立即充值" })).toBeInTheDocument();
 });

@@ -802,7 +802,12 @@ export function PortalWalletPanel({
    * WeChat option but never forces the selection back. The create
    * path resolves the same way, so the sync only aligns the shared
    * state with what a create would already use; v1 offers resolve
-   * to undefined and skip the sync entirely.
+   * to undefined and skip the sync entirely. While the recharge
+   * dialog is open it owns the shared selection (its own switch
+   * spans the full catalog, e.g. picking WeChat before a 30 / 50
+   * tier in the create_not_created recovery), so the panel never
+   * syncs then; closing the dialog re-runs the sync against the
+   * panel's tier and re-converges.
    */
   const resolvedTierMethod = selectedOffer
     ? resolvePortalRechargePaymentMethod(
@@ -812,11 +817,18 @@ export function PortalWalletPanel({
     : undefined;
   const syncSelectPaymentMethod = rechargeModel?.selectPaymentMethod;
   const syncedPaymentMethod = rechargeModel?.selectedPaymentMethod;
+  const rechargeDialogOpen = rechargeModel?.dialogOpen ?? false;
   useEffect(() => {
+    if (rechargeDialogOpen) return;
     if (!resolvedTierMethod || !syncSelectPaymentMethod) return;
     if (resolvedTierMethod === syncedPaymentMethod) return;
     syncSelectPaymentMethod(resolvedTierMethod);
-  }, [resolvedTierMethod, syncSelectPaymentMethod, syncedPaymentMethod]);
+  }, [
+    resolvedTierMethod,
+    syncSelectPaymentMethod,
+    syncedPaymentMethod,
+    rechargeDialogOpen
+  ]);
 
   const rechargeReady =
     Boolean(rechargeModel?.available) &&
