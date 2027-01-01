@@ -324,13 +324,6 @@
   font-weight: 700;
 }
 
-.portal-v2-shell .portal-wallet-recharge__hint {
-  margin: 8px 0 0;
-  color: var(--wallet-muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
 .portal-v2-shell .portal-recharge-offers--select {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

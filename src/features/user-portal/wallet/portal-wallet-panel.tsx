@@ -763,10 +763,23 @@ export function PortalWalletPanel({
   }, []);
 
   const offers = rechargeModel?.offers ?? [];
+  /*
+   * Default tier (Yi 2027-01-01): pinned to the 30 Coins tier
+   * whenever the catalog carries one — the default never follows
+   * catalog order. Only a catalog with no 30 Coins tier falls back
+   * to its first offer. The derivation is synchronous off the loaded
+   * catalog (selectedOfferRef starts null), so the first ready
+   * render already shows 30 selected; no other tier is ever
+   * selected first and then corrected.
+   */
+  const defaultOfferRef =
+    offers.find((offer) => offer.paidCoinUnits === 30)?.offerRef ??
+    offers[0]?.offerRef ??
+    null;
   const effectiveOfferRef =
     selectedOfferRef && offers.some((offer) => offer.offerRef === selectedOfferRef)
       ? selectedOfferRef
-      : offers[0]?.offerRef ?? null;
+      : defaultOfferRef;
   const selectedOffer =
     offers.find((offer) => offer.offerRef === effectiveOfferRef) ?? null;
   /*
@@ -797,8 +810,9 @@ export function PortalWalletPanel({
    * cannot use the switch's current method, move the shared
    * selection to the tier's resolved method (Alipay first, the
    * resolvePortalRechargePaymentMethod order) with no prompt, toast
-   * or extra copy — the static WeChat note above the tiers already
-   * states the rule. Returning to a 30 / 50 tier restores the
+   * or extra copy (Yi 2027-01-01 also removed the static WeChat
+   * note from the wallet — the rule is purely behavioral here).
+   * Returning to a 30 / 50 tier restores the
    * WeChat option but never forces the selection back. The create
    * path resolves the same way, so the sync only aligns the shared
    * state with what a create would already use; v1 offers resolve
@@ -885,11 +899,6 @@ export function PortalWalletPanel({
               aria-labelledby="portal-wallet-recharge-heading"
             >
               <h3 id="portal-wallet-recharge-heading">{zh ? "充值 Coins" : "Recharge Coins"}</h3>
-              <p className="portal-wallet-recharge__hint">
-                {zh
-                  ? "选择充值额度，确认金额后完成支付。"
-                  : "Choose an amount, confirm it, then complete payment."}
-              </p>
               {rechargeModel.unresolvedCreateOfferRef ? (
                 <div className="portal-wallet-state" role="status">
                   <p>{zh

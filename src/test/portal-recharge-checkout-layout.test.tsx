@@ -91,17 +91,23 @@ describe("shared recharge offers", () => {
     rerender(<recharge.PortalRechargeOffers compact locale="en" model={current} />);
     expect(screen.getByText(/WeChat Pay is available for ¥30 \/ ¥50 only/)).toBeVisible();
   });
-  test("wallet select grid carries the wechat note only when a tier offers wechat", () => {
+  test("wallet select grid never carries the wechat note; the dialog variant keeps it", () => {
     const current = model();
     for (const offer of current.offers) offer.paymentMethods = ["alipay", "wechat_pay"];
     const { rerender } = render(
       <recharge.PortalRechargeOffers variant="select" locale="zh" model={current} />,
     );
-    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。")).toBeVisible();
+    // Yi 2027-01-01 removed both hint lines from the wallet page:
+    // the select grid renders no rule note whatever the catalog.
+    expect(screen.queryByText(/微信支付仅支持/)).toBeNull();
     rerender(
       <recharge.PortalRechargeOffers variant="select" locale="zh" model={model()} />,
     );
     expect(screen.queryByText(/微信支付仅支持/)).toBeNull();
+    // The pay variant (recharge dialog) is a different surface and
+    // keeps the note.
+    rerender(<recharge.PortalRechargeOffers locale="zh" model={current} />);
+    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。")).toBeVisible();
   });
   test("keeps denominations visible but disabled while the original create result is unresolved", () => {
     const current = { ...model(), unresolvedCreateOfferRef: "layout_coins_30", error: "create_unknown" as const };
