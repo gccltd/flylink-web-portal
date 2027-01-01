@@ -973,7 +973,7 @@ describe("Portal server-backed Marketplace", () => {
     }
   );
 
-  test("keeps quote-bound purchase terms in the direct confirmation without implementation copy", async () => {
+  test("direct confirmation carries no quote-bound purchase terms or coin-type split", async () => {
     const quotedOffer = {
       ...planOffer,
       importantNotices: { zh: ["本次套餐须知"], en: ["Terms for this plan"] }
@@ -986,16 +986,19 @@ describe("Portal server-backed Marketplace", () => {
       name: "使用 Coins 购买：服务端基础套餐"
     }));
     const dialog = await screen.findByRole("dialog", { name: "确认 Coins 购买" });
-    expect(within(dialog).getByText("本次套餐须知")).toBeInTheDocument();
+    // The folded service notes and payment details are gone: the quote-bound
+    // purchase terms and the accepted-coin-types split no longer render.
+    expect(within(dialog).queryByText("本次套餐须知")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("按订单状态交付")).not.toBeInTheDocument();
     expect(within(dialog).getByText("每月 100 GB · 30 天")).toBeInTheDocument();
-    expect(within(dialog).getByText("已购 Coins、奖励 Coins")).toBeInTheDocument();
+    expect(within(dialog).queryByText("已购 Coins、奖励 Coins"))
+      .not.toBeInTheDocument();
     expect(within(dialog).getByText("请确认商品和购买金额。")).toBeInTheDocument();
     expect(within(dialog).queryByText(/服务端报价|server Quote/)).not.toBeInTheDocument();
     expect(commerce.createOrder).not.toHaveBeenCalled();
   });
 
-  test("retains English data-pack purchase terms from the quote, not the catalog", async () => {
+  test("shows no data-pack purchase terms or accepted-coins split in the direct confirmation", async () => {
     const quotedOffer = {
       ...dataPackOffer,
       importantNotices: { zh: ["本次流量包须知"], en: ["Terms for this data pack"] }
@@ -1012,8 +1015,14 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Buy with Coins: Server data pack" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirm Coins purchase" });
     expect(within(dialog).getByText("50 GB · never expires")).toBeInTheDocument();
-    expect(within(dialog).getByText("Accepted Coins").parentElement).toHaveTextContent("Purchased Coins");
-    expect(within(dialog).getByRole("list", { name: "Purchase terms" })).toHaveTextContent("Terms for this data pack");
+    // Neither the folded payment details (accepted coin types) nor the
+    // folded service notes (purchase terms) render any more, from the quote
+    // or from the catalog.
+    expect(within(dialog).queryByText("Accepted Coins")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("list", { name: "Purchase terms" }))
+      .not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Terms for this data pack"))
+      .not.toBeInTheDocument();
     expect(within(dialog).queryByText(dataPackOffer.importantNotices.en[0])).not.toBeInTheDocument();
     expect(within(dialog).getByText("Review the product and purchase amount.")).toBeInTheDocument();
     expect(commerce.createOrder).not.toHaveBeenCalled();
@@ -1224,8 +1233,10 @@ describe("Portal server-backed Marketplace", () => {
     });
     expect(within(purchaseDialog).getByText("42 Coins"))
       .toBeInTheDocument();
-    expect(within(purchaseDialog).getByText(/之前: 52/))
-      .toBeInTheDocument();
+    // The folded before/after balance rows are gone with the payment
+    // details disclosure.
+    expect(within(purchaseDialog).queryByText(/之前: 52/))
+      .not.toBeInTheDocument();
     expect(commerce.createOrder).not.toHaveBeenCalled();
     fireEvent.keyDown(purchaseDialog, { key: "Escape" });
     await waitFor(() => expect(purchase).toHaveFocus());
@@ -1422,7 +1433,7 @@ describe("Portal server-backed Marketplace", () => {
       pendingOrder.resolve(heldOrder);
       await pendingOrder.promise;
     });
-    expect(await within(dialog).findByText("Coins 已预留"))
+    expect(await within(dialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(close).not.toBeDisabled();
     expect(createOrder).toHaveBeenCalledTimes(1);
@@ -1454,7 +1465,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认支付 42 Coins"
     }));
 
-    expect(await within(quoteDialog).findByText("Coins 已预留"))
+    expect(await within(quoteDialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toHaveAttribute("aria-live", "polite");
     expect(quoteDialog.querySelector(".portal-coins-status-spinner"))
       .toHaveAttribute("aria-hidden", "true");
@@ -1500,7 +1511,7 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(within(orderDialog).getByRole("button", {
       name: "确认支付 42 Coins"
     }));
-    expect(await within(orderDialog).findByText("Coins 已预留"))
+    expect(await within(orderDialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     fireEvent.click(within(orderDialog).getByRole("button", {
       name: "关闭"
@@ -1519,7 +1530,7 @@ describe("Portal server-backed Marketplace", () => {
     const reopenedDialog = await screen.findByRole("dialog", {
       name: "确认 Coins 购买"
     });
-    expect(within(reopenedDialog).getByText("Coins 已预留"))
+    expect(within(reopenedDialog).getByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(within(reopenedDialog).getByRole("status")).toHaveTextContent(
       "你有一笔订单尚未完成，已打开该订单供你查看进度。"
@@ -1542,7 +1553,7 @@ describe("Portal server-backed Marketplace", () => {
     const recoveredDialog = await screen.findByRole("dialog", {
       name: "确认 Coins 购买"
     });
-    expect(within(recoveredDialog).getByText("Coins 已预留"))
+    expect(within(recoveredDialog).getByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(getOrder).toHaveBeenCalledWith({
       sessionRef: "portal_session_marketplace",
@@ -1576,15 +1587,15 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(within(dialog).getByRole("button", {
       name: "确认支付 42 Coins"
     }));
-    expect(await within(dialog).findByText("Coins 已预留"))
+    expect(await within(dialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("购买完成，服务已开通"))
+    expect(within(dialog).queryByText(/恭喜你，服务端基础套餐 订阅已开通，将于 .+ 生效/))
       .not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", {
       name: "刷新订单"
     }));
-    expect(await within(dialog).findByText("购买完成，服务已开通"))
+    expect(await within(dialog).findByText(/恭喜你，服务端基础套餐 订阅已开通，将于 .+ 生效/))
       .toBeInTheDocument();
   });
 
@@ -1620,7 +1631,7 @@ describe("Portal server-backed Marketplace", () => {
       name: "确认支付 42 Coins"
     }));
 
-    expect(await within(dialog).findByText("Coins 已预留"))
+    expect(await within(dialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(await screen.findByText("Coins · 800")).toBeInTheDocument();
     expect(wallet.getSummary).toHaveBeenCalledTimes(2);
@@ -1628,7 +1639,7 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(within(dialog).getByRole("button", {
       name: "刷新订单"
     }));
-    expect(await within(dialog).findByText("购买完成，服务已开通"))
+    expect(await within(dialog).findByText(/恭喜你，服务端基础套餐 订阅已开通，将于 .+ 生效/))
       .toBeInTheDocument();
     await waitFor(() => {
       expect(wallet.getSummary).toHaveBeenCalledTimes(3);
@@ -1849,7 +1860,7 @@ describe("Portal server-backed Marketplace", () => {
     fireEvent.click(within(orderDialog).getByRole("button", {
       name: "确认支付 42 Coins"
     }));
-    expect(await within(orderDialog).findByText("Coins 已预留"))
+    expect(await within(orderDialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
       .toBeInTheDocument();
     expect(window.sessionStorage.getItem(PORTAL_COIN_ORDER_STORAGE_KEY))
       .not.toBeNull();

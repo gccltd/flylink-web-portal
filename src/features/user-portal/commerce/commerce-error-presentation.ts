@@ -1,9 +1,11 @@
 import type {
   PortalCoinCommerceClientErrorCode,
   PortalCoinFulfillmentSafeCode,
-  PortalCoinOffer
+  PortalCoinOffer,
+  PortalCoinOrder
 } from "./api-contract";
 import type { PortalCoinOrderUiState } from "./use-coins-purchase-flow";
+import { formatPortalDateTime } from "../portal-commerce-presentation";
 
 type CommerceLocale = "zh" | "en";
 type Labels = readonly [string, string];
@@ -78,6 +80,62 @@ export function portalCoinOrderStatusText(
   };
   return localized(
     Object.hasOwn(labels, state) ? labels[state] : labels.reconciliation_required,
+    locale
+  );
+}
+
+// Opening narrative for subscription-plan orders in the purchase dialog.
+// Pending states read as an activation in progress for the named plan, and
+// the delivered state congratulates with the real effective time taken from
+// the order itself: the plan switch's server-provided effectiveAt when one
+// was scheduled, otherwise the order's own last-update time, which is the
+// delivery completion moment for an immediately effective purchase. A
+// scheduled downgrade whose effectiveAt is missing keeps the "after the
+// current subscription ends" wording without inventing a time. Returns null
+// for other delivery kinds and for states that keep the generic status copy
+// (cancellation, failures, reconciliation).
+export function portalCoinOrderStatusNarrative(
+  order: PortalCoinOrder,
+  state: PortalCoinOrderUiState,
+  locale: CommerceLocale
+): string | null {
+  if (order.offer.delivery.kind !== "subscription_plan") return null;
+  const title = locale === "zh" ? order.offer.title.zh : order.offer.title.en;
+  if (state === "reserved" || state === "settling" || state === "delivering") {
+    return localized(
+      [`正在为你开通 ${title} 订阅…`, `Activating your ${title} subscription…`],
+      locale
+    );
+  }
+  if (state !== "succeeded") return null;
+  const planSwitch = order.planSwitch;
+  if (planSwitch?.kind === "downgrade_scheduled" && !planSwitch.effectiveAt) {
+    return localized(
+      [
+        `恭喜你，${title} 订阅已开通，当前订阅结束后生效`,
+        `Congratulations, your ${title} subscription is ready and takes effect when your current subscription ends.`
+      ],
+      locale
+    );
+  }
+  const when = formatPortalDateTime(
+    planSwitch?.effectiveAt ?? order.updatedAt,
+    locale
+  );
+  if (planSwitch?.kind === "downgrade_scheduled") {
+    return localized(
+      [
+        `恭喜你，${title} 订阅已开通，将于 ${when} 生效（当前订阅结束后生效）`,
+        `Congratulations, your ${title} subscription is ready and takes effect at ${when}, when your current subscription ends.`
+      ],
+      locale
+    );
+  }
+  return localized(
+    [
+      `恭喜你，${title} 订阅已开通，将于 ${when} 生效`,
+      `Congratulations, your ${title} subscription is ready and takes effect at ${when}.`
+    ],
     locale
   );
 }

@@ -8,6 +8,7 @@ import { portalCoinOrderUiState } from "../use-coins-purchase-flow";
 import {
   portalCoinCommerceErrorText,
   portalCoinFulfillmentFailureText,
+  portalCoinOrderStatusNarrative,
   portalCoinOrderStatusText
 } from "../commerce-error-presentation";
 
@@ -85,7 +86,8 @@ export function CoinsPaymentStatusCard({
         <p aria-live="polite">
           {cancelling
             ? localized(locale, "正在取消订单…", "Cancelling the Order…")
-            : portalCoinOrderStatusText(state, locale, order.offer.delivery.kind)}
+            : portalCoinOrderStatusNarrative(order, state, locale)
+              ?? portalCoinOrderStatusText(state, locale, order.offer.delivery.kind)}
         </p>
         {pending || cancelling ? (
           <LoaderCircle
