@@ -6670,6 +6670,18 @@
   border-radius: 999px;
 }
 
+/* Succeeded-state "开始使用" action in the payment status card: the same
+   full-capsule primary treatment as the purchase dialog footer primary. */
+.portal-coins-dialog-theme
+  .portal-coins-dialog
+  button.portal-coins-payment-status__action--primary {
+  border-color: transparent;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #ffffff;
+  font-weight: 700;
+}
+
 /* ---- Web mall rebuild (2026-12-11) ----
    Concept: pending-downgrade banner, three equal plan cards with the
    price at 48px, a horizontal benefits row, the description as a

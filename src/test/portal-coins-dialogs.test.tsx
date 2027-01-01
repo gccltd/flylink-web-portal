@@ -19,6 +19,9 @@ import {
 import {
   CoinsPaymentStatusCard
 } from "../features/user-portal/commerce/components/coins-payment-status-card";
+import {
+  formatPortalDateTime
+} from "../features/user-portal/portal-commerce-presentation";
 import type {
   PortalCoinOrderUiState
 } from "../features/user-portal/commerce/use-coins-purchase-flow";
@@ -114,8 +117,9 @@ describe("Portal Coins dialogs", () => {
       }
     }));
     expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByText("Purchase complete. Your service is active."))
-      .toBeInTheDocument();
+    expect(screen.getByText(
+      `Congratulations, your Basic plan subscription is ready and takes effect at ${formatPortalDateTime(heldOrder.updatedAt, "en")}.`
+    )).toBeInTheDocument();
   });
 
   test.each([
@@ -275,25 +279,25 @@ describe("Portal Coins dialogs", () => {
       .toHaveTextContent("Amount due15 Coins");
     expect(within(dialog).getByText("Current balance").parentElement)
       .toHaveTextContent("Current balance10 Coins");
-    expect(within(dialog).getByText("Allocation").parentElement)
-      .toHaveTextContent("AllocationNone");
-    expect(within(dialog).getByText(/Before: 10/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/After: 10/)).toBeInTheDocument();
-    expect(within(dialog).getByText("Availability").parentElement)
-      .toHaveTextContent("AvailabilityInsufficient balance");
-    expect(within(dialog).getByText("Top-up needed").parentElement)
-      .toHaveTextContent("Top-up needed5 Coins");
-    expect(within(dialog).getByText("Quote valid")).toBeInTheDocument();
-    const expiry = dialog.querySelector("time");
-    expect(expiry).toHaveAttribute("dateTime", "2026-07-27T20:00:00.000Z");
-    expect(expiry).not.toHaveTextContent("2026-07-27T20:00:00.000Z");
-    expect(dialog).toHaveTextContent("Purchased Coins");
-    expect(dialog).toHaveTextContent("Bonus Coins");
-    expect(dialog).toHaveTextContent("Reward Coins");
-    expect(dialog).toHaveTextContent("Held Coins");
+    // The folded payment details are gone entirely: no allocation row, no
+    // folded before/after balance rows, no availability row, no quote-expiry
+    // time element, and no per-type balance labels anywhere in the dialog.
+    expect(within(dialog).queryByText("Allocation")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Before: 10/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/After: 10/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Availability")).not.toBeInTheDocument();
+    expect(dialog.querySelector("time")).toBeNull();
+    expect(dialog.querySelectorAll("details")).toHaveLength(0);
+    expect(dialog).not.toHaveTextContent("Purchased Coins");
+    expect(dialog).not.toHaveTextContent("Bonus Coins");
+    expect(dialog).not.toHaveTextContent("Reward Coins");
+    expect(dialog).not.toHaveTextContent("Held Coins");
     expect(dialog).not.toHaveTextContent(
       /paid_coins|bonus_coins|reward_coins|held_coins/
     );
+    expect(within(dialog).getByText("Top-up needed").parentElement)
+      .toHaveTextContent("Top-up needed5 Coins");
+    expect(within(dialog).getByText("Quote valid")).toBeInTheDocument();
 
     const confirm = within(dialog).getByRole("button", {
       name: "Confirm payment of 15 Coins"
@@ -346,7 +350,7 @@ describe("Portal Coins dialogs", () => {
       "Review the product and purchase amount.",
       "An upgrade takes effect immediately and is not refunded. A downgrade takes effect after the current period and the amount already paid is not refunded. Renewing or upgrading cancels a pending downgrade."
     ]
-  ] as const)("a plan-switch quote states the switch rules in %s and keeps the review line", (locale, review, rules) => {
+  ] as const)("a plan-switch quote keeps the review line in %s and carries no folded switch rules or price split", (locale, review, rules) => {
     const quote: PortalCoinQuote = {
       ...insufficientQuote,
       purchaseAvailability: "available",
@@ -383,10 +387,10 @@ describe("Portal Coins dialogs", () => {
     }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(review);
-    expect(dialog).toHaveTextContent(rules);
-    // Server-projected amounts only: list price from the offer, credit and
-    // charge from planSwitch, actual payment from amountUnits. No client
-    // recompute: 15 list − 5 credit = 10 due is shown, never derived here.
+    // The folded service notes and payment details are gone entirely: no
+    // switch rules text and no list-price / switch-credit split. Only the
+    // server-projected amount due stays visible.
+    expect(dialog).not.toHaveTextContent(rules);
     expect(dialog).toHaveAttribute("aria-labelledby");
     expect(screen.getByRole("dialog", {
       name: locale === "zh" ? "套餐升级" : "Upgrade plan"
@@ -394,10 +398,8 @@ describe("Portal Coins dialogs", () => {
     const listPrice = locale === "zh" ? "套餐标价" : "List price";
     const credit = locale === "zh" ? "已付切换费用抵扣" : "Paid switch credit";
     const due = locale === "zh" ? "本次支付" : "Amount due";
-    expect(within(dialog).getByText(listPrice).parentElement)
-      .toHaveTextContent(`${listPrice}15 Coins`);
-    expect(within(dialog).getByText(credit).parentElement)
-      .toHaveTextContent(`${credit}− 5 Coins`);
+    expect(within(dialog).queryByText(listPrice)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(credit)).not.toBeInTheDocument();
     expect(within(dialog).getByText(due).parentElement)
       .toHaveTextContent(`${due}10 Coins`);
   });
@@ -517,11 +519,11 @@ describe("Portal Coins dialogs", () => {
   });
 
   test.each([
-    ["en", "Allocation", "None", /Before: 10/, /After: 10/],
-    ["zh", "分配", "无", /之前: 10/, /之后: 10/]
+    ["en", "Allocation", /Before: 10/, /After: 10/],
+    ["zh", "分配", /之前: 10/, /之后: 10/]
   ] as const)(
-    "server-valid insufficient Quote renders empty allocation in %s",
-    (locale, allocationLabel, emptyLabel, beforeText, afterText) => {
+    "server-valid insufficient Quote renders no allocation breakdown in %s",
+    (locale, allocationLabel, beforeText, afterText) => {
       const validInsufficientQuote: PortalCoinQuote = {
         ...insufficientQuote,
         allocation: [],
@@ -544,10 +546,12 @@ describe("Portal Coins dialogs", () => {
       }));
 
       const dialog = screen.getByRole("dialog");
-      expect(within(dialog).getByText(allocationLabel).parentElement)
-        .toHaveTextContent(`${allocationLabel}${emptyLabel} · 0 Coins`);
-      expect(within(dialog).getByText(beforeText)).toBeInTheDocument();
-      expect(within(dialog).getByText(afterText)).toBeInTheDocument();
+      // No allocation row and no folded before/after balance rows remain,
+      // even when the server sends a valid empty allocation.
+      expect(within(dialog).queryByText(allocationLabel))
+        .not.toBeInTheDocument();
+      expect(within(dialog).queryByText(beforeText)).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(afterText)).not.toBeInTheDocument();
       expect(within(dialog).getByText(
         locale === "zh" ? "还需充值" : "Top-up needed"
       ).parentElement).toHaveTextContent("5 Coins");
@@ -605,7 +609,9 @@ describe("Portal Coins dialogs", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Confirm Coins purchase"
     });
-    const status = within(dialog).getByText("Coins reserved");
+    const status = within(dialog).getByText(
+      "Activating your Basic plan subscription…"
+    );
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status.parentElement).toHaveClass(
       "portal-coins-payment-status__status"
@@ -813,7 +819,7 @@ describe("Portal Coins dialogs", () => {
     }
   });
 
-  test("a renewal quote is titled as a renewal and shows the server price split", () => {
+  test("a renewal quote is titled as a renewal and shows no server price split", () => {
     render(createElement(CoinsPurchaseDialog, {
       locale: "zh",
       quote: {
@@ -844,10 +850,11 @@ describe("Portal Coins dialogs", () => {
       onRequestClose: vi.fn()
     }));
     const dialog = screen.getByRole("dialog", { name: "套餐续费" });
-    expect(within(dialog).getByText("套餐标价").parentElement)
-      .toHaveTextContent("套餐标价200 Coins");
-    expect(within(dialog).getByText("已付切换费用抵扣").parentElement)
-      .toHaveTextContent("已付切换费用抵扣− 20 Coins");
+    // The list-price / switch-credit split lived in the removed folded
+    // payment details; only the server-projected amount due stays visible.
+    expect(within(dialog).queryByText("套餐标价")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("已付切换费用抵扣"))
+      .not.toBeInTheDocument();
     expect(within(dialog).getByText("本次支付").parentElement)
       .toHaveTextContent("本次支付180 Coins");
     expect(within(dialog).getByText("当前余额").parentElement)
@@ -870,8 +877,8 @@ describe("Portal Coins dialogs", () => {
   });
 });
 
-describe("OBS-2 business notes disclosure", () => {
-  test("folds the switch rules, purchase terms, and per-type balances behind a closed-by-default disclosure", () => {
+describe("checkout dialog folded disclosures removed", () => {
+  test("shows no payment-details or service-notes disclosure and no Coins note line", () => {
     const quote: PortalCoinQuote = {
       ...insufficientQuote,
       purchaseAvailability: "available",
@@ -906,20 +913,28 @@ describe("OBS-2 business notes disclosure", () => {
       onRefresh: vi.fn(),
       onRequestClose: vi.fn()
     }));
-    const details = document.querySelector("details.portal-coins-purchase-dialog__business-notes");
-    expect(details).not.toBeNull();
-    expect((details as HTMLDetailsElement).open).toBe(false);
-    const summary = within(details as HTMLElement).getByText("业务说明");
-    // Wording is verbatim; only the presentation folds.
-    expect(details as HTMLElement).toHaveTextContent("升级立即生效，不退款");
-    expect(details as HTMLElement).toHaveTextContent("购买后按订单状态交付");
-    // Amount rows and the countdown stay outside the disclosure.
     const dialog = screen.getByRole("dialog");
+    // Neither folded disclosure exists any more, and none of the raw rows
+    // they carried (accepted coin types, allocation, per-type balance
+    // arrows, quote expiry, purchase terms, switch rules) leaks back in.
+    expect(dialog.querySelectorAll("details")).toHaveLength(0);
+    expect(within(dialog).queryByText("支付明细")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("业务说明")).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent("接受的 Coins");
+    expect(dialog).not.toHaveTextContent("分配");
+    expect(dialog).not.toHaveTextContent("四类余额明细");
+    expect(dialog).not.toHaveTextContent("报价到期");
+    expect(dialog).not.toHaveTextContent("购买后按订单状态交付");
+    expect(dialog).not.toHaveTextContent("升级立即生效，不退款");
+    // Nothing replaces them: the space stays empty, with no Coins note line.
+    expect(within(dialog).queryByText("Coins 均可用于结算"))
+      .not.toBeInTheDocument();
+    expect(dialog.querySelector(".portal-coins-purchase-dialog__coins-note"))
+      .toBeNull();
+    // Amount rows and the countdown stay as they were.
     expect(within(dialog).getByText("本次支付").parentElement)
       .toHaveTextContent("本次支付10 Coins");
     expect(within(dialog).getByText("报价有效").parentElement).toBeInTheDocument();
-    fireEvent.click(summary);
-    expect((details as HTMLDetailsElement).open).toBe(true);
   });
 });
 
@@ -995,25 +1010,146 @@ describe("Coins purchase confirmation rebuild", () => {
       .toHaveTextContent("购买后将在当前套餐结束后生效");
     expect(within(dialog).getByRole("button", { name: "确认支付 20 Coins" }))
       .toBeEnabled();
-    expect(within(dialog).getByText("确认商品和金额后再提交")).toBeInTheDocument();
+    // Only one review hint remains: the live line above the actions. The
+    // duplicated footer hint is gone.
+    expect(within(dialog).getByText("请确认商品和购买金额。")).toBeInTheDocument();
+    expect(within(dialog).queryByText("确认商品和金额后再提交"))
+      .not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Coins 均可用于结算"))
+      .not.toBeInTheDocument();
   });
 
-  test("folds the payment details behind a closed-by-default disclosure", () => {
-    renderRebuild();
-    const details = document.querySelector(
+  test("renders no payment-details disclosure or raw balance breakdown", () => {
+    const dialog = renderRebuild();
+    expect(dialog.querySelector(
       "details.portal-coins-purchase-dialog__payment-details"
-    );
-    expect(details).not.toBeNull();
-    expect((details as HTMLDetailsElement).open).toBe(false);
-    expect(details as HTMLElement).toHaveTextContent("接受的 Coins");
-    expect(details as HTMLElement).toHaveTextContent("分配");
-    expect(details as HTMLElement).toHaveTextContent("320 → 300");
-    expect(within(details as HTMLElement).getByRole("list", { name: "四类余额明细" }))
-      .toBeInTheDocument();
+    )).toBeNull();
+    expect(dialog.querySelectorAll("details")).toHaveLength(0);
+    expect(dialog).not.toHaveTextContent("接受的 Coins");
+    expect(dialog).not.toHaveTextContent("分配");
+    expect(dialog).not.toHaveTextContent("320 → 300");
+    expect(within(dialog).queryByRole("list", { name: "四类余额明细" }))
+      .not.toBeInTheDocument();
   });
 
   test("omits the effective note when the quote has no plan switch", () => {
     const dialog = renderRebuild({ ...rebuildQuote, planSwitch: undefined });
     expect(within(dialog).queryByText("生效说明")).not.toBeInTheDocument();
+  });
+});
+
+describe("succeeded-state Start using action", () => {
+  const succeededOrder: PortalCoinOrder = {
+    ...heldOrder,
+    paymentStatus: "captured",
+    fulfillment: { status: "delivered", safeCode: null }
+  };
+
+  test("renders the capsule primary action only in the succeeded state and navigates on click", () => {
+    const onOpenOverview = vi.fn();
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "zh",
+      order: succeededOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview,
+      onRefresh: vi.fn()
+    }));
+    const start = screen.getByRole("button", { name: "开始使用" });
+    expect(start).toHaveClass("portal-coins-dialog__primary");
+    expect(start).toHaveClass("portal-coins-payment-status__action--primary");
+    // The existing exits stay: refresh remains available next to it.
+    expect(screen.getByRole("button", { name: "刷新订单" }))
+      .toBeInTheDocument();
+    fireEvent.click(start);
+    expect(onOpenOverview).toHaveBeenCalledTimes(1);
+  });
+
+  test("uses the dialog's existing bilingual pair for the action label", () => {
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "en",
+      order: succeededOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn()
+    }));
+    expect(screen.getByRole("button", { name: "Start using" }))
+      .toBeInTheDocument();
+  });
+
+  test.each([
+    ["reserved", heldOrder],
+    ["cancelled", { ...heldOrder, paymentStatus: "cancelled" }],
+    ["capture_failed", { ...heldOrder, paymentStatus: "capture_failed" }],
+    ["delivery_failed", {
+      ...heldOrder,
+      paymentStatus: "captured",
+      fulfillment: {
+        status: "failed",
+        safeCode: "fulfillment_handler_failed"
+      }
+    }]
+  ] as const)("shows no Start using action in the %s state", (_state, order) => {
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "zh",
+      order: order as PortalCoinOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn()
+    }));
+    expect(screen.queryByRole("button", { name: "开始使用" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("the purchase dialog closes and navigates to the overview from the succeeded action", () => {
+    const onOpenOverview = vi.fn();
+    const onRequestClose = vi.fn();
+    render(createElement(CoinsPurchaseDialog, {
+      locale: "zh",
+      quote: null,
+      order: succeededOrder,
+      submitting: false,
+      cancelling: false,
+      errorCode: null,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onOpenOverview,
+      onRefresh: vi.fn(),
+      onRequestClose
+    }));
+    const dialog = screen.getByRole("dialog", {
+      name: "确认 Coins 购买"
+    });
+    fireEvent.click(within(dialog).getByRole("button", {
+      name: "开始使用"
+    }));
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    expect(onOpenOverview).toHaveBeenCalledTimes(1);
+  });
+
+  test("the purchase dialog shows no Start using action before the order succeeds", () => {
+    render(createElement(CoinsPurchaseDialog, {
+      locale: "zh",
+      quote: null,
+      order: heldOrder,
+      submitting: false,
+      cancelling: false,
+      errorCode: null,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn(),
+      onRequestClose: vi.fn()
+    }));
+    const dialog = screen.getByRole("dialog", {
+      name: "确认 Coins 购买"
+    });
+    expect(within(dialog).queryByRole("button", { name: "开始使用" }))
+      .not.toBeInTheDocument();
   });
 });

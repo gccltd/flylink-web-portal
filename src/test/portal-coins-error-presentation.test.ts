@@ -1,14 +1,19 @@
 import { describe, expect, test } from "vitest";
 import type {
   PortalCoinCommerceClientErrorCode,
-  PortalCoinFulfillmentSafeCode
+  PortalCoinFulfillmentSafeCode,
+  PortalCoinOrder
 } from "../features/user-portal/commerce/api-contract";
 import type { PortalCoinOrderUiState } from "../features/user-portal/commerce/use-coins-purchase-flow";
 import {
   portalCoinCommerceErrorText,
   portalCoinFulfillmentFailureText,
+  portalCoinOrderStatusNarrative,
   portalCoinOrderStatusText
 } from "../features/user-portal/commerce/commerce-error-presentation";
+import {
+  formatPortalDateTime
+} from "../features/user-portal/portal-commerce-presentation";
 
 const knownErrors: Record<PortalCoinCommerceClientErrorCode, boolean> = {
   cancel_window_closed: false,
@@ -91,6 +96,136 @@ describe("Coins consumer presentation whitelist", () => {
     for (const locale of ["zh", "en"] as const) {
       expect(portalCoinFulfillmentFailureText(code, locale))
         .not.toMatch(/尚未发放|无法发放|未到账|未开通|has not been fulfilled|cannot be fulfilled|has not been activated|has not been added/);
+    }
+  });
+});
+
+const narrativeOrder: PortalCoinOrder = {
+  orderRef: "order_narrative",
+  offer: {
+    offerRef: "offer_basic",
+    offerVersionRef: "offer_version_basic",
+    category: "plan",
+    title: { zh: "基础套餐", en: "Basic plan" },
+    summary: { zh: "基础说明", en: "Basic summary" },
+    importantNotices: { zh: [], en: [] },
+    baseCoinUnits: 15,
+    referencePrice: { currency: "CNY", amountMinor: 1500 },
+    acceptedCoinTypes: ["paid_coins"],
+    delivery: {
+      kind: "subscription_plan",
+      durationDays: 30,
+      monthlyTrafficGb: 100,
+      trafficGb: null,
+      neverExpires: false,
+      discountBasisPoints: 0
+    }
+  },
+  amountUnits: 15,
+  allocation: [{ coinType: "paid_coins", amountUnits: 15 }],
+  paymentStatus: "held",
+  cancelUntil: "2026-07-27T20:05:00.000Z",
+  fulfillment: { status: "not_requested", safeCode: null },
+  createdAt: "2026-07-27T19:55:00.000Z",
+  updatedAt: "2026-07-27T19:55:00.000Z"
+};
+
+describe("Coins order opening narrative", () => {
+  test.each(["reserved", "settling", "delivering"] as const)(
+    "names the plan being opened in the %s state",
+    (state) => {
+      expect(portalCoinOrderStatusNarrative(narrativeOrder, state, "zh"))
+        .toBe("正在为你开通 基础套餐 订阅…");
+      expect(portalCoinOrderStatusNarrative(narrativeOrder, state, "en"))
+        .toBe("Activating your Basic plan subscription…");
+    }
+  );
+
+  test("congratulates an immediate purchase with the order's delivery time", () => {
+    const delivered: PortalCoinOrder = {
+      ...narrativeOrder,
+      paymentStatus: "captured",
+      fulfillment: { status: "delivered", safeCode: null },
+      updatedAt: "2026-07-27T19:57:00.000Z"
+    };
+    expect(portalCoinOrderStatusNarrative(delivered, "succeeded", "zh"))
+      .toBe(`恭喜你，基础套餐 订阅已开通，将于 ${formatPortalDateTime("2026-07-27T19:57:00.000Z", "zh")} 生效`);
+    expect(portalCoinOrderStatusNarrative(delivered, "succeeded", "en"))
+      .toBe(`Congratulations, your Basic plan subscription is ready and takes effect at ${formatPortalDateTime("2026-07-27T19:57:00.000Z", "en")}.`);
+  });
+
+  test("uses the scheduled switch effectiveAt, not the order update time", () => {
+    const delivered: PortalCoinOrder = {
+      ...narrativeOrder,
+      paymentStatus: "captured",
+      fulfillment: { status: "delivered", safeCode: null },
+      updatedAt: "2026-07-27T19:57:00.000Z",
+      planSwitch: {
+        kind: "renewal",
+        creditUnits: 0,
+        chargeUnits: 15,
+        effectiveAt: "2026-08-26T19:55:00.000Z",
+        cancelsPendingDowngrade: false
+      }
+    };
+    expect(portalCoinOrderStatusNarrative(delivered, "succeeded", "zh"))
+      .toBe(`恭喜你，基础套餐 订阅已开通，将于 ${formatPortalDateTime("2026-08-26T19:55:00.000Z", "zh")} 生效`);
+  });
+
+  test("keeps the after-current-subscription wording for a scheduled downgrade", () => {
+    const delivered: PortalCoinOrder = {
+      ...narrativeOrder,
+      paymentStatus: "captured",
+      fulfillment: { status: "delivered", safeCode: null },
+      planSwitch: {
+        kind: "downgrade_scheduled",
+        creditUnits: 0,
+        chargeUnits: 15,
+        effectiveAt: "2026-08-26T19:55:00.000Z",
+        cancelsPendingDowngrade: false
+      }
+    };
+    expect(portalCoinOrderStatusNarrative(delivered, "succeeded", "zh"))
+      .toBe(`恭喜你，基础套餐 订阅已开通，将于 ${formatPortalDateTime("2026-08-26T19:55:00.000Z", "zh")} 生效（当前订阅结束后生效）`);
+  });
+
+  test("omits the time instead of inventing one when a downgrade has no effectiveAt", () => {
+    const delivered: PortalCoinOrder = {
+      ...narrativeOrder,
+      paymentStatus: "captured",
+      fulfillment: { status: "delivered", safeCode: null },
+      planSwitch: {
+        kind: "downgrade_scheduled",
+        creditUnits: 0,
+        chargeUnits: 15,
+        effectiveAt: null,
+        cancelsPendingDowngrade: false
+      }
+    };
+    expect(portalCoinOrderStatusNarrative(delivered, "succeeded", "zh"))
+      .toBe("恭喜你，基础套餐 订阅已开通，当前订阅结束后生效");
+  });
+
+  test("stays out of the way for data packs and non-success terminal states", () => {
+    const dataPack: PortalCoinOrder = {
+      ...narrativeOrder,
+      offer: {
+        ...narrativeOrder.offer,
+        category: "data_pack",
+        delivery: {
+          kind: "data_pack",
+          durationDays: null,
+          monthlyTrafficGb: null,
+          trafficGb: 100,
+          neverExpires: true,
+          discountBasisPoints: null
+        }
+      }
+    };
+    expect(portalCoinOrderStatusNarrative(dataPack, "reserved", "zh")).toBeNull();
+    expect(portalCoinOrderStatusNarrative(dataPack, "succeeded", "zh")).toBeNull();
+    for (const state of ["cancelled", "capture_failed", "delivery_failed", "reconciliation_required"] as const) {
+      expect(portalCoinOrderStatusNarrative(narrativeOrder, state, "zh")).toBeNull();
     }
   });
 });
