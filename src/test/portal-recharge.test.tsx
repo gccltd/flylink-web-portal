@@ -60,6 +60,7 @@ const OFFER: PortalRechargeOffer = {
   currency: "USD",
   currencyExponent: 2,
   paymentMethods: ["paypal"],
+  bonusCoinUnits: 0,
 };
 
 function rechargeOrder(status: PortalRechargeOrder["status"]): PortalRechargeOrder {
@@ -68,6 +69,7 @@ function rechargeOrder(status: PortalRechargeOrder["status"]): PortalRechargeOrd
     offerRef: OFFER.offerRef,
     quoteVersion: 1,
     expectedPaidCoinUnits: 30,
+    expectedBonusCoinUnits: 0,
     amountMinor: 100,
     currency: "USD",
     currencyExponent: 2,
@@ -298,7 +300,7 @@ describe("Portal recharge client", () => {
 
     await expect(client.listOffers({
       sessionRef: "session_recharge_1",
-    })).resolves.toEqual([{ ...baseOffer, paymentMethods: [] }]);
+    })).resolves.toEqual([{ ...baseOffer, paymentMethods: [], bonusCoinUnits: 0 }]);
     expect(fetchFn).toHaveBeenCalledWith(
       "/api/portal/coins/recharge/offers",
       expect.objectContaining({
@@ -343,6 +345,64 @@ describe("Portal recharge client", () => {
       offers: [{ ...offer, providerIdentity: "browser_supplied" }],
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     await expect(createPortalRechargeClient({ fetchFn: arbitraryFieldFetch }).listOffers({
+      sessionRef: "session_recharge_1",
+    })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+  });
+
+  test("projects the bonus ladder field on offers in both v1 and v2 shapes", async () => {
+    const v2Bonus = {
+      offerRef: "coins_30", quoteVersion: 1, paidCoinUnits: 30, amountMinor: 3000,
+      currency: "CNY", currencyExponent: 2,
+      paymentMethods: ["alipay", "wechat_pay"], bonusCoinUnits: 3,
+    };
+    const v1Bonus = {
+      offerRef: "coins_50", quoteVersion: 1, paidCoinUnits: 50, amountMinor: 5000,
+      currency: "CNY", currencyExponent: 2, bonusCoinUnits: 5,
+    };
+    const explicitZero = { ...v2Bonus, offerRef: "coins_10", bonusCoinUnits: 0 };
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ offers: [v2Bonus, v1Bonus, explicitZero] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).listOffers({
+      sessionRef: "session_recharge_1",
+    })).resolves.toEqual([
+      v2Bonus,
+      { ...v1Bonus, paymentMethods: [] },
+      explicitZero,
+    ]);
+  });
+
+  test("rejects malformed bonus values on offers", async () => {
+    for (const bonusCoinUnits of [-1, 1.5, "3", null, Number.NaN]) {
+      const fetchFn = vi.fn(async () => new Response(JSON.stringify({
+        offers: [{ ...OFFER, bonusCoinUnits }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      await expect(createPortalRechargeClient({ fetchFn }).listOffers({
+        sessionRef: "session_recharge_1",
+      })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
+    }
+  });
+
+  test("reads orders with and without the pinned bonus expectation", async () => {
+    const withBonus = { ...rechargeOrder("credited"), expectedBonusCoinUnits: 3 };
+    const legacy = rechargeOrder("credited") as Record<string, unknown>;
+    delete legacy.expectedBonusCoinUnits;
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ recharges: [withBonus, legacy] }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    await expect(createPortalRechargeClient({ fetchFn }).listOrders({
+      sessionRef: "session_recharge_1",
+    })).resolves.toEqual([
+      withBonus,
+      { ...legacy, expectedBonusCoinUnits: 0 },
+    ]);
+
+    const negativeFetch = vi.fn(async () => new Response(JSON.stringify({
+      recharges: [{ ...rechargeOrder("credited"), expectedBonusCoinUnits: -3 }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await expect(createPortalRechargeClient({ fetchFn: negativeFetch }).listOrders({
       sessionRef: "session_recharge_1",
     })).rejects.toMatchObject({ code: "payment_recharge_request_failed" });
   });

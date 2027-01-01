@@ -15,7 +15,7 @@ function model(order: PortalRechargeOrder | null = null): PortalRechargeModel {
   return { available: true, dialogOpen: true, offersState: { status: "ready" },
     offers: [10, 30, 50, 100, 200, 300].map(units => ({ offerRef: `layout_coins_${units}`,
       quoteVersion: 1, paidCoinUnits: units, amountMinor: units * 100, currency: "CNY",
-      currencyExponent: 2, paymentMethods: ["alipay"] })),
+      currencyExponent: 2, paymentMethods: ["alipay"], bonusCoinUnits: 0 })),
     activeOrder: order, busy: false, error: null, openDialog: vi.fn(), closeDialog: vi.fn(),
     retryOffers: vi.fn(), createOrder: vi.fn(async () => undefined),
     continueOrderPayment: vi.fn(() => "redirected" as const), retryCreateOrder: vi.fn(async () => undefined),
@@ -23,7 +23,7 @@ function model(order: PortalRechargeOrder | null = null): PortalRechargeModel {
 }
 function order(status: PortalRechargeOrder["status"] = "entry_ready"): PortalRechargeOrder {
   return { orderRef: "layout_payment_order_long_private_reference_001", offerRef: "layout_coins_30",
-    quoteVersion: 1, expectedPaidCoinUnits: 30, amountMinor: 3000, currency: "CNY", currencyExponent: 2,
+    quoteVersion: 1, expectedPaidCoinUnits: 30, expectedBonusCoinUnits: 0, amountMinor: 3000, currency: "CNY", currencyExponent: 2,
     adapterKey: "xsd_v1", paymentMethod: "alipay", status, providerOrderRef: null,
     nextAction: { type: "redirect", url: "https://checkout.example.test/synthetic", expiresAt: "2030-01-01T00:00:00.000Z" },
     walletOperationRef: null, walletLotRef: null, expiresAt: "2030-01-01T00:00:00.000Z",
@@ -90,6 +90,17 @@ describe("shared recharge offers", () => {
     }
     rerender(<recharge.PortalRechargeOffers compact locale="en" model={current} />);
     expect(screen.getByText(/WeChat Pay is available for ¥30 \/ ¥50 only/)).toBeVisible();
+  });
+  test("wallet select grid shows the bonus badge and label only on tiers with a positive bonus", () => {
+    const current = model();
+    current.offers[1].bonusCoinUnits = 3;
+    render(<recharge.PortalRechargeOffers variant="select" locale="zh" model={current} />);
+    const options = screen.getAllByRole("radio");
+    expect(options).toHaveLength(6);
+    expect(within(options[1]).getByText("送 3 Coins")).toBeVisible();
+    expect(options[1]).toHaveAttribute("aria-label", "选择 30 Coins，¥30.00，赠送 3 Coins，第 2 个档位");
+    expect(within(options[0]).queryByText(/送 \d/)).toBeNull();
+    expect(options[0]).toHaveAttribute("aria-label", "选择 10 Coins，¥10.00，第 1 个档位");
   });
   test("wallet select grid carries the wechat note only when a tier offers wechat", () => {
     const current = model();
@@ -191,6 +202,30 @@ describe("compact recharge checkout", () => {
     expect(screen.getByText("充值 30 Coins")).toBeVisible();
     expect(screen.getByText("支付安全保障")).toBeVisible();
     expect(screen.getByText("实际支付结果及 Coins 到账状态以系统为准")).toBeVisible();
+  });
+  test("splits the capsule and details when the order pinned a bonus", () => {
+    const active = { ...order(), expectedBonusCoinUnits: 3 };
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(active)} />);
+    expect(screen.getByText("充值 30 + 赠送 3 Coins")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+    const details = document.getElementById("portal-recharge-order-details");
+    expect(details).not.toBeNull();
+    expect(within(details!).getByText("赠送 Coins")).toBeVisible();
+    expect(within(details!).getByText("3 Coins")).toBeVisible();
+  });
+  test("keeps the plain capsule and no bonus row when the order pinned no bonus", () => {
+    render(<recharge.PortalRechargeDialog locale="zh" model={model(order())} />);
+    expect(screen.getByText("充值 30 Coins")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "订单详情" }));
+    const details = document.getElementById("portal-recharge-order-details");
+    expect(details).not.toBeNull();
+    expect(within(details!).queryByText("赠送 Coins")).toBeNull();
+  });
+  test("splits the building summary capsule from the selected offer bonus", () => {
+    const current = { ...model(), busy: true };
+    const selectedOffer = { ...current.offers[1], bonusCoinUnits: 3 };
+    render(<recharge.PortalRechargeDialog locale="zh" model={current} selectedOffer={selectedOffer} />);
+    expect(screen.getByText("充值 30 + 赠送 3 Coins")).toBeVisible();
   });
   test("offers a Done action on the credited order that closes without cancelling", () => {
     const current = model(order("credited"));

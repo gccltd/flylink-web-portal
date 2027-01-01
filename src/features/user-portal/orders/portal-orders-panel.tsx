@@ -1241,7 +1241,11 @@ export function PortalOrdersPanel({
           // 预计到账 is the server-issued expectation, not a claim the
           // wallet was credited: the order status beside it says whether
           // it actually arrived (credited) or not (e.g. expired).
-          detailField("expected", copy(locale, "预计到账", "Expected credit"), <strong>{order.expectedPaidCoinUnits} Coins</strong>)
+          detailField("expected", copy(locale, "预计到账", "Expected credit"), <strong>{order.expectedBonusCoinUnits > 0
+            ? copy(locale,
+              `已购 ${order.expectedPaidCoinUnits} + 赠送 ${order.expectedBonusCoinUnits} = 共 ${order.expectedPaidCoinUnits + order.expectedBonusCoinUnits} Coins`,
+              `Purchased ${order.expectedPaidCoinUnits} + bonus ${order.expectedBonusCoinUnits} = ${order.expectedPaidCoinUnits + order.expectedBonusCoinUnits} Coins total`)
+            : `${order.expectedPaidCoinUnits} Coins`}</strong>)
         ],
         [
           detailField("type", copy(locale, "订单类型", "Order type"), <strong>{itemTypeLabel(item, locale)}</strong>),

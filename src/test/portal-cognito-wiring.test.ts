@@ -229,11 +229,12 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     expect(offers).toEqual([{
       offerRef: "recharge-10", quoteVersion: 1, paidCoinUnits: 10,
       amountMinor: 1000, currency: "CNY", currencyExponent: 2,
-      paymentMethods: ["alipay"],
+      paymentMethods: ["alipay"], bonusCoinUnits: 0,
     }]);
     const orders = await client.recharge.listOrders({ sessionRef: session.sessionRef! });
     expect(orders).toHaveLength(1);
     expect(orders[0]).toMatchObject({ orderRef: "pay-1", status: "credited" });
+    expect(orders[0].expectedBonusCoinUnits).toBe(0);
     const ledger = await client.wallet.listLedger({ sessionRef: session.sessionRef!, limit: 25 });
     // Giftcard purchase debit (2026-12-14 wallet retry): the Worker
     // passes the operation through; the adapt + strict parser must
@@ -251,6 +252,23 @@ describe("portal cognito business surface (flag on, no BWH)", () => {
     expect(ledger.nextCursor).toBeNull();
     expect(fetchFn).not.toHaveBeenCalled();
     expect(cognitoReadFetch.mock.calls.map((call) => call[0])).toContain("/api/read/v1/recharge/offers");
+  });
+
+  it("passes the bonus ladder field through the BFF offer projection when the Worker emits it", async () => {
+    const { client } = flagOnClient({
+      "/api/read/v1/recharge/offers": { offers: [{
+        offerRef: "recharge-30", coinUnits: 30, currency: "CNY", amountMinor: 3000,
+        provider: "xsd", quoteVersion: 1, paidCoinUnits: 30, currencyExponent: 2,
+        paymentMethods: ["alipay"], bonusCoinUnits: 3,
+      }] },
+    });
+    const session = await login(client);
+    const offers = await client.recharge.listOffers({ sessionRef: session.sessionRef! });
+    expect(offers).toEqual([{
+      offerRef: "recharge-30", quoteVersion: 1, paidCoinUnits: 30,
+      amountMinor: 3000, currency: "CNY", currencyExponent: 2,
+      paymentMethods: ["alipay"], bonusCoinUnits: 3,
+    }]);
   });
 
   it("writes and unmapped reads fail closed locally, no BWH call", async () => {

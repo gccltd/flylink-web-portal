@@ -729,6 +729,7 @@ describe("PortalWalletPanel", () => {
         currency: "CNY",
         currencyExponent: 2,
         paymentMethods: ["alipay", "wechat_pay"],
+        bonusCoinUnits: 0,
       }],
       offersState: { status: "ready" },
       activeOrder: null,
@@ -766,6 +767,7 @@ describe("PortalWalletPanel", () => {
       currency: "CNY",
       currencyExponent: 2,
       paymentMethods: ["alipay", "wechat_pay"] as const,
+      bonusCoinUnits: 0,
     });
     const rechargeModel: PortalRechargeModel = {
       available: true,

@@ -196,6 +196,10 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
         {model.offers.map((offer, index) => {
           const selected = offer.offerRef === selectedOfferRef;
           const amount = formatPortalRechargeCheckoutAmount(offer);
+          // Bonus badge renders only for a positive ladder value;
+          // 0 (or the key absent upstream, parsed as 0) keeps the
+          // card byte-identical to the pre-bonus layout.
+          const bonus = offer.bonusCoinUnits;
           return (
             <button
               key={offer.offerRef}
@@ -203,8 +207,8 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
               role="radio"
               aria-checked={selected}
               aria-label={zh
-                ? `选择 ${offer.paidCoinUnits} Coins，${amount}，第 ${index + 1} 个档位`
-                : `Select ${offer.paidCoinUnits} Coins, ${amount}, option ${index + 1}`}
+                ? `选择 ${offer.paidCoinUnits} Coins，${amount}${bonus > 0 ? `，赠送 ${bonus} Coins` : ""}，第 ${index + 1} 个档位`
+                : `Select ${offer.paidCoinUnits} Coins, ${amount}${bonus > 0 ? `, plus ${bonus} bonus Coins` : ""}, option ${index + 1}`}
               className={selected
                 ? "portal-recharge-offer-option portal-recharge-offer-option--selected"
                 : "portal-recharge-offer-option"}
@@ -217,6 +221,11 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
                 </span>
               ) : null}
               <strong>{offer.paidCoinUnits} Coins</strong>
+              {bonus > 0 ? (
+                <span className="portal-recharge-offer-option__bonus">
+                  {zh ? `送 ${bonus} Coins` : `+ ${bonus} bonus Coins`}
+                </span>
+              ) : null}
               <span>{amount}</span>
             </button>
           );
@@ -255,8 +264,8 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
             ? zh ? "微信支付" : "Pay with WeChat Pay"
             : zh ? "创建订单并支付" : "Create order and pay";
         const paymentLabel = zh
-          ? `${actionLabel} ${offer.paidCoinUnits} Coins，${amount}，第 ${index + 1} 个档位`
-          : `${actionLabel} for ${offer.paidCoinUnits} Coins, ${amount}, option ${index + 1}`;
+          ? `${actionLabel} ${offer.paidCoinUnits} Coins${offer.bonusCoinUnits > 0 ? `，赠送 ${offer.bonusCoinUnits} Coins` : ""}，${amount}，第 ${index + 1} 个档位`
+          : `${actionLabel} for ${offer.paidCoinUnits} Coins${offer.bonusCoinUnits > 0 ? `, plus ${offer.bonusCoinUnits} bonus Coins` : ""}, ${amount}, option ${index + 1}`;
         const creatingOrderLabel = zh
           ? `正在创建订单：${offer.paidCoinUnits} Coins，${amount}，第 ${index + 1} 个档位`
           : `Creating order for ${offer.paidCoinUnits} Coins, ${amount}, option ${index + 1}`;
@@ -265,6 +274,11 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
             <div className="portal-recharge-offer-details">
               {!compact ? <span className="portal-recharge-offer-label">{zh ? "到账 Coins" : "Coins to receive"}</span> : null}
               <strong>{offer.paidCoinUnits} Coins</strong>
+              {offer.bonusCoinUnits > 0 ? (
+                <span className="portal-recharge-offer-bonus">
+                  {zh ? `送 ${offer.bonusCoinUnits} Coins` : `+ ${offer.bonusCoinUnits} bonus Coins`}
+                </span>
+              ) : null}
               <div className="portal-recharge-offer-amount">
                 {!compact ? <span className="portal-recharge-offer-label">{zh ? "支付金额" : "Payment amount"}</span> : null}
                 <span>{amount}</span>
