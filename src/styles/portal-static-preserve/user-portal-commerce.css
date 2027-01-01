@@ -5348,30 +5348,6 @@
   font: inherit;
 }
 
-.portal-v2-shell .portal-orders-scope-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 10px 0 0;
-  border-left: 3px solid var(--portal-orders-accent);
-  color: var(--portal-orders-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 2px 0 2px 10px;
-}
-
-.portal-v2-shell .portal-orders-scope-note > svg {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  margin-top: 1px;
-  color: var(--portal-orders-accent);
-}
-
-.portal-v2-shell .portal-orders-scope-note > span {
-  min-width: 0;
-}
-
 .portal-v2-shell .portal-orders-panel .portal-order-search-input::placeholder {
   color: var(--portal-orders-muted);
   opacity: 1;

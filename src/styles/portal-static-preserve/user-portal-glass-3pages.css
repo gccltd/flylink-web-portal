@@ -75,7 +75,6 @@
   .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--wallet .portal-wallet-guide { padding: 22px 24px; }
 
   /* info banners: pale blue, restrained height, no heavy shadow */
-  .portal-v2-shell.portal-v2-shell--web .portal-orders-scope-note,
   .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-state,
   .portal-v2-shell.portal-v2-shell--web .portal-commerce-layout--marketplace .portal-marketplace-flow-state {
     border: 1px solid rgba(147,197,253,.45);
