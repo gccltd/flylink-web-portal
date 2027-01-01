@@ -49,6 +49,8 @@ type MarketplacePanelProps = PanelProps & {
   commerceClient: PortalCoinCommerceClient | null;
   commerceModelClient?: PortalCommerceModelClient | null;
   autoRenewRevision?: number;
+  /** Jump to the account overview after a completed Coins purchase. */
+  onOpenOverview?: () => void;
   onOpenWallet?: () => void;
   onSessionInvalid?: () => void;
   onWalletMutation?: () => void;
@@ -101,6 +103,7 @@ function LegacyMarketplacePanel({
   autoRenewRevision = 0,
   commerceClient,
   locale,
+  onOpenOverview,
   onOpenWallet,
   onSessionInvalid,
   onWalletMutation,
@@ -690,6 +693,7 @@ function LegacyMarketplacePanel({
           locale={locale}
           onCancel={purchaseFlow.cancelPurchase}
           onConfirm={purchaseFlow.confirmPurchase}
+          onOpenOverview={onOpenOverview}
           onOpenRecharge={onOpenWallet ? () => {
             closeCoinsDialog();
             onOpenWallet();

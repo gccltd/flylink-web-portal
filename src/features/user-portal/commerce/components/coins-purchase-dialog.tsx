@@ -7,11 +7,6 @@ import type {
   PortalPlanSwitchQuote
 } from "../api-contract";
 import {
-  formatPortalDateTime,
-  portalCoinTypeLabel,
-  portalCoinTypeListLabel
-} from "../../portal-commerce-presentation";
-import {
   CoinsDialogFrame
 } from "./product-detail-dialog";
 import { CoinsPaymentStatusCard } from "./coins-payment-status-card";
@@ -36,6 +31,12 @@ export type CoinsPurchaseDialogProps = {
   locale: CommerceLocale;
   onCancel: () => void;
   onConfirm: () => void;
+  /**
+   * Jump to the account overview (the portal "dashboard" view). Wired to
+   * the succeeded state's "开始使用" action, which closes this dialog
+   * first and then navigates.
+   */
+  onOpenOverview?: () => void;
   onOpenRecharge?: () => void;
   onRefresh: () => void;
   onRequestClose: () => void;
@@ -116,7 +117,6 @@ function QuoteFacts({
 }) {
   const before = quote.balances.before;
   const after = quote.balances.after;
-  const notices = quote.offer.importantNotices[locale];
   const countdown = useQuoteCountdown(quote.expiresAt);
   const planSwitch = quote.planSwitch;
   const effective = effectiveText(planSwitch, locale);
@@ -179,92 +179,6 @@ function QuoteFacts({
           </div>
         ) : null}
       </dl>
-      <details className="portal-coins-purchase-dialog__payment-details">
-        <summary>
-          {localized(locale, "支付明细", "Payment details")}
-          <span aria-hidden="true" className="portal-coins-dialog__business-notes-chevron">⌄</span>
-        </summary>
-        <dl>
-          <div>
-            <dt>{localized(locale, "接受的 Coins", "Accepted Coins")}</dt>
-            <dd>{portalCoinTypeListLabel(quote.offer.acceptedCoinTypes, locale)}</dd>
-          </div>
-          {planSwitch ? (
-            <div>
-              <dt>{localized(locale, "套餐标价", "List price")}</dt>
-              <dd>{quote.offer.baseCoinUnits} Coins</dd>
-            </div>
-          ) : null}
-          {planSwitch && planSwitch.creditUnits > 0 ? (
-            <div>
-              <dt>{localized(locale, "已付切换费用抵扣", "Paid switch credit")}</dt>
-              <dd>− {planSwitch.creditUnits} Coins</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>{localized(locale, "分配", "Allocation")}</dt>
-            <dd>
-              {quote.allocation.length === 0
-                ? `${localized(locale, "无", "None")} · 0 Coins`
-                : quote.allocation.map((item) => (
-                  <span key={item.coinType}>
-                    {portalCoinTypeLabel(item.coinType, locale)}: {item.amountUnits}
-                  </span>
-                ))}
-            </dd>
-          </div>
-          <div>
-            <dt>{localized(locale, "余额", "Balances")}</dt>
-            <dd>
-              <span>{localized(locale, "之前", "Before")}: {balanceTotal(before)}</span>
-              {" · "}
-              <span>{localized(locale, "之后", "After")}: {balanceTotal(after)}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>{localized(locale, "报价到期", "Quote expiry")}</dt>
-            <dd>
-              <time dateTime={quote.expiresAt}>
-                {formatPortalDateTime(quote.expiresAt, locale)}
-              </time>
-            </dd>
-          </div>
-          <div>
-            <dt>{localized(locale, "可购买状态", "Availability")}</dt>
-            <dd>
-              {quote.purchaseAvailability === "available"
-                ? localized(locale, "可购买", "Available")
-                : localized(locale, "余额不足", "Insufficient balance")}
-            </dd>
-          </div>
-        </dl>
-        <ul aria-label={localized(locale, "四类余额明细", "Balance details")}>
-          <li>{portalCoinTypeLabel("bonus_coins", locale)}: {before.bonusCoins} → {after.bonusCoins}</li>
-          <li>{portalCoinTypeLabel("paid_coins", locale)}: {before.paidCoins} → {after.paidCoins}</li>
-          <li>{portalCoinTypeLabel("reward_coins", locale)}: {before.rewardCoins} → {after.rewardCoins}</li>
-          <li>{portalCoinTypeLabel("held_coins", locale)}: {before.heldCoins} → {after.heldCoins}</li>
-        </ul>
-      </details>
-      <details className="portal-coins-purchase-dialog__business-notes">
-        <summary>
-          {localized(locale, "业务说明", "Service notes")}
-          <span aria-hidden="true" className="portal-coins-dialog__business-notes-chevron">⌄</span>
-        </summary>
-        {notices.length > 0 ? (
-          <ul aria-label={localized(locale, "购买须知", "Purchase terms")}>
-            {notices.map((notice, index) => <li key={`${index}:${notice}`}>{notice}</li>)}
-          </ul>
-        ) : null}
-        {quote.planSwitch ? (
-          <p>
-            {localized(
-              locale,
-              "升级立即生效，不退款；降级在当前周期结束后生效，已支付不退款；续费或升级会取消待生效的降级。",
-              "An upgrade takes effect immediately and is not refunded. A downgrade takes effect after the current period and the amount already paid is not refunded. Renewing or upgrading cancels a pending downgrade."
-            )}
-          </p>
-        ) : null}
-      </details>
     </>
   );
 }
@@ -277,6 +191,7 @@ export function CoinsPurchaseDialog({
   locale,
   onCancel,
   onConfirm,
+  onOpenOverview,
   onOpenRecharge,
   onRefresh,
   onRequestClose,
@@ -333,10 +248,6 @@ export function CoinsPurchaseDialog({
       title={dialogTitle}
       footer={quote && !order ? (
         <>
-          <p className="portal-coins-purchase-dialog__hint">
-            <span aria-hidden="true">ⓘ</span>{" "}
-            {localized(locale, "确认商品和金额后再提交", "Confirm the product and amount before submitting")}
-          </p>
           <button
             className="portal-coins-dialog__primary"
             disabled={insufficient || submitting || confirmDisabled}
@@ -379,6 +290,10 @@ export function CoinsPurchaseDialog({
           errorCode={errorCode}
           locale={locale}
           onCancel={onCancel}
+          onOpenOverview={onOpenOverview ? () => {
+            onRequestClose();
+            onOpenOverview();
+          } : undefined}
           onRefresh={onRefresh}
           order={order}
         />

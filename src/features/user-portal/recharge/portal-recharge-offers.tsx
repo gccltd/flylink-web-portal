@@ -85,9 +85,10 @@ export function PortalRechargePaymentMethodSwitch({ locale, methods, model, disa
 
 /*
  * WeChat only pays CNY 30 / 50 (see portal-recharge-presentation).
- * Shown wherever tiers are presented — wallet select grid and the
- * recharge dialog — but only when some tier can actually pay with
- * WeChat, so an Alipay-only catalog never mentions it.
+ * Shown in the recharge dialog (the "pay" variant below), and only
+ * when some tier can actually pay with WeChat, so an Alipay-only
+ * catalog never mentions it. The wallet select grid no longer
+ * carries it — Yi removed both wallet hint lines on 2027-01-01.
  */
 function PortalRechargeWechatNote({ locale, offers }: {
   locale: "zh" | "en";
@@ -187,7 +188,6 @@ export function PortalRechargeOffers({ locale, model, compact = false, onChoose 
   if (variant === "select") {
     return (
       <>
-      <PortalRechargeWechatNote locale={locale} offers={model.offers} />
       <div
         className="portal-recharge-offers portal-recharge-offers--select"
         role="radiogroup"

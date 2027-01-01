@@ -8,6 +8,7 @@ import { portalCoinOrderUiState } from "../use-coins-purchase-flow";
 import {
   portalCoinCommerceErrorText,
   portalCoinFulfillmentFailureText,
+  portalCoinOrderStatusNarrative,
   portalCoinOrderStatusText
 } from "../commerce-error-presentation";
 
@@ -18,6 +19,12 @@ export type CoinsPaymentStatusCardProps = {
   errorCode: PortalCoinCommerceClientErrorCode | null;
   locale: CommerceLocale;
   onCancel: () => void;
+  /**
+   * Jump to the account overview (the portal "dashboard" view, following
+   * the gift-card panel's onOpenOverview pattern). Only rendered as the
+   * primary "开始使用" action in the succeeded terminal state.
+   */
+  onOpenOverview?: () => void;
   onRefresh: () => void;
   order: PortalCoinOrder;
 };
@@ -63,6 +70,7 @@ export function CoinsPaymentStatusCard({
   errorCode,
   locale,
   onCancel,
+  onOpenOverview,
   onRefresh,
   order
 }: CoinsPaymentStatusCardProps) {
@@ -85,7 +93,8 @@ export function CoinsPaymentStatusCard({
         <p aria-live="polite">
           {cancelling
             ? localized(locale, "正在取消订单…", "Cancelling the Order…")
-            : portalCoinOrderStatusText(state, locale, order.offer.delivery.kind)}
+            : portalCoinOrderStatusNarrative(order, state, locale)
+              ?? portalCoinOrderStatusText(state, locale, order.offer.delivery.kind)}
         </p>
         {pending || cancelling ? (
           <LoaderCircle
@@ -105,6 +114,15 @@ export function CoinsPaymentStatusCard({
         <p role="alert">{portalCoinCommerceErrorText(errorCode, locale)}</p>
       ) : null}
       <div className="portal-coins-payment-status__actions">
+        {state === "succeeded" && onOpenOverview ? (
+          <button
+            className="portal-coins-dialog__primary portal-coins-payment-status__action--primary"
+            type="button"
+            onClick={onOpenOverview}
+          >
+            {localized(locale, "开始使用", "Start using")}
+          </button>
+        ) : null}
         {state === "reserved" && !cancelling ? (
           <button
             className="portal-coins-payment-status__action--quiet"
