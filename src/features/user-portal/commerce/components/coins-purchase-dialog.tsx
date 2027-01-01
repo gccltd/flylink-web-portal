@@ -31,6 +31,12 @@ export type CoinsPurchaseDialogProps = {
   locale: CommerceLocale;
   onCancel: () => void;
   onConfirm: () => void;
+  /**
+   * Jump to the account overview (the portal "dashboard" view). Wired to
+   * the succeeded state's "开始使用" action, which closes this dialog
+   * first and then navigates.
+   */
+  onOpenOverview?: () => void;
   onOpenRecharge?: () => void;
   onRefresh: () => void;
   onRequestClose: () => void;
@@ -185,6 +191,7 @@ export function CoinsPurchaseDialog({
   locale,
   onCancel,
   onConfirm,
+  onOpenOverview,
   onOpenRecharge,
   onRefresh,
   onRequestClose,
@@ -283,6 +290,10 @@ export function CoinsPurchaseDialog({
           errorCode={errorCode}
           locale={locale}
           onCancel={onCancel}
+          onOpenOverview={onOpenOverview ? () => {
+            onRequestClose();
+            onOpenOverview();
+          } : undefined}
           onRefresh={onRefresh}
           order={order}
         />

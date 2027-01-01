@@ -1599,6 +1599,48 @@ describe("Portal server-backed Marketplace", () => {
       .toBeInTheDocument();
   });
 
+  test("succeeded dialog offers Start using, which closes it and opens the overview", async () => {
+    const commerce = commerceClient({
+      previewCheckout: vi.fn(async () => availableQuote),
+      createOrder: vi.fn(async () => heldOrder),
+      getOrder: vi.fn(async () => deliveredOrder)
+    });
+    await openMarketplace(portalClientWithCommerce(commerce));
+    const planCard = (await screen.findByRole("heading", {
+      name: "服务端基础套餐"
+    })).closest("article") as HTMLElement;
+    fireEvent.click(within(planCard).getByRole("button", {
+      name: "使用 Coins 购买：服务端基础套餐"
+    }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "确认 Coins 购买"
+    });
+    fireEvent.click(within(dialog).getByRole("button", {
+      name: "确认支付 42 Coins"
+    }));
+    expect(await within(dialog).findByText("正在为你开通 服务端基础套餐 订阅…"))
+      .toBeInTheDocument();
+    // Not yet succeeded: no Start using action.
+    expect(within(dialog).queryByRole("button", { name: "开始使用" }))
+      .not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", {
+      name: "刷新订单"
+    }));
+    const start = await within(dialog).findByRole("button", {
+      name: "开始使用"
+    });
+    expect(start).toHaveClass("portal-coins-dialog__primary");
+    fireEvent.click(start);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    // The overview (dashboard view) is what renders after the jump.
+    await waitFor(() => {
+      expect(document.querySelector(".portal-home-overview"))
+        .not.toBeNull();
+    });
+  });
+
   test("refreshes the real Portal Wallet balance after Marketplace Hold and capture", async () => {
     const wallet: PortalWalletClient = {
       getSummary: vi.fn()

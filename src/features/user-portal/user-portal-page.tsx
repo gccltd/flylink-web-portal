@@ -3283,6 +3283,7 @@ export function UserPortalPage({
               autoRenewRevision={renewRevision}
               locale={locale}
               onSessionInvalid={invalidateSession}
+              onOpenOverview={() => setActiveView("dashboard")}
               onOpenWallet={() => setActiveView("wallet")}
               onWalletMutation={walletModel.refreshWallet}
               sessionGeneration={sessionGeneration}

@@ -1037,3 +1037,119 @@ describe("Coins purchase confirmation rebuild", () => {
     expect(within(dialog).queryByText("生效说明")).not.toBeInTheDocument();
   });
 });
+
+describe("succeeded-state Start using action", () => {
+  const succeededOrder: PortalCoinOrder = {
+    ...heldOrder,
+    paymentStatus: "captured",
+    fulfillment: { status: "delivered", safeCode: null }
+  };
+
+  test("renders the capsule primary action only in the succeeded state and navigates on click", () => {
+    const onOpenOverview = vi.fn();
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "zh",
+      order: succeededOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview,
+      onRefresh: vi.fn()
+    }));
+    const start = screen.getByRole("button", { name: "开始使用" });
+    expect(start).toHaveClass("portal-coins-dialog__primary");
+    expect(start).toHaveClass("portal-coins-payment-status__action--primary");
+    // The existing exits stay: refresh remains available next to it.
+    expect(screen.getByRole("button", { name: "刷新订单" }))
+      .toBeInTheDocument();
+    fireEvent.click(start);
+    expect(onOpenOverview).toHaveBeenCalledTimes(1);
+  });
+
+  test("uses the dialog's existing bilingual pair for the action label", () => {
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "en",
+      order: succeededOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn()
+    }));
+    expect(screen.getByRole("button", { name: "Start using" }))
+      .toBeInTheDocument();
+  });
+
+  test.each([
+    ["reserved", heldOrder],
+    ["cancelled", { ...heldOrder, paymentStatus: "cancelled" }],
+    ["capture_failed", { ...heldOrder, paymentStatus: "capture_failed" }],
+    ["delivery_failed", {
+      ...heldOrder,
+      paymentStatus: "captured",
+      fulfillment: {
+        status: "failed",
+        safeCode: "fulfillment_handler_failed"
+      }
+    }]
+  ] as const)("shows no Start using action in the %s state", (_state, order) => {
+    render(createElement(CoinsPaymentStatusCard, {
+      locale: "zh",
+      order: order as PortalCoinOrder,
+      cancelling: false,
+      errorCode: null,
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn()
+    }));
+    expect(screen.queryByRole("button", { name: "开始使用" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("the purchase dialog closes and navigates to the overview from the succeeded action", () => {
+    const onOpenOverview = vi.fn();
+    const onRequestClose = vi.fn();
+    render(createElement(CoinsPurchaseDialog, {
+      locale: "zh",
+      quote: null,
+      order: succeededOrder,
+      submitting: false,
+      cancelling: false,
+      errorCode: null,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onOpenOverview,
+      onRefresh: vi.fn(),
+      onRequestClose
+    }));
+    const dialog = screen.getByRole("dialog", {
+      name: "确认 Coins 购买"
+    });
+    fireEvent.click(within(dialog).getByRole("button", {
+      name: "开始使用"
+    }));
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    expect(onOpenOverview).toHaveBeenCalledTimes(1);
+  });
+
+  test("the purchase dialog shows no Start using action before the order succeeds", () => {
+    render(createElement(CoinsPurchaseDialog, {
+      locale: "zh",
+      quote: null,
+      order: heldOrder,
+      submitting: false,
+      cancelling: false,
+      errorCode: null,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+      onOpenOverview: vi.fn(),
+      onRefresh: vi.fn(),
+      onRequestClose: vi.fn()
+    }));
+    const dialog = screen.getByRole("dialog", {
+      name: "确认 Coins 购买"
+    });
+    expect(within(dialog).queryByRole("button", { name: "开始使用" }))
+      .not.toBeInTheDocument();
+  });
+});
