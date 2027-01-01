@@ -211,13 +211,14 @@ describe("Coins order opening narrative", () => {
       ...narrativeOrder,
       offer: {
         ...narrativeOrder.offer,
+        category: "data_pack",
         delivery: {
           kind: "data_pack",
           durationDays: null,
           monthlyTrafficGb: null,
           trafficGb: 100,
           neverExpires: true,
-          discountBasisPoints: 0
+          discountBasisPoints: null
         }
       }
     };
