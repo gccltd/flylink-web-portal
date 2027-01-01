@@ -820,9 +820,13 @@ describe("PortalWalletPanel", () => {
       onSelectMethod
     }));
 
-    // The static rule note stays exactly as it was.
-    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
-      .toBeInTheDocument();
+    // Both wallet hint lines are gone (Yi 2027-01-01): neither the
+    // generic instruction nor the static WeChat rule note renders
+    // above the tiers any more.
+    expect(screen.queryByText("选择充值额度，确认金额后完成支付。"))
+      .toBeNull();
+    expect(screen.queryByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
+      .toBeNull();
     // Default tier is the catalog's first (30): both channels are
     // offered and the WeChat selection stands.
     const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
@@ -842,8 +846,8 @@ describe("PortalWalletPanel", () => {
     expect(onSelectMethod).toHaveBeenCalledExactlyOnceWith("alipay");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/已为你切换|已自动切换/);
-    expect(screen.getAllByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
-      .toHaveLength(1);
+    expect(screen.queryByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
+      .toBeNull();
 
     // Back to 30: the WeChat option returns, but the selection is
     // not forced back — Alipay stays selected.
@@ -854,6 +858,37 @@ describe("PortalWalletPanel", () => {
     expect(within(restoredGroup).getByRole("radio", { name: /支付宝/ }))
       .toHaveAttribute("aria-checked", "true");
     expect(onSelectMethod).toHaveBeenCalledTimes(1);
+  });
+
+  test("wallet default tier is pinned to 30 Coins even when the catalog lists it last", () => {
+    render(createElement(StatefulWalletPanel, {
+      offers: [avoidanceOffer(10), avoidanceOffer(100), avoidanceOffer(300), avoidanceOffer(30)],
+      initialMethod: "alipay",
+      onSelectMethod: vi.fn()
+    }));
+
+    // Zero clicks, catalog order shuffled: the 30 Coins tier is the
+    // selected one even though it is the catalog's last entry — the
+    // default is pinned to the tier, not to the first position.
+    expect(screen.getByRole("radio", { name: /选择 30 Coins/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /选择 10 Coins/ }))
+      .toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: /选择 300 Coins/ }))
+      .toHaveAttribute("aria-checked", "false");
+  });
+
+  test("wallet default tier falls back to the first tier when the catalog has no 30 Coins tier", () => {
+    render(createElement(StatefulWalletPanel, {
+      offers: [avoidanceOffer(50), avoidanceOffer(10)],
+      initialMethod: "alipay",
+      onSelectMethod: vi.fn()
+    }));
+
+    expect(screen.getByRole("radio", { name: /选择 50 Coins/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /选择 10 Coins/ }))
+      .toHaveAttribute("aria-checked", "false");
   });
 
   test("wallet tier whose declared methods all filter out says no method is available and disables recharge", () => {
@@ -894,6 +929,15 @@ describe("PortalWalletPanel", () => {
       rechargeModel
     }));
 
+    // The default selection is the pinned 30 Coins tier (Yi
+    // 2027-01-01), which has usable channels — no notice on load
+    // even though the catalog lists the unusable tier first.
+    expect(screen.queryByText("该金额暂无可用的支付方式。"))
+      .not.toBeInTheDocument();
+
+    // Picking the unusable tier shows the notice and disables the
+    // capsule; no fake switch is rendered.
+    fireEvent.click(screen.getByRole("radio", { name: /选择 10 Coins/ }));
     expect(screen.getByText("该金额暂无可用的支付方式。")).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "支付方式" }))
       .not.toBeInTheDocument();

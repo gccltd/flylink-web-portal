@@ -49,7 +49,10 @@ test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split region
   expect(options).toHaveLength(6);
   expect(within(options[2]).getByText("50 Coins")).toBeInTheDocument();
   expect(within(options[2]).getByText("¥50.00")).toBeInTheDocument();
-  expect(options[0]).toHaveAttribute("aria-checked", "true");
+  // Default selection is the pinned 30 Coins tier (Yi 2027-01-01),
+  // not the catalog's first offer.
+  expect(options[1]).toHaveAttribute("aria-checked", "true");
+  expect(options[0]).toHaveAttribute("aria-checked", "false");
   fireEvent.click(options[2]);
   expect(options[2]).toHaveAttribute("aria-checked", "true");
   expect(options[2]).toHaveClass("portal-recharge-offer-option--selected");
@@ -216,13 +219,17 @@ test("six tiers + bottom settlement: WeChat option only exists on 30/50 tiers, n
   });
   const view = () => createElement(PortalWalletPanel, { locale: "zh" as const, model: wallet, rechargeModel: model });
   const { rerender } = render(view());
-  // Default tier 10 is Alipay-only in the projection: no channel
-  // switch at all, and no WeChat option anywhere in the DOM.
+  // The default tier is the pinned 30 Coins tier (Yi 2027-01-01),
+  // which offers both channels, so the switch is present from the
+  // start. Pick 10 — Alipay-only in the projection — and there is
+  // no channel switch at all, and no WeChat option anywhere in the
+  // DOM.
+  const tiers = screen.getByRole("radiogroup", { name: "Coins 充值档位" });
+  fireEvent.click(within(tiers).getAllByRole("radio")[0]);
   expect(screen.queryByRole("radiogroup", { name: "支付方式" })).not.toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: /微信支付/ })).not.toBeInTheDocument();
   // Pick 30: the switch appears with both real channel icons and
   // WeChat can be selected.
-  const tiers = screen.getByRole("radiogroup", { name: "Coins 充值档位" });
   fireEvent.click(within(tiers).getAllByRole("radio")[1]);
   const group = screen.getByRole("radiogroup", { name: "支付方式" });
   const alipay = within(group).getByRole("radio", { name: /支付宝/ });
