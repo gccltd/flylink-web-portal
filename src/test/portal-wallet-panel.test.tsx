@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import {
   act,
   cleanup,
@@ -24,7 +24,10 @@ import type {
   PortalWalletSummary
 } from "../features/user-portal/wallet";
 import { PortalWalletClientError } from "../features/user-portal/wallet";
-import type { PortalRechargeModel } from "../features/user-portal/recharge";
+import type {
+  PortalRechargeModel,
+  PortalRechargePaymentMethod
+} from "../features/user-portal/recharge";
 
 const ACTIVE_SUMMARY: PortalWalletSummary = {
   status: "active",
@@ -757,55 +760,231 @@ describe("PortalWalletPanel", () => {
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
   });
 
-  test("wallet wechat switch always visible, greyed outside 30/50 tiers, with the note", () => {
-    const offer = (units: number) => ({
-      offerRef: `coins_${units}`,
-      quoteVersion: 1,
-      paidCoinUnits: units,
-      amountMinor: units * 100,
-      currency: "CNY",
-      currencyExponent: 2,
-      paymentMethods: ["alipay", "wechat_pay"] as const,
-    });
+  /*
+   * Stateful harness for the channel-avoidance tests: the panel's
+   * silent sync only lands when selectPaymentMethod actually moves
+   * the shared selection, like the real hook does.
+   */
+  function StatefulWalletPanel({
+    offers,
+    initialMethod,
+    onSelectMethod
+  }: {
+    offers: PortalRechargeModel["offers"];
+    initialMethod: PortalRechargePaymentMethod;
+    onSelectMethod?: (method: PortalRechargePaymentMethod) => void;
+  }) {
+    const [selectedPaymentMethod, setSelectedPaymentMethod] =
+      useState<PortalRechargePaymentMethod>(initialMethod);
     const rechargeModel: PortalRechargeModel = {
       available: true,
       dialogOpen: false,
-      offers: [offer(10), offer(30), offer(100)],
+      offers,
       offersState: { status: "ready" },
       activeOrder: null,
       busy: false,
       error: null,
-      selectedPaymentMethod: "wechat_pay",
+      selectedPaymentMethod,
+      selectPaymentMethod: (method) => {
+        onSelectMethod?.(method);
+        setSelectedPaymentMethod(method);
+      },
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
+    };
+    return createElement(PortalWalletPanel, {
+      locale: "zh" as const,
+      model: walletModel(),
+      rechargeModel
+    });
+  }
+
+  const avoidanceOffer = (units: number) => ({
+    offerRef: `coins_${units}`,
+    quoteVersion: 1,
+    paidCoinUnits: units,
+    amountMinor: units * 100,
+    currency: "CNY",
+    currencyExponent: 2,
+    paymentMethods: ["alipay", "wechat_pay"] as const
+  });
+
+  test("wallet channel avoidance: WeChat exists only on 30/50 tiers, selection silently lands on Alipay", () => {
+    const onSelectMethod = vi.fn();
+    render(createElement(StatefulWalletPanel, {
+      offers: [avoidanceOffer(30), avoidanceOffer(10), avoidanceOffer(100)],
+      initialMethod: "wechat_pay",
+      onSelectMethod
+    }));
+
+    // The static rule note stays exactly as it was.
+    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
+      .toBeInTheDocument();
+    // Default tier is the catalog's first (30): both channels are
+    // offered and the WeChat selection stands.
+    const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
+    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(onSelectMethod).not.toHaveBeenCalled();
+
+    // Pick 10 Coins: the WeChat option is not rendered at all (not
+    // greyed, not disabled — absent), the single remaining channel
+    // renders no switch, and the selection silently lands on Alipay
+    // with no added hint, toast or alert anywhere.
+    fireEvent.click(screen.getByRole("radio", { name: /选择 10 Coins/ }));
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /微信支付/ }))
+      .not.toBeInTheDocument();
+    expect(onSelectMethod).toHaveBeenCalledExactlyOnceWith("alipay");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/已为你切换|已自动切换/);
+    expect(screen.getAllByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
+      .toHaveLength(1);
+
+    // Back to 30: the WeChat option returns, but the selection is
+    // not forced back — Alipay stays selected.
+    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
+    const restoredGroup = screen.getByRole("radiogroup", { name: "支付方式" });
+    expect(within(restoredGroup).getByRole("radio", { name: /微信支付/ }))
+      .toHaveAttribute("aria-checked", "false");
+    expect(within(restoredGroup).getByRole("radio", { name: /支付宝/ }))
+      .toHaveAttribute("aria-checked", "true");
+    expect(onSelectMethod).toHaveBeenCalledTimes(1);
+  });
+
+  test("wallet tier whose declared methods all filter out says no method is available and disables recharge", () => {
+    // A WeChat-only tier outside 30 / 50: declared methods are
+    // non-empty, the effective list is empty. No fake switch — the
+    // section says the amount has no usable payment method and the
+    // capsule cannot create an order.
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: false,
+      offers: [
+        {
+          offerRef: "coins_10_wechat_only",
+          quoteVersion: 1,
+          paidCoinUnits: 10,
+          amountMinor: 1000,
+          currency: "CNY",
+          currencyExponent: 2,
+          paymentMethods: ["wechat_pay"]
+        },
+        avoidanceOffer(30)
+      ],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "alipay",
       selectPaymentMethod: vi.fn(),
       openDialog: vi.fn(),
       closeDialog: vi.fn(),
       retryOffers: vi.fn(),
       createOrder: vi.fn(async () => undefined),
-      continueOrderPayment: vi.fn(() => "not_applicable" as const),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
     };
     render(createElement(PortalWalletPanel, {
       locale: "zh",
       model: walletModel(),
-      rechargeModel,
+      rechargeModel
     }));
 
-    expect(screen.getByText("微信支付仅支持30/50元，其他金额请使用支付宝。"))
-      .toBeInTheDocument();
-    // Default tier is 10 (Yi 2026-12-25 six tiers + bottom settlement):
-    // the channel switch stays visible, WeChat greyed/disabled, and a
-    // stale WeChat selection falls back to Alipay for this tier.
-    const switchGroup = screen.getByRole("radiogroup", { name: "支付方式" });
-    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ })).toBeDisabled();
-    expect(within(switchGroup).getByRole("radio", { name: /支付宝/ }))
-      .toHaveAttribute("aria-checked", "true");
-    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
-    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
-      .not.toBeDisabled();
-    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ }))
-      .toHaveAttribute("aria-checked", "true");
-    fireEvent.click(screen.getByRole("radio", { name: /选择 100 Coins/ }));
-    expect(within(switchGroup).getByRole("radio", { name: /微信支付/ })).toBeDisabled();
+    expect(screen.getByText("该金额暂无可用的支付方式。")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" }))
+      .not.toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: "立即充值" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
     expect(rechargeModel.createOrder).not.toHaveBeenCalled();
+
+    // A tier with a usable channel clears the notice and re-enables.
+    fireEvent.click(screen.getByRole("radio", { name: /选择 30 Coins/ }));
+    expect(screen.queryByText("该金额暂无可用的支付方式。"))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "立即充值" }))
+      .not.toBeDisabled();
+  });
+
+  test("wallet channel avoidance never syncs while the recharge dialog is open", () => {
+    // The dialog shares the selection and owns it while open: its
+    // recovery states let the user pick WeChat before choosing a
+    // 30 / 50 tier there. The panel's selected tier (10) must not
+    // stomp that pick back to Alipay.
+    const selectPaymentMethod = vi.fn();
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: true,
+      offers: [avoidanceOffer(10), avoidanceOffer(30)],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "wechat_pay",
+      selectPaymentMethod,
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel
+    }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(selectPaymentMethod).not.toHaveBeenCalled();
+  });
+
+  test("wallet channel avoidance skips v1 catalogs with no declared methods", () => {
+    // v1 projection: paymentMethods empty, channels unknown. The
+    // whole avoidance logic stays out of the way — no notice, no
+    // disabled capsule, no selection sync.
+    const selectPaymentMethod = vi.fn();
+    const v1Offer = (units: number) => ({
+      offerRef: `coins_v1_${units}`,
+      quoteVersion: 1,
+      paidCoinUnits: units,
+      amountMinor: units * 100,
+      currency: "CNY",
+      currencyExponent: 2,
+      paymentMethods: [] as const
+    });
+    const rechargeModel: PortalRechargeModel = {
+      available: true,
+      dialogOpen: false,
+      offers: [v1Offer(10), v1Offer(30)],
+      offersState: { status: "ready" },
+      activeOrder: null,
+      busy: false,
+      error: null,
+      selectedPaymentMethod: "wechat_pay",
+      selectPaymentMethod,
+      openDialog: vi.fn(),
+      closeDialog: vi.fn(),
+      retryOffers: vi.fn(),
+      createOrder: vi.fn(async () => undefined),
+      continueOrderPayment: vi.fn(() => "not_applicable" as const)
+    };
+    render(createElement(PortalWalletPanel, {
+      locale: "zh",
+      model: walletModel(),
+      rechargeModel
+    }));
+
+    expect(screen.queryByText("该金额暂无可用的支付方式。"))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "支付方式" }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "立即充值" }))
+      .not.toBeDisabled();
+    expect(selectPaymentMethod).not.toHaveBeenCalled();
   });
 });
 
