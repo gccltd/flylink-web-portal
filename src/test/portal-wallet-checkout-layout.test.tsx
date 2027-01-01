@@ -27,6 +27,7 @@ function recharge(overrides: Partial<PortalRechargeModel> = {}): PortalRechargeM
       offerRef: `layout_offer_${units}`, quoteVersion: 1, paidCoinUnits: units,
       amountMinor: units * 100, currency: "CNY", currencyExponent: 2,
       paymentMethods: ["alipay"],
+      bonusCoinUnits: 0,
     })),
     openDialog: vi.fn(), closeDialog: vi.fn(), retryOffers: vi.fn(),
     abandonCreateOrder: vi.fn(),
@@ -35,6 +36,33 @@ function recharge(overrides: Partial<PortalRechargeModel> = {}): PortalRechargeM
     ...overrides,
   };
 }
+
+test.each(["zh", "en"] as const)("%s wallet settlement: bonus badge on the tier card and split arrival only for a positive bonus", (locale) => {
+  const zh = locale === "zh";
+  const model = recharge({
+    offers: [10, 30, 50, 100, 200, 300].map((units) => ({
+      offerRef: `layout_offer_${units}`, quoteVersion: 1, paidCoinUnits: units,
+      amountMinor: units * 100, currency: "CNY", currencyExponent: 2,
+      paymentMethods: ["alipay"],
+      bonusCoinUnits: units === 30 ? 3 : 0,
+    })),
+  });
+  render(createElement(PortalWalletPanel, { locale, model: wallet, rechargeModel: model, onOpenSupport: vi.fn() }));
+  const checkout = document.querySelector(".portal-wallet-recharge__checkout");
+  const offers = screen.getByRole("radiogroup", { name: zh ? "Coins 充值档位" : "Coins recharge denominations" });
+  const options = within(offers).getAllByRole("radio");
+  expect(within(options[1]).getByText(zh ? "送 3 Coins" : "+ 3 bonus Coins")).toBeInTheDocument();
+  expect(within(options[0]).queryByText(/送 \d|bonus Coins/)).toBeNull();
+  // Default selection is pinned to the 30 tier (#155), which carries
+  // the bonus here: the arrival line splits from the first render.
+  expect(checkout).toHaveTextContent(zh
+    ? "已购 30 + 赠送 3 = 共 33 Coins"
+    : "Purchased 30 + bonus 3 = 33 Coins total");
+  // A tier without a bonus falls back to the single-line arrival.
+  fireEvent.click(options[0]);
+  expect(checkout).toHaveTextContent("10 Coins");
+  expect(checkout).not.toHaveTextContent(/赠送|bonus/);
+});
 
 test.each(["zh", "en"] as const)("%s wallet account overview: 68/32 split regions, tier select, capsule recharge, no provider branding", (locale) => {
   const model = recharge();
@@ -213,6 +241,7 @@ test("six tiers + bottom settlement: WeChat option only exists on 30/50 tiers, n
       paymentMethods: units === 30 || units === 50
         ? ["alipay", "wechat_pay"] as const
         : ["alipay"] as const,
+      bonusCoinUnits: 0,
     })),
     selectedPaymentMethod: "alipay",
     selectPaymentMethod,

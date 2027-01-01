@@ -20,6 +20,7 @@ const OFFER: PortalRechargeOffer = {
   currency: "CNY",
   currencyExponent: 2,
   paymentMethods: ["alipay"],
+  bonusCoinUnits: 0,
 };
 const OTHER_OFFER: PortalRechargeOffer = {
   ...OFFER,
@@ -35,6 +36,7 @@ function orderFor(ordinal: number, offerRef = OFFER.offerRef): PortalRechargeOrd
     offerRef,
     quoteVersion: 1,
     expectedPaidCoinUnits: 50,
+    expectedBonusCoinUnits: 0,
     amountMinor: 5000,
     currency: "CNY",
     currencyExponent: 2,

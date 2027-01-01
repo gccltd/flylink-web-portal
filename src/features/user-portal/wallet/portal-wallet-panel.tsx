@@ -957,7 +957,13 @@ export function PortalWalletPanel({
                     <div className="portal-wallet-recharge__arrival">
                       <span>{zh ? "预计到账" : "Coins to receive"}</span>
                       <strong>
-                        {selectedOffer ? `${selectedOffer.paidCoinUnits} Coins` : "—"}
+                        {selectedOffer
+                          ? selectedOffer.bonusCoinUnits > 0
+                            ? zh
+                              ? `已购 ${selectedOffer.paidCoinUnits} + 赠送 ${selectedOffer.bonusCoinUnits} = 共 ${selectedOffer.paidCoinUnits + selectedOffer.bonusCoinUnits} Coins`
+                              : `Purchased ${selectedOffer.paidCoinUnits} + bonus ${selectedOffer.bonusCoinUnits} = ${selectedOffer.paidCoinUnits + selectedOffer.bonusCoinUnits} Coins total`
+                            : `${selectedOffer.paidCoinUnits} Coins`
+                          : "—"}
                       </strong>
                     </div>
                     <button

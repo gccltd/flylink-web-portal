@@ -16,6 +16,7 @@ function readyOrder(orderOffset = 60_000, actionOffset = 60_000): PortalRecharge
     offerRef: "synthetic_offer_30",
     quoteVersion: 1,
     expectedPaidCoinUnits: 30,
+    expectedBonusCoinUnits: 0,
     amountMinor: 100,
     currency: "USD",
     currencyExponent: 2,

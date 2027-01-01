@@ -406,6 +406,12 @@ function adaptCognitoReadBody(path: string, body: unknown): unknown {
           currency: offer.currency,
           currencyExponent: offer.currencyExponent,
           paymentMethods: offer.paymentMethods,
+          // Bonus ladder (backend PR #1291): pass the key through
+          // only when the Worker emitted it (switch on). Absence
+          // stays absence here; the client parser defaults it to 0.
+          ...(offer.bonusCoinUnits !== undefined
+            ? { bonusCoinUnits: offer.bonusCoinUnits }
+            : {}),
         };
       }),
     };

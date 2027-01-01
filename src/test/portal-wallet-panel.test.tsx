@@ -732,6 +732,7 @@ describe("PortalWalletPanel", () => {
         currency: "CNY",
         currencyExponent: 2,
         paymentMethods: ["alipay", "wechat_pay"],
+        bonusCoinUnits: 0,
       }],
       offersState: { status: "ready" },
       activeOrder: null,
@@ -809,7 +810,8 @@ describe("PortalWalletPanel", () => {
     amountMinor: units * 100,
     currency: "CNY",
     currencyExponent: 2,
-    paymentMethods: ["alipay", "wechat_pay"] as const
+    paymentMethods: ["alipay", "wechat_pay"] as const,
+    bonusCoinUnits: 0
   });
 
   test("wallet channel avoidance: WeChat exists only on 30/50 tiers, selection silently lands on Alipay", () => {
@@ -907,7 +909,8 @@ describe("PortalWalletPanel", () => {
           amountMinor: 1000,
           currency: "CNY",
           currencyExponent: 2,
-          paymentMethods: ["wechat_pay"]
+          paymentMethods: ["wechat_pay"],
+          bonusCoinUnits: 0
         },
         avoidanceOffer(30)
       ],
@@ -998,7 +1001,8 @@ describe("PortalWalletPanel", () => {
       amountMinor: units * 100,
       currency: "CNY",
       currencyExponent: 2,
-      paymentMethods: [] as const
+      paymentMethods: [] as const,
+      bonusCoinUnits: 0
     });
     const rechargeModel: PortalRechargeModel = {
       available: true,

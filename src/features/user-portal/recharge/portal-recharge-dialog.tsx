@@ -437,7 +437,11 @@ export function PortalRechargeDialog({
             <strong className="portal-recharge-checkout__amount">{formatPortalRechargeCheckoutAmount(order)}</strong>
             <span className="portal-recharge-checkout__capsule">
               <Coins aria-hidden="true" />
-              {zh ? `充值 ${order.expectedPaidCoinUnits} Coins` : `Recharge ${order.expectedPaidCoinUnits} Coins`}
+              {order.expectedBonusCoinUnits > 0
+                ? zh
+                  ? `充值 ${order.expectedPaidCoinUnits} + 赠送 ${order.expectedBonusCoinUnits} Coins`
+                  : `Recharge ${order.expectedPaidCoinUnits} + ${order.expectedBonusCoinUnits} bonus Coins`
+                : zh ? `充值 ${order.expectedPaidCoinUnits} Coins` : `Recharge ${order.expectedPaidCoinUnits} Coins`}
             </span>
           </div>
           {isWaitingQr ? (
@@ -552,6 +556,9 @@ export function PortalRechargeDialog({
                 </div>
                 <div><dt>{zh ? "支付金额" : "Amount"}</dt><dd>{formatPortalRechargeCheckoutAmount(order)}</dd></div>
                 <div><dt>{zh ? "充值 Coins" : "Coins"}</dt><dd>{order.expectedPaidCoinUnits} Coins</dd></div>
+                {order.expectedBonusCoinUnits > 0 ? (
+                  <div><dt>{zh ? "赠送 Coins" : "Bonus Coins"}</dt><dd>{order.expectedBonusCoinUnits} Coins</dd></div>
+                ) : null}
                 <div><dt>{zh ? "支付方式" : "Payment method"}</dt><dd>{portalRechargePaymentMethodLabel(order.paymentMethod, locale)}</dd></div>
                 <div><dt>{zh ? "创建时间" : "Created"}</dt><dd>{formatPortalRechargeDateTime(order.createdAt, locale)}</dd></div>
                 <div><dt>{zh ? "订单有效期" : "Valid until"}</dt><dd>{formatPortalRechargeDateTime(order.expiresAt, locale)}</dd></div>
@@ -573,7 +580,11 @@ export function PortalRechargeDialog({
             <strong className="portal-recharge-checkout__amount">{formatPortalRechargeCheckoutAmount(selectedOffer)}</strong>
             <span className="portal-recharge-checkout__capsule">
               <Coins aria-hidden="true" />
-              {zh ? `充值 ${selectedOffer.paidCoinUnits} Coins` : `Recharge ${selectedOffer.paidCoinUnits} Coins`}
+              {selectedOffer.bonusCoinUnits > 0
+                ? zh
+                  ? `充值 ${selectedOffer.paidCoinUnits} + 赠送 ${selectedOffer.bonusCoinUnits} Coins`
+                  : `Recharge ${selectedOffer.paidCoinUnits} + ${selectedOffer.bonusCoinUnits} bonus Coins`
+                : zh ? `充值 ${selectedOffer.paidCoinUnits} Coins` : `Recharge ${selectedOffer.paidCoinUnits} Coins`}
             </span>
           </div>
           <div className="portal-recharge-loading" role="status" aria-live="polite">

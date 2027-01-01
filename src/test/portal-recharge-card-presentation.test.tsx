@@ -20,6 +20,7 @@ function readyModel(offerCount: number, busy = false): PortalRechargeModel {
     currency: "USD",
     currencyExponent: 2,
     paymentMethods: ["alipay", "paypal"],
+    bonusCoinUnits: 0,
   }));
   return {
     available: true,
@@ -70,6 +71,27 @@ describe.each(["zh", "en"] as const)("%s recharge card presentation", (locale) =
     expect(model.createOrder).toHaveBeenCalledExactlyOnceWith(`presentation_offer_${offerCount}`);
     expect(model.offers).toEqual(originalOffers);
     expect(model.continueOrderPayment).not.toHaveBeenCalled();
+  });
+
+  test("shows the bonus badge and accessible bonus wording only on tiers with a positive bonus", () => {
+    const model = readyModel(2);
+    model.offers = [
+      { ...model.offers[0], bonusCoinUnits: 15 },
+      { ...model.offers[1], bonusCoinUnits: 0 },
+    ];
+    render(createElement(PortalRechargeDialog, { locale, model }));
+
+    const cards = screen.getAllByRole("listitem");
+    expect(within(cards[0]).getByText(zh ? "送 15 Coins" : "+ 15 bonus Coins")).toBeVisible();
+    expect(within(cards[0]).getByRole("button", {
+      name: zh ? /赠送 15 Coins/ : /plus 15 bonus Coins/,
+    })).toBeEnabled();
+    expect(within(cards[1]).queryByText(/送 \d|bonus Coins/)).toBeNull();
+    expect(within(cards[1]).getByRole("button", {
+      name: zh
+        ? "创建订单并支付 137 Coins，USD 25.99，第 2 个档位"
+        : "Create order and pay for 137 Coins, USD 25.99, option 2",
+    })).toBeEnabled();
   });
 
   test("keeps every offer and close control disabled during order creation", () => {

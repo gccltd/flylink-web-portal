@@ -6,6 +6,14 @@ export type PortalRechargeOffer = {
   currency: string;
   currencyExponent: number;
   paymentMethods: readonly PortalRechargePaymentMethod[];
+  /*
+   * Recharge bonus ladder (backend PR #1291): the Worker only emits
+   * this key while RECHARGE_BONUS_ENABLED is on, so absence is the
+   * normal off state and parses as 0. Present values are validated
+   * as non-negative integers; the parser never invents a bonus the
+   * server did not send.
+   */
+  bonusCoinUnits: number;
 };
 
 export type PortalRechargePaymentMethod = "alipay" | "wechat_pay" | "paypal";
@@ -38,6 +46,12 @@ export type PortalRechargeOrder = {
   offerRef: string;
   quoteVersion: number;
   expectedPaidCoinUnits: number;
+  /*
+   * Pinned at creation from the effective ladder (backend PR #1291).
+   * Orders issued before the bonus rollout carry no such key; the
+   * parser defaults them to 0 so historical orders keep reading.
+   */
+  expectedBonusCoinUnits: number;
   amountMinor: number;
   currency: string;
   currencyExponent: number;
@@ -141,6 +155,11 @@ function positiveInteger(value: unknown) {
   return value as number;
 }
 
+function nonNegativeInteger(value: unknown) {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) return invalidProjection();
+  return value as number;
+}
+
 function currencyCode(value: unknown) {
   if (typeof value !== "string" || !CURRENCY.test(value)) return invalidProjection();
   return value;
@@ -190,9 +209,17 @@ function offerProjection(value: unknown): PortalRechargeOffer {
   const keys = value && typeof value === "object" && !Array.isArray(value)
     ? Reflect.ownKeys(value)
     : [];
-  const isV1 = keys.length === baseFields.length
-    && keys.every((key) => typeof key === "string" && baseFields.includes(key));
-  const offer = exactObject(value, isV1 ? baseFields : [...baseFields, "paymentMethods"]);
+  // Optional keys ride the same version-branch pattern as V1/V2:
+  // paymentMethods (V2) and bonusCoinUnits (bonus ladder, emitted
+  // only while the backend switch is on) may each be present or
+  // absent; any other key set still fails closed in exactObject.
+  const hasPaymentMethods = keys.includes("paymentMethods");
+  const hasBonus = keys.includes("bonusCoinUnits");
+  const offer = exactObject(value, [
+    ...baseFields,
+    ...(hasPaymentMethods ? ["paymentMethods"] : []),
+    ...(hasBonus ? ["bonusCoinUnits"] : []),
+  ]);
   return {
     offerRef: reference(offer.offerRef),
     quoteVersion: positiveInteger(offer.quoteVersion),
@@ -200,7 +227,10 @@ function offerProjection(value: unknown): PortalRechargeOffer {
     amountMinor: positiveInteger(offer.amountMinor),
     currency: currencyCode(offer.currency),
     currencyExponent: currencyExponent(offer.currencyExponent),
-    paymentMethods: isV1 ? Object.freeze([]) : paymentMethods(offer.paymentMethods),
+    paymentMethods: hasPaymentMethods
+      ? paymentMethods(offer.paymentMethods)
+      : Object.freeze([]),
+    bonusCoinUnits: hasBonus ? nonNegativeInteger(offer.bonusCoinUnits) : 0,
   };
 }
 
@@ -407,8 +437,17 @@ function orderProjection(
   value: unknown,
   trustedOrigins: ReadonlyMap<string, ReadonlySet<string>>,
 ): PortalRechargeOrder {
+  const keys = value && typeof value === "object" && !Array.isArray(value)
+    ? Reflect.ownKeys(value)
+    : [];
+  // expectedBonusCoinUnits is additive (backend PR #1291): orders
+  // issued before the rollout omit it and read as 0; any other key
+  // set still fails closed in exactObject.
+  const hasBonus = keys.includes("expectedBonusCoinUnits");
   const order = exactObject(value, [
-    "orderRef", "offerRef", "quoteVersion", "expectedPaidCoinUnits", "amountMinor",
+    "orderRef", "offerRef", "quoteVersion", "expectedPaidCoinUnits",
+    ...(hasBonus ? ["expectedBonusCoinUnits"] : []),
+    "amountMinor",
     "currency", "currencyExponent", "adapterKey", "paymentMethod", "status",
     "providerOrderRef", "nextAction", "walletOperationRef", "walletLotRef",
     "expiresAt", "createdAt", "updatedAt",
@@ -421,6 +460,9 @@ function orderProjection(
     offerRef: reference(order.offerRef),
     quoteVersion: positiveInteger(order.quoteVersion),
     expectedPaidCoinUnits: positiveInteger(order.expectedPaidCoinUnits),
+    expectedBonusCoinUnits: hasBonus
+      ? nonNegativeInteger(order.expectedBonusCoinUnits)
+      : 0,
     amountMinor: positiveInteger(order.amountMinor),
     currency: currencyCode(order.currency),
     currencyExponent: currencyExponent(order.currencyExponent),

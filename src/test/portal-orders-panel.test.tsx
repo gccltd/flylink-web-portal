@@ -146,6 +146,7 @@ const RECHARGE_ORDER: PortalRechargeOrder = {
   offerRef: "coins_30",
   quoteVersion: 1,
   expectedPaidCoinUnits: 30,
+  expectedBonusCoinUnits: 0,
   amountMinor: 100,
   currency: "USD",
   currencyExponent: 2,
@@ -760,6 +761,36 @@ describe("PortalOrdersPanel", () => {
     expect(rechargeClient.listOrders).toHaveBeenCalledWith({
       sessionRef: "session_recharge_orders"
     });
+  });
+
+  test("splits the expected credit when the recharge order pinned a bonus", async () => {
+    const bonusOrder: PortalRechargeOrder = {
+      ...RECHARGE_ORDER,
+      expectedBonusCoinUnits: 3,
+      status: "credited",
+    };
+    const rechargeClient = {
+      listOrders: vi.fn(async () => [bonusOrder])
+    } as unknown as PortalRechargeClient;
+    render(createElement(PortalOrdersPanel, {
+      locale: "en",
+      commerceClient: null,
+      rechargeClient,
+      sessionRef: "session_recharge_orders",
+      sessionGeneration: 1,
+      onSessionInvalid: vi.fn(),
+    }));
+
+    selectOrderFilter("coin_recharge");
+    const rowAction = await screen.findByRole("button", {
+      name: /payment_recharge_001.*30 Coins/i
+    });
+    fireEvent.click(rowAction);
+    const detail = screen.getByRole("region", {
+      name: "Coins recharge order detail"
+    });
+    expect(within(detail).getByText("Expected credit").closest("div"))
+      .toHaveTextContent("Purchased 30 + bonus 3 = 33 Coins total");
   });
 
   test("toggles one 查看/收起 button per order with no duplicate expand entry", async () => {

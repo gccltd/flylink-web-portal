@@ -3516,6 +3516,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Bonus ladder badge (only rendered for a positive bonus). */
+.portal-v2-shell .portal-recharge-offer-bonus {
+  justify-self: start;
+  border: 1px solid var(--portal-wallet-accent);
+  border-radius: 999px;
+  color: var(--portal-wallet-accent);
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
 .portal-v2-shell .portal-recharge-offer-amount {
   display: grid;
   gap: 4px;
