@@ -702,7 +702,7 @@ describe("PortalOrdersPanel", () => {
     expect(await screen.findByRole("button", { name: new RegExp(fixture.refs.coin) })).toBeInTheDocument();
   });
 
-  test.each(["zh", "en"] as const)("%s explains Orders and Wallet in consumer-facing language", (locale) => {
+  test.each(["zh", "en"] as const)("%s renders no Orders and Wallet scope note banner", (locale) => {
     render(createElement(PortalOrdersPanel, {
       locale,
       commerceClient: null,
@@ -711,13 +711,10 @@ describe("PortalOrdersPanel", () => {
       onSessionInvalid: vi.fn(),
     }));
 
-    const note = screen.getByRole("note", {
+    expect(screen.queryByRole("note", {
       name: locale === "zh" ? "订单与钱包职责说明" : "Order and Wallet responsibilities"
-    });
-    expect(note).toHaveTextContent(locale === "zh"
-      ? "订单与钱包流水在同一张表里；订单状态、支付状态与到账状态各按服务端字段展示，互不推断。"
-      : "Orders and Wallet activity share one table; order, payment and credit states are shown exactly as the server reports them, never inferred from each other.");
-    expect(note).not.toHaveTextContent(/生命周期|账变|lifecycle|ledger/i);
+    })).not.toBeInTheDocument();
+    expect(screen.queryByText(/在同一张表里|share one table/i)).not.toBeInTheDocument();
   });
 
   test("loads durable Coins recharge orders into the unified center", async () => {

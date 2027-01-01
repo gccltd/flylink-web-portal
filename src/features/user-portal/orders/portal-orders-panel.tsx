@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { Check, ChevronDown, Copy, Info, LifeBuoy, ReceiptText, Search } from "lucide-react";
+import { Check, ChevronDown, Copy, LifeBuoy, ReceiptText, Search } from "lucide-react";
 
 import {
   PortalCoinCommerceClientError,
@@ -1388,21 +1388,6 @@ export function PortalOrdersPanel({
 
   return (
     <section className="portal-orders-panel" aria-label={copy(locale, "订单记录", "Order records")}>
-      <p
-        className="portal-orders-scope-note"
-        role="note"
-        aria-label={copy(locale, "订单与钱包职责说明", "Order and Wallet responsibilities")}
-      >
-        <Info aria-hidden="true" />
-        <span>
-          {copy(
-            locale,
-            "订单与钱包流水在同一张表里；订单状态、支付状态与到账状态各按服务端字段展示，互不推断。",
-            "Orders and Wallet activity share one table; order, payment and credit states are shown exactly as the server reports them, never inferred from each other."
-          )}
-        </span>
-      </p>
-
       <div className="portal-orders-header">
         <h2 className="portal-orders-title">
           {copy(locale, "订单记录", "Order records")}
