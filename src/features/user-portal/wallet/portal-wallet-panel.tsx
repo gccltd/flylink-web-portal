@@ -45,7 +45,8 @@ import {
 } from "../recharge";
 import {
   formatPortalRechargeCheckoutAmount,
-  portalRechargeEffectivePaymentMethods
+  portalRechargeEffectivePaymentMethods,
+  resolvePortalRechargePaymentMethod
 } from "../recharge/portal-recharge-presentation";
 import { PortalOrderDropdown } from "../orders/portal-order-dropdown";
 
@@ -768,6 +769,55 @@ export function PortalWalletPanel({
       : offers[0]?.offerRef ?? null;
   const selectedOffer =
     offers.find((offer) => offer.offerRef === effectiveOfferRef) ?? null;
+  /*
+   * Channel avoidance (Yi 2027-01-01): the payment switch only ever
+   * offers the selected tier's effective methods — catalog methods
+   * intersected with the tier rule at the single definition in
+   * portal-recharge-presentation. A tier outside CNY 30 / 50 never
+   * renders WeChat at all; a single remaining method renders no
+   * switch. v1 offers declare no methods (channels unknown): the
+   * effective list is empty for a different reason there, so every
+   * rule below keys off what the tier actually declares.
+   */
+  const selectedTierMethods = selectedOffer
+    ? portalRechargeEffectivePaymentMethods(selectedOffer)
+    : [];
+  const selectedTierDeclaresMethods =
+    (selectedOffer?.paymentMethods.length ?? 0) > 0;
+  /*
+   * A v2 tier whose declared methods all filter out — WeChat-only
+   * outside 30 / 50, or the last channel circuit-broken out of the
+   * projection — has no usable channel. Never fake a switch: the
+   * section says so and the capsule stays disabled.
+   */
+  const tierMethodsUnavailable =
+    selectedTierDeclaresMethods && selectedTierMethods.length === 0;
+  /*
+   * Silent selection sync (Yi 2027-01-01): when the selected tier
+   * cannot use the switch's current method, move the shared
+   * selection to the tier's resolved method (Alipay first, the
+   * resolvePortalRechargePaymentMethod order) with no prompt, toast
+   * or extra copy — the static WeChat note above the tiers already
+   * states the rule. Returning to a 30 / 50 tier restores the
+   * WeChat option but never forces the selection back. The create
+   * path resolves the same way, so the sync only aligns the shared
+   * state with what a create would already use; v1 offers resolve
+   * to undefined and skip the sync entirely.
+   */
+  const resolvedTierMethod = selectedOffer
+    ? resolvePortalRechargePaymentMethod(
+        selectedOffer,
+        rechargeModel?.selectedPaymentMethod
+      )
+    : undefined;
+  const syncSelectPaymentMethod = rechargeModel?.selectPaymentMethod;
+  const syncedPaymentMethod = rechargeModel?.selectedPaymentMethod;
+  useEffect(() => {
+    if (!resolvedTierMethod || !syncSelectPaymentMethod) return;
+    if (resolvedTierMethod === syncedPaymentMethod) return;
+    syncSelectPaymentMethod(resolvedTierMethod);
+  }, [resolvedTierMethod, syncSelectPaymentMethod, syncedPaymentMethod]);
+
   const rechargeReady =
     Boolean(rechargeModel?.available) &&
     rechargeModel?.offersState.status === "ready" &&
@@ -853,28 +903,26 @@ export function PortalWalletPanel({
                     selectedOfferRef={effectiveOfferRef}
                     onSelect={setSelectedOfferRef}
                   />
-                  {(() => {
-                    // Six tiers + bottom settlement (Yi 2026-12-25):
-                    // channel choice is always shown when the catalog
-                    // offers WeChat anywhere; for a tier outside
-                    // CNY 30 / 50 the WeChat option is greyed, not
-                    // hidden. An Alipay-only catalog shows no switch.
-                    const catalogMethods = (["alipay", "wechat_pay", "paypal"] as const)
-                      .filter((method) => offers.some((offer) =>
-                        portalRechargeEffectivePaymentMethods(offer).includes(method)));
-                    const tierMethods = selectedOffer
-                      ? portalRechargeEffectivePaymentMethods(selectedOffer)
-                      : [];
-                    return (
-                      <PortalRechargePaymentMethodSwitch
-                        locale={locale}
-                        methods={catalogMethods}
-                        disabledMethods={catalogMethods.filter(
-                          (method) => !tierMethods.includes(method))}
-                        model={rechargeModel}
-                      />
-                    );
-                  })()}
+                  {/*
+                    Channel avoidance (Yi 2027-01-01, supersedes the
+                    2026-12-25 greyed design): the switch receives
+                    only the selected tier's effective methods, so a
+                    method the tier cannot use is never rendered —
+                    not greyed, not disabled. One remaining method
+                    renders no switch at all.
+                  */}
+                  <PortalRechargePaymentMethodSwitch
+                    locale={locale}
+                    methods={selectedTierMethods}
+                    model={rechargeModel}
+                  />
+                  {tierMethodsUnavailable ? (
+                    <div className="portal-wallet-state" role="status">
+                      <p>{zh
+                        ? "该金额暂无可用的支付方式。"
+                        : "No payment method is available for this amount right now."}</p>
+                    </div>
+                  ) : null}
                   <div className="portal-wallet-recharge__checkout">
                     <div className="portal-wallet-recharge__payable">
                       <span>{zh ? "应付金额" : "Amount due"}</span>
@@ -894,7 +942,7 @@ export function PortalWalletPanel({
                     <button
                       type="button"
                       className="portal-wallet-recharge__submit"
-                      disabled={!rechargeReady || rechargeModel.busy}
+                      disabled={!rechargeReady || rechargeModel.busy || tierMethodsUnavailable}
                       aria-busy={rechargeModel.busy ? "true" : undefined}
                       onClick={startRecharge}
                     >
