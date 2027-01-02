@@ -163,7 +163,7 @@ describe("Portal desktop shell components", () => {
       />
     );
 
-    expect(screen.getByText("飞连VPN")).toBeTruthy();
+    expect(screen.getByText("FlinkVPN")).toBeTruthy();
     expect(screen.getByText("用户中心")).toBeTruthy();
     // The bell is the message notification center, not an orders
     // shortcut: it opens the panel in place and shows the unread count.

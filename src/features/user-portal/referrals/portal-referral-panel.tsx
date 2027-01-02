@@ -170,9 +170,9 @@ function ReferralRewardsContent({ locale, referralClient = null, sessionRef = nu
       if (generation === epoch.current) { mutation.current = false; setCreating(false); }
     }
   }
-  const shareTitle = zh ? "飞连 FLINK VPN · 稳定高速的网络加速服务" : "FLINK VPN · Fast, stable network acceleration";
+  const shareTitle = zh ? "FlinkVPN · 稳定高速的网络加速服务" : "FLINK VPN · Fast, stable network acceleration";
   const shareText = zh
-    ? "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册："
+    ? "我在用FlinkVPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册："
     : "I'm using FLINK VPN — a fast, stable and secure network acceleration service with one-tap connection across devices. Register with my link:";
   async function copyLink() {
     // Copy the complete real link, even though the field only shows an

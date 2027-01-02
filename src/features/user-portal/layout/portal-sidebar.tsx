@@ -37,10 +37,10 @@ export function PortalSidebar<TView extends string>({
   return (
     <aside className="portal-use-sidebar portal-v2-sidebar">
       {webBrand ? (
-        <div className="portal-sidebar-brand" aria-label={zh ? "飞连VPN品牌" : "FlyLink VPN brand"}>
+        <div className="portal-sidebar-brand" aria-label={zh ? "FlinkVPN品牌" : "FlinkVPN brand"}>
           <img src={portalAssetPath("portal-brand-f.webp")} width="44" height="44" alt="" decoding="async" />
           <span>
-            <strong>飞连VPN</strong>
+            <strong>FlinkVPN</strong>
             <small>{zh ? "用户中心" : "User center"}</small>
           </span>
         </div>

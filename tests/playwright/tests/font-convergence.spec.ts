@@ -161,7 +161,7 @@ async function fontOf(page: import('@playwright/test').Page, selector: string) {
 }
 
 const VIEWS: Record<string, RegExp> = {
-  dashboard: /订阅链接|多端客户端，轻松连接飞连VPN/,
+  dashboard: /订阅链接|多端客户端，轻松连接FlinkVPN/,
   marketplace: /套餐商城/,
   wallet: /Coins 钱包|钱包使用指南/,
   orders: /订单流水/,

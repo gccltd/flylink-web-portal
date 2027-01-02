@@ -491,7 +491,7 @@ export function PortalSetupWizard(props: SetupWizardProps) {
       </button>
       <header className="portal-setup-head">
         <h2>{t("配置向导", "Setup wizard")}</h2>
-        <p>{t("按照以下 5 个步骤完成客户端配置，快速连接飞连 VPN。", "Follow these 5 steps to configure your client and connect to FlyLink VPN.")}</p>
+        <p>{t("按照以下 5 个步骤完成客户端配置，快速连接FlinkVPN。", "Follow these 5 steps to configure your client and connect to FlinkVPN.")}</p>
       </header>
 
       <ol className="portal-setup-progress" aria-label={t("配置进度", "Setup progress")}>
@@ -779,7 +779,7 @@ export function PortalSetupWizard(props: SetupWizardProps) {
             <div className="portal-setup-step portal-setup-done">
               <CheckCircle2 aria-hidden="true" className="portal-setup-done__icon" />
               <h3>{t("恭喜，已完成配置", "Congratulations, setup is complete")}</h3>
-              <p>{t("飞连 VPN 已完成当前配置流程，您现在可以开始使用。", "FlyLink VPN setup is complete for this flow. You can start using it now.")}</p>
+              <p>{t("FlinkVPN 已完成当前配置流程，您现在可以开始使用。", "FlinkVPN setup is complete for this flow. You can start using it now.")}</p>
               <ul className="portal-setup-tests">
                 <li data-state={installConfirmed ? "success" : "waiting"}>
                   <span className="portal-setup-tests__icon"><CheckCircle2 aria-hidden="true" /></span>

@@ -204,7 +204,7 @@ export function PortalGuideCenter({ locale, onOpenSupport, onNavigate, onStartSe
             <h2><BookOpen aria-hidden="true" />{zh ? "指导中心" : "Guide center"}</h2>
             <p>
               {zh
-                ? "搜索教程与常见问题，或选择设备指引快速完成配置，轻松上手飞连 VPN。"
+                ? "搜索教程与常见问题，或选择设备指引快速完成配置，轻松上手FlinkVPN。"
                 : "Search tutorials and FAQs, or pick a device guide to finish setup quickly."}
             </p>
             <div className="portal-guide-search">

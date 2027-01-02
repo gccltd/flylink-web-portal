@@ -28,7 +28,7 @@ export function DashboardStartCard({
       {recommended ? (
         <div className="portal-v2-start-body">
           <div className="portal-v2-start-copy">
-            <p className="portal-recommend-heading">{zh ? "多端客户端，轻松连接飞连VPN" : "Connect to FlyLink VPN across devices"}</p>
+            <p className="portal-recommend-heading">{zh ? "多端客户端，轻松连接FlinkVPN" : "Connect to FlinkVPN across devices"}</p>
             <p className="portal-recommend-description">{zh ? "下载客户端，导入订阅链接，即可开始使用。" : "Download a client, import your subscription link, and start using it."}</p>
             <button className="portal-primary-button" type="button" onClick={onStartUsing}>
               {zh ? "查看指导中心" : "View guide center"}
@@ -47,7 +47,7 @@ export function DashboardStartCard({
         <>
           <p>{zh ? "下载客户端，导入订阅链接，即可开始使用。" : "Download a client, import your subscription link, and start using it."}</p>
           <button className="portal-primary-button" type="button" onClick={onStartUsing}>
-            {zh ? "启动飞连VPN" : "Launch FlinkVPN"}
+            {zh ? "启动FlinkVPN" : "Launch FlinkVPN"}
           </button>
           <ul className="portal-v2-start-points">
             <li><Globe2 aria-hidden="true" />{zh ? "全球加速" : "Global acceleration"}</li>

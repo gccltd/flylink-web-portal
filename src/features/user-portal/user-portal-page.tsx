@@ -348,8 +348,8 @@ const portalAuthEntryCopy = {
     registerAccount: "Sign up now"
   },
   zh: {
-    documentTitle: "飞连用户中心 - 账号登录",
-    shellDocumentTitle: "飞连用户中心",
+    documentTitle: "FlinkVPN用户中心 - 账号登录",
+    shellDocumentTitle: "FlinkVPN用户中心",
     language: "语言",
     theme: "主题",
     preferences: "显示偏好",
@@ -531,7 +531,7 @@ function localizedPortalViewCopy(view: PortalView, locale: PortalAuthLocale) {
     },
     setup: {
       label: uiText(locale, "配置向导", "Setup wizard"),
-      description: uiText(locale, "按照 5 个步骤完成客户端配置，快速连接飞连 VPN。", "Follow 5 steps to configure your client and connect.")
+      description: uiText(locale, "按照 5 个步骤完成客户端配置，快速连接FlinkVPN。", "Follow 5 steps to configure your client and connect.")
     },
     profile: {
       label: uiText(locale, "个人中心", "Personal center"),
@@ -3646,7 +3646,7 @@ function portalGreeting(locale: PortalAuthLocale = "zh") {
       : hour >= 13 && hour < 18
         ? uiText(locale, "下午好", "Good afternoon")
         : uiText(locale, "晚上好", "Good evening");
-  return `${period}，${uiText(locale, "欢迎回到飞连VPN", "welcome back to FlinkVPN")}`;
+  return `${period}，${uiText(locale, "欢迎回到FlinkVPN", "welcome back to FlinkVPN")}`;
 }
 
 function DashboardPanel({

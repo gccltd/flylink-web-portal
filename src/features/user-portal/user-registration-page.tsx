@@ -145,7 +145,7 @@ const registrationCopy = {
     planName: "7-day trial"
   },
   zh: {
-    documentTitle: "飞连用户中心 - 用户注册",
+    documentTitle: "FlinkVPN用户中心 - 用户注册",
     language: "语言",
     pageAria: "用户注册",
     brand: "GCC WebOS",

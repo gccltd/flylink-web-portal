@@ -189,7 +189,7 @@ export function PortalDataPackSubscription({
               <p>{label(locale, "重置后，之前的订阅将立即失效，需要重新复制并导入。是否确认重置？",
                 "Resetting immediately invalidates the previous subscription. You will need to copy and import it again. Confirm reset?")}</p>
               <p>{label(locale, "已用流量不会清零", "Used traffic will not be reset")}</p>
-            </> : <p>{label(locale, "你已复制订阅，请返回你的飞连 VPN／Clash 软件进行导入。",
+            </> : <p>{label(locale, "你已复制订阅，请返回你的FlinkVPN／Clash 软件进行导入。",
               "Subscription copied. Return to your Flyline VPN / Clash app to import it.")}</p>}
           </CoinsDialogFrame>
         </div>

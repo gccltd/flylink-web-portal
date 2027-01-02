@@ -219,7 +219,7 @@ test("concept topbar: brand in header, bell opens the notification panel (not or
   await screen.findByRole("navigation", { name: "用户中心导航" });
   const topbar = document.querySelector(".portal-v2-topbar");
   expect(topbar).not.toBeNull();
-  expect(within(topbar as HTMLElement).getByText("飞连VPN")).toBeInTheDocument();
+  expect(within(topbar as HTMLElement).getByText("FlinkVPN")).toBeInTheDocument();
   expect(within(topbar as HTMLElement).getByText("用户中心")).toBeInTheDocument();
   // The bell is the message notification center (aggregated from
   // support tickets + order/credit events): clicking it opens the

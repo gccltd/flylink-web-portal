@@ -169,8 +169,8 @@ function PortalSupportDrawerContent({
     id: 0,
     role: "assistant",
     text: zh
-      ? "你好，我是飞连智能客服。先选一下问题类型，我会一步步帮你整理成工单，客服回复会显示在「我的工单」里。请勿发送密码或订阅原始链接。"
-      : "Hi, I'm the FlyLink support assistant. Pick a request type first and I'll collect the details step by step into a ticket. Never send passwords or raw subscription links.",
+      ? "你好，我是FlinkVPN智能客服。先选一下问题类型，我会一步步帮你整理成工单，客服回复会显示在「我的工单」里。请勿发送密码或订阅原始链接。"
+      : "Hi, I'm the FlinkVPN support assistant. Pick a request type first and I'll collect the details step by step into a ticket. Never send passwords or raw subscription links.",
   }]);
   const messageSeq = useRef(1);
   const createKey = useRef<{ fingerprint: string; key: string } | null>(null);
