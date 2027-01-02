@@ -197,7 +197,7 @@ test("drawer defaults to AI chat: welcome, 4 suggestions, streamed reply, ticket
       sessionRef="cognito_read_only"
     />,
   );
-  expect(screen.getByText(/我是飞连智能客服/)).toBeInTheDocument();
+  expect(screen.getByText(/我是FlinkVPN智能客服/)).toBeInTheDocument();
   for (const label of [
     "如何购买或续费套餐？", "付款后余额未到账怎么办？",
     "连接失败怎么办？", "如何重置订阅链接？",

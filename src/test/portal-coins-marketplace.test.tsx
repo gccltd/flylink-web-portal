@@ -2416,12 +2416,12 @@ describe("dashboard marketplace and start-using cards", () => {
     fireEvent.click(within(navigation).getByRole("button", { name: "概览" }));
     expect(await screen.findByRole("heading", { name: "套餐商城" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "续费：基础月卡" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "启动飞连VPN" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "启动FlinkVPN" })).toBeInTheDocument();
     expect(screen.getByText("下载客户端，导入订阅链接，即可开始使用。")).toBeInTheDocument();
     expect(screen.getByText("全球加速")).toBeInTheDocument();
     expect(screen.getByText("稳定安全")).toBeInTheDocument();
     expect(screen.getAllByText("多端支持").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "启动飞连VPN" }));
+    fireEvent.click(screen.getByRole("button", { name: "启动FlinkVPN" }));
     const topbar = document.querySelector(".portal-v2-topbar") as HTMLElement;
     await waitFor(() => expect(
       within(topbar).getByRole("heading", { name: "指导中心" })

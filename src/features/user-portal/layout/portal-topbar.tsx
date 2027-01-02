@@ -89,14 +89,14 @@ export function PortalTopbar({
 
   return (
     <>
-      <header className="portal-use-topbar portal-v2-topbar" aria-label={zh ? "飞连VPN全局导航" : "FlyLink global navigation"}>
+      <header className="portal-use-topbar portal-v2-topbar" aria-label={zh ? "FlinkVPN全局导航" : "FlinkVPN global navigation"}>
         <h1 className="sr-only">{pageTitle}</h1>
-        <div className="portal-v2-brand portal-v2-topbar-brand" aria-label="飞连VPN">
+        <div className="portal-v2-brand portal-v2-topbar-brand" aria-label="FlinkVPN">
           <span className="portal-v2-logo">
             {webBrand ? <img className="portal-v2-brand-mark" src={portalAssetPath("portal-brand-f.webp")} alt="" width="40" height="40" decoding="async" /> : <Globe2 aria-hidden="true" />}
           </span>
           <div>
-            <strong>飞连VPN</strong>
+            <strong>FlinkVPN</strong>
             <small>{zh ? "用户中心" : "User center"}</small>
           </div>
         </div>

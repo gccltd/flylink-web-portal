@@ -11,7 +11,7 @@ test("renders authoritative overview values and keeps unavailable traffic usage 
   render(
     <DashboardOverviewCard
       locale="zh"
-      greeting="上午好，欢迎回到飞连VPN"
+      greeting="上午好，欢迎回到FlinkVPN"
       description="管理你的套餐、流量与订单。"
       currentPlanLabel="200 GB 年度套餐"
       hasCurrentPlan
@@ -50,7 +50,7 @@ test("reconciliation state hides traffic details and sends unentitled accounts t
   render(
     <DashboardOverviewCard
       locale="zh"
-      greeting="欢迎回到飞连VPN"
+      greeting="欢迎回到FlinkVPN"
       description="管理你的套餐、流量与订单。"
       currentPlanLabel={null}
       hasCurrentPlan={false}

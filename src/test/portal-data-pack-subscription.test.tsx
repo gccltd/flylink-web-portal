@@ -90,7 +90,7 @@ describe("Portal data-pack order delivery", () => {
     fireEvent.click(screen.getByRole("button", { name: "复制订阅" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(delivery.subscriptionUrl));
     await screen.findByRole("dialog", { name: "订阅已复制" });
-    expect(screen.getByText("你已复制订阅，请返回你的飞连 VPN／Clash 软件进行导入。")).toBeInTheDocument();
+    expect(screen.getByText("你已复制订阅，请返回你的FlinkVPN／Clash 软件进行导入。")).toBeInTheDocument();
     expect(getDataPackDelivery).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(screen.queryByRole("textbox", { name: "订阅链接" })).toBeNull();

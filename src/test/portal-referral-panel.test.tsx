@@ -187,8 +187,8 @@ test("system share lives inside the share modal and AbortError stays silent", as
   fireEvent.click(screen.getByRole("button", { name: "分享" }));
   fireEvent.click(await screen.findByRole("button", { name: "系统分享" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({
-    title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
-    text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
+    title: "FlinkVPN · 稳定高速的网络加速服务",
+    text: "我在用FlinkVPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
     url: `https://flinkvpn.com${linkPath}`,
   }));
   expect(screen.queryByText("分享失败，可复制链接分享。")).not.toBeInTheDocument();
@@ -275,8 +275,8 @@ test("share modal switches to the QR code without a second popup", async () => {
   expect(await screen.findByRole("dialog", { name: "分享邀请链接" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "系统分享" }));
   await waitFor(() => expect(share).toHaveBeenCalledWith({
-    title: "飞连 FLINK VPN · 稳定高速的网络加速服务",
-    text: "我在用飞连 FLINK VPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
+    title: "FlinkVPN · 稳定高速的网络加速服务",
+    text: "我在用FlinkVPN，稳定、高速、安全的网络加速服务，多设备一键连接，推荐你也试试！通过我的链接注册：",
     url: `https://flinkvpn.com${linkPath}`,
   }));
   fireEvent.click(screen.getByRole("button", { name: "查看二维码" }));
